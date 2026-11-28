@@ -1,8 +1,8 @@
 -- Geschosse fuer den Schiffskampf: Das Skript erzeugt sie am Rand des getroffenen Schiffs,
 -- sie fliegen sichtbar auf ein Ziel zu. Schaden pro Geschoss, Anzahl pro Salve in scripts/config.lua.
 
--- Kugeln fliegen auf einen Punkt (mit Streuung) und treffen, was dort steht (Radius 0,6, nur Gegner
--- des Schuetzen). Steht dort nichts, geht der Schuss ins Leere.
+-- Kugeln fliegen waagerecht aus der Richtung des Feindschiffs ueber das Schiff und treffen das erste
+-- Gebaeude auf ihrem Weg (Mauern am Rand fangen sie ab). Trifft eine nichts, fliegt sie ins Leere.
 local function shot(name, damage, kind)
   return {
     type = "projectile",
@@ -10,21 +10,15 @@ local function shot(name, damage, kind)
     flags = {"not-on-map"},
     hidden = true,
     acceleration = 0,
+    collision_box = {{-0.05, -0.25}, {0.05, 0.25}},
+    hit_at_collision_position = true,
     action = {
-      {
-        type = "area",
-        radius = 0.6,
-        force = "enemy",
-        action_delivery = {
-          type = "instant",
-          target_effects = {{type = "damage", damage = {amount = damage, type = kind or "physical"}}}
-        }
-      },
-      {
-        type = "direct",
-        action_delivery = {
-          type = "instant",
-          target_effects = {{type = "create-entity", entity_name = "small-explosion-hit"}}
+      type = "direct",
+      action_delivery = {
+        type = "instant",
+        target_effects = {
+          {type = "damage", damage = {amount = damage, type = kind or "physical"}},
+          {type = "create-entity", entity_name = "small-explosion-hit"}
         }
       }
     },

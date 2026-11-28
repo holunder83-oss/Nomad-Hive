@@ -61,6 +61,27 @@ local function random_target(list)
   end
 end
 
+-- Ausdehnung einer Plattform (Felder ausser leerem Raum), pro Kampf eine Minute gemerkt.
+local function box_of(f, platform)
+  f.boxes = f.boxes or {}
+  local b = f.boxes[platform.index]
+  if b and game.tick < b.until_tick then return b end
+  b = {left = 0, right = 0, top = 0, bottom = 0, until_tick = game.tick + 3600}
+  local first = true
+  for _, tile in pairs(platform.surface.find_tiles_filtered{name = "empty-space", invert = true}) do
+    local p = tile.position
+    if first then b.left, b.right, b.top, b.bottom, first = p.x, p.x, p.y, p.y, false
+    else
+      if p.x < b.left then b.left = p.x elseif p.x > b.right then b.right = p.x end
+      if p.y < b.top then b.top = p.y elseif p.y > b.bottom then b.bottom = p.y end
+    end
+  end
+  f.boxes[platform.index] = b
+  return b
+end
+
+local SIDES = {"north", "south", "west", "east"}
+
 -- Eine Salve aller Munitions-Geschuetze von `shooter` auf `target`.
 local laser_volley
 local function volley(f, shooter, target)
@@ -83,13 +104,22 @@ local function volley(f, shooter, target)
         if victim then
           local p = victim.position
           if shot.spray then
-            -- Spray and pray: Punkt mit Streuung, zeitversetzt (weiter oben gestartet), kann danebengehen.
+            -- Spray and pray: waagerecht aus der Richtung des Feindschiffs auf einen Punkt mit Streuung,
+            -- zeitversetzt; trifft das erste Gebaeude im Weg (Mauern!) oder fliegt ins Leere.
+            local box = box_of(f, target)
+            local side = f.side and f.side[target.index] or "north"
             local s = config.SPREAD
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
             local start = config.START_DISTANCE + math.random() * config.STAGGER
+            local sx, sy
+            if side == "north" then sx, sy = tx + math.random(-2, 2), box.top - start
+            elseif side == "south" then sx, sy = tx + math.random(-2, 2), box.bottom + 1 + start
+            elseif side == "west" then sx, sy = box.left - start, ty + math.random(-2, 2)
+            else sx, sy = box.right + 1 + start, ty + math.random(-2, 2) end
+            local dist = math.sqrt((tx - sx) ^ 2 + (ty - sy) ^ 2)
             target.surface.create_entity{name = shot.projectile, force = shooter.force,
-              position = {tx + math.random(-3, 3), ty - start}, target = {tx, ty},
-              speed = config.SHOT_SPEED, max_range = start * 2}
+              position = {sx, sy}, target = {tx, ty}, direction_only = true,
+              speed = config.SHOT_SPEED, max_range = dist + 20}
           else
             target.surface.create_entity{name = shot.projectile, force = shooter.force,
               position = {p.x + math.random(-4, 4), p.y - config.START_DISTANCE},
@@ -107,7 +137,8 @@ local function announce(f)
   f.announced = true
   for _, p in pairs{f.a, f.b} do
     if p.valid and p.force.name ~= config.FORCE then
-      p.force.print({"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name})
+      local side = f.side and f.side[p.index] or "north"
+      p.force.print({"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name, {"nomad-hive.dir-" .. side}})
     end
   end
 end
@@ -173,7 +204,9 @@ function combat.engage(a, b, delay)
   local k = key(a, b)
   if fights()[k] then return end
   local starts_at = game.tick + (delay or 0)
-  local f = {a = a, b = b, location = location(a), starts_at = starts_at, next_boarding = starts_at + 10 * 60}
+  -- Richtung, aus der jede Seite beschossen wird (zufaellig pro Kampf).
+  local f = {a = a, b = b, location = location(a), starts_at = starts_at, next_boarding = starts_at + 10 * 60,
+    side = {[a.index] = SIDES[math.random(1, 4)], [b.index] = SIDES[math.random(1, 4)]}}
   fights()[k] = f
   for _, p in pairs{a, b} do
     local enemy = p == a and b or a
