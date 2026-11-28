@@ -46,6 +46,14 @@
 - Nomads `create_mothership` erwartet den Force-**Namen** („player“).
 - Headless lädt keine Bilder (fehlender Icon-Pfad fiel erst im Spiel auf).
 - Ergebnisse: Späher in ~20 s besiegt; Gunship (SW) mit 4 Lasern + 20 Gatlings in ~50 s; Enterer bewegen sich.
+- Ohne Nomad (2026-11-28): Starterpaket-Schiff hat nur den Hub (kein Fundament) → ohne Geschütze kein Startkampf (gewollt).
+  Mit 4 Gatlings (50 Magazine): Späher kommt nach 3 min, Kampf 10 s später, 3 Späher-Geschütze in ~25 s weg.
+  Wegfliegen (space_location ändern) beendet den Kampf; Speichern/Laden mitten im Kampf geht (game.auto_save,
+  server_save geht im Test nicht).
+- Gefunden und behoben: Hubs fingen Kugeln ab und konnten sterben (Schiff weg) → Hubs nehmen keinen Schiffskampf-
+  Schaden (combat.on_hub_damaged, nur Treffer ohne Verursacher; Enterer dürfen). Späher-Aufbau jetzt an den Ecken
+  um den Hub. Hive-Feuerrate pro Schiff ire_rate (Späher 0,4). Angreifer ziehen nach duration auch im Kampf ab.
+  Mauern fangen Gatling-Kugeln ab (Richtung pro Kampf zufällig, in der Startmeldung).
 
 ## Arbeitsweise
 - Wie bei Nomad: eine Stufe auf einmal, danach sagen, was im Spiel zu testen ist.

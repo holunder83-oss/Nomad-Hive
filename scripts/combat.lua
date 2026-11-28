@@ -89,11 +89,13 @@ local function volley(f, shooter, target)
   if #list == 0 then return end
   laser_volley(f, shooter, target, list)
   local is_hive = shooter.force.name == config.FORCE
+  local entry = is_hive and ships.get(shooter)
+  local rate = entry and config.SHIPS[entry.kind].fire_rate or 1
   for _, turret in pairs(shooter.surface.find_entities_filtered{type = "ammo-turret", force = shooter.force}) do
     local inventory = turret.get_inventory(defines.inventory.turret_ammo)
     local stack = inventory and inventory[1]
     local shot = stack and stack.valid_for_read and config.AMMO_SHOTS[stack.name]
-    if shot then
+    if shot and (rate >= 1 or math.random() < rate) then
       if not is_hive then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
@@ -299,6 +301,17 @@ local function end_fight(k, f, message)
   end
 end
 
+-- Hubs nehmen keinen Schaden durch Schiffskampf-Beschuss (Geschosse haben keinen Verursacher), sonst ginge
+-- mit einem Treffer das ganze Schiff verloren (in Nomad das Mutterschiff). Enterer (mit Verursacher) schon.
+function combat.on_hub_damaged(event)
+  local hub = event.entity
+  if event.cause or not (hub and hub.valid) then return end
+  local platform = hub.surface.platform
+  if platform and event.force and event.force ~= hub.force and combat.in_fight(platform) then
+    hub.health = hub.health + event.final_damage_amount
+  end
+end
+
 -- Alle FIRE_TICKS: Angreifer suchen sich Gegner, Salven, Enterer, Sieg/Ende.
 function combat.tick()
   -- Angreifer greifen jedes feindliche Spielerschiff am selben Ort an.
@@ -331,7 +344,11 @@ function combat.tick()
         local hive_side, other = pair[1], pair[2]
         local entry = ships.get(hive_side)
         if entry and fights()[k] then
-          if not hive_alive(hive_side) then
+          if ships.expired(entry) then
+            -- Zeit abgelaufen: Die Hive zieht auch mitten im Kampf ab (kein endloses Belagern).
+            end_fight(k, f, "nomad-hive.fight-withdrew")
+            ships.remove(hive_side)
+          elseif not hive_alive(hive_side) then
             local inventory = other.hub.get_inventory(defines.inventory.hub_main)
             for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do inventory.insert(item) end
             end_fight(k, f, "nomad-hive.fight-won")

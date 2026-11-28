@@ -31,6 +31,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
 end)
 
 script.on_event(defines.events.on_tick, movers.on_tick)
+script.on_event(defines.events.on_entity_damaged, combat.on_hub_damaged, {{filter = "type", type = "space-platform-hub"}})
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
 script.on_event(defines.events.on_gui_click, gui.on_click)
 
@@ -80,6 +81,12 @@ remote.add_interface("nomad-hive", {
 
   -- Kampf zwischen zwei Plattformen starten.
   engage = function(a, b) combat.engage(a, b) end,
+
+  -- Zustand fuer Tests: Anzahl Kaempfe, Hive-Schiffe, bewegte Einheiten.
+  state = function()
+    return {fights = table_size(storage.fights or {}), ships = table_size(storage.hive_ships or {}),
+      movers = table_size(storage.movers or {})}
+  end,
 
   -- Kaserne der Hive setzen.
   spawn_barracks = function(surface, position)

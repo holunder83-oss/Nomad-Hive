@@ -101,7 +101,7 @@ end
 local hangar = table.deepcopy(data.raw["unit-spawner"]["nh-barracks"])
 hangar.name = "nh-hangar"
 hangar.order = "z[nomad-hive]-s[hangar]"
-hangar.max_health = 1500
+hangar.max_health = 800
 hangar.healing_per_tick = 0
 hangar.max_count_of_owned_units = 3
 hangar.max_friends_around_to_spawn = 3

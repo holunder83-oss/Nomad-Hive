@@ -14,10 +14,13 @@ local config = {
     scout = {
       attacker = true,
       duration = 6 * 60 * 60,
-      tiles = {u = {-7, 7}, v = {4, 12}},
-      turrets = {{name = "gun-turret", u = -5, v = 6}, {name = "gun-turret", u = 0, v = 9}, {name = "gun-turret", u = 5, v = 6}},
-      hangars = {{name = "nh-hangar", u = 0, v = 6}},
+      -- Fundament rund um den Hub, Geschuetze und Hangar an den Ecken (von jeder Seite angreifbar).
+      tiles = {u = {-8, 8}, v = {-8, 8}},
+      turrets = {{name = "gun-turret", u = -6, v = -6}, {name = "gun-turret", u = 6, v = -6}, {name = "gun-turret", u = -6, v = 6}},
+      hangars = {{name = "nh-hangar", u = 6, v = 6}},
       boarding = {every = 25 * 60, drones = 2, soldiers = 1},
+      -- Anteil der Salven, die jedes Hive-Geschuetz abgibt (Startkampf soll schaffbar sein).
+      fire_rate = 0.4,
       loot = {{name = "steel-plate", count = 50}, {name = "advanced-circuit", count = 20}}
     }
   },
@@ -29,7 +32,7 @@ local config = {
   -- Gatling: Anteil der Kugeln, die auf ein Geschuetz/einen Hangar zielen (Rest: irgendein Gebaeude),
   -- Streuung um den Zielpunkt (Felder), zusaetzliche Startentfernung fuer zeitversetzte Ankunft (Dauerfeuer).
   MILITARY_CHANCE = 0.4,
-  SPREAD = 2.5,
+  SPREAD = 1.5,
   STAGGER = 25,
   SHOT_SPEED = 1.2,
   -- Munition -> Geschoss und Anzahl pro Salve.
