@@ -116,12 +116,12 @@ data:extend{
   item("nh-shield-generator", "__base__/graphics/icons/radar.png", "a[shield-generator]", 10),
   item("nh-shield-battery", "__base__/graphics/icons/accumulator.png", "b[shield-battery]", 50),
   item("nh-shield-capacitor", "__base__/graphics/icons/accumulator.png", "c[shield-capacitor]", 10),
-  recipe("nh-shield-generator", 15, {{"radar", 1}, {"processing-unit", 10}, {"low-density-structure", 10}}),
+  recipe("nh-shield-generator", 15, {{"radar", 1}, {"processing-unit", 10}, {"low-density-structure", 10}, {"nh-hive-data", 5}}),
   recipe("nh-shield-battery", 10, {{"accumulator", 2}, {"advanced-circuit", 5}, {"steel-plate", 10}}),
-  recipe("nh-shield-capacitor", 30, {{"nh-shield-battery", 10}, {"processing-unit", 20}, {"low-density-structure", 20}}),
+  recipe("nh-shield-capacitor", 30, {{"nh-shield-battery", 10}, {"processing-unit", 20}, {"low-density-structure", 20}, {"nh-hive-data", 20}}),
   tech("nh-shield-generator", "__base__/graphics/technology/electric-energy-acumulators.png",
     {{type = "unlock-recipe", recipe = "nh-shield-generator"}, {type = "unlock-recipe", recipe = "nh-shield-battery"}},
-    {"electric-energy-accumulators", "low-density-structure", "space-science-pack"}, 500)
+    {"electric-energy-accumulators", "low-density-structure", "space-science-pack", "nh-hive-analysis"}, 500)
 }
 
 -- Upgrades in Stufen (Wirkung im Skript: Anzahl erforschter Stufen).

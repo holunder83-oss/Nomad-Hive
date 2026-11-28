@@ -42,19 +42,61 @@ local function build(surface, def)
     end
     inventory.destroy()
   else
-    for u = def.tiles.u[1], def.tiles.u[2] - 1 do
-      for v = def.tiles.v[1], def.tiles.v[2] - 1 do
-        tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u, v}}
+    -- Felder: Rechteck `tiles`, Liste `tile_list` ({{u, v}}, Ecken) oder Zeilen `tile_rows`
+    -- ({u0, v0, rows = {"##..", ...}}: Zeile i, Zeichen j, '#' = Fundament mit Ecke u0 + j - 1, v0 + i - 1).
+    if def.tiles then
+      for u = def.tiles.u[1], def.tiles.u[2] - 1 do
+        for v = def.tiles.v[1], def.tiles.v[2] - 1 do
+          tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u, v}}
+        end
       end
     end
-    for _, list in pairs{def.turrets or {}, def.hangars or {}} do
-      for _, p in pairs(list) do parts[#parts + 1] = {name = p.name, position = {p.u, p.v}} end
+    for _, t in pairs(def.tile_list or {}) do
+      tiles[#tiles + 1] = {name = "space-platform-foundation", position = {t[1] or t.u, t[2] or t.v}}
+    end
+    if def.tile_rows then
+      local u0, v0 = def.tile_rows.u0 or 0, def.tile_rows.v0 or 0
+      for row, text in ipairs(def.tile_rows.rows or {}) do
+        for col = 1, #text do
+          if text:sub(col, col) == "#" then
+            tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u0 + col - 1, v0 + row - 1}}
+          end
+        end
+      end
+    end
+    -- Gebaeude: `entities` ({{name, u, v, direction, quality}}, Mitte relativ zum Hub) und/oder turrets/hangars.
+    for _, list in pairs{def.entities or {}, def.turrets or {}, def.hangars or {}} do
+      for _, p in pairs(list) do
+        if p.name ~= "space-platform-hub" then
+          parts[#parts + 1] = {name = p.name, position = {p.u, p.v}, direction = p.direction, quality = p.quality}
+        end
+      end
     end
   end
   surface.set_tiles(tiles, true, false, true, false)
+  local poles = {}
   for _, p in pairs(parts) do
-    pcall(surface.create_entity, {name = p.name, position = p.position, direction = p.direction,
+    local ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = p.direction,
       quality = p.quality, force = force, raise_built = false})
+    if ok and e and e.type == "electric-pole" then poles[#poles + 1] = e end
+  end
+  -- Strommasten verbinden (create_entity verkabelt nicht von selbst): jeder mit allen in Reichweite.
+  for i, a in pairs(poles) do
+    local ca = a.valid and a.get_wire_connector(defines.wire_connector_id.pole_copper, true)
+    if ca then
+      local reach = a.prototype.get_max_wire_distance(a.quality)
+      for j = i + 1, #poles do
+        local b = poles[j]
+        if b.valid then
+          local d = math.min(reach, b.prototype.get_max_wire_distance(b.quality))
+          local dx, dy = a.position.x - b.position.x, a.position.y - b.position.y
+          if dx * dx + dy * dy <= d * d then
+            local cb = b.get_wire_connector(defines.wire_connector_id.pole_copper, true)
+            if cb then pcall(ca.connect_to, cb, false) end
+          end
+        end
+      end
+    end
   end
   if def.blueprint then
     for _, h in pairs(def.hangars or {}) do
@@ -85,6 +127,7 @@ function ships.spawn(kind, location, target_force)
   build(platform.surface, def)
   ships.data()[platform.index] = {
     platform = platform, kind = kind, attacker = def.attacker,
+    -- Verweildauer nicht durch den Zeitraffer teilen (Kaempfe brauchen echte Zeit).
     ends_at = def.duration and game.tick + def.duration
   }
   -- Spieler sollen das Schiff in der Fernansicht sehen.
@@ -117,18 +160,36 @@ local function turret_count(platform)
   return platform.surface.count_entities_filtered{type = ships.TURRET_TYPES, force = platform.force}
 end
 
+-- Entdeckt die Hive die Force? Mit Nomad sofort (man lebt auf dem Schiff). Ohne Nomad erst, wenn ein Schiff
+-- der Force Nauvis verlaesst ("unter dem Radar", Wunsch des Users).
+function ships.discovered(force)
+  if script.active_mods["nomad"] then return true end
+  storage.discovered = storage.discovered or {}
+  return storage.discovered[force.index] == true
+end
+
+function ships.on_platform_state(event)
+  local platform = event.platform
+  if not (platform and platform.valid and ships.is_target_force(platform.force)) then return end
+  if platform.state ~= defines.space_platform_state.on_the_path then return end
+  storage.discovered = storage.discovered or {}
+  if storage.discovered[platform.force.index] then return end
+  storage.discovered[platform.force.index] = true
+  platform.force.print({"nomad-hive.discovered", platform.name})
+end
+
 -- Kleiner Kampf am Start: einmal pro Force, kurz nachdem ihr erstes bewaffnetes Schiff im Orbit steht.
 function ships.check_start()
   ships.data()
   for _, force in pairs(game.forces) do
-    if ships.is_target_force(force) and not storage.start_fight[force.index] then
+    if ships.is_target_force(force) and ships.discovered(force) and not storage.start_fight[force.index] then
       for _, platform in pairs(force.platforms) do
         if platform.valid and platform.hub and platform.space_location
           and turret_count(platform) >= config.START_MIN_TURRETS then
           local seen = storage.first_seen[platform.index]
           if not seen then
             storage.first_seen[platform.index] = game.tick
-          elseif game.tick - seen >= config.START_DELAY then
+          elseif game.tick - seen >= config.ticks(config.START_DELAY) then
             if ships.spawn("scout", platform.space_location.name, force) then
               storage.start_fight[force.index] = true
               break

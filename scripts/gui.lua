@@ -4,6 +4,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local shields = require("scripts.shields")
+local threat = require("scripts.threat")
 
 local gui = {}
 
@@ -41,6 +42,10 @@ function gui.build(player)
     bar.style.color = {r = 0.3, g = 0.6, b = 1}
     inner.add{type = "label", caption = {"nomad-hive.gui-shield-gens", st.active, st.failed,
       math.floor(st.buf / config.SHIELD_JOULES)}}
+  end
+  for _, t in pairs(threat.pending(player.force)) do
+    inner.add{type = "label", caption = {"nomad-hive.gui-threat", {"nomad-hive-ship." .. t.kind},
+      tostring(math.ceil(t.rest / 3600))}}
   end
   local list = enemies_here(platform)
   if #list == 0 then

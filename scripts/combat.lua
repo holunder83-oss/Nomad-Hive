@@ -83,6 +83,7 @@ local function box_of(f, platform)
 end
 
 local SIDES = {"north", "south", "west", "east"}
+local OPPOSITE = {north = "south", south = "north", west = "east", east = "west"}
 
 local aimed
 
@@ -266,9 +267,11 @@ function combat.engage(a, b, delay)
   local k = key(a, b)
   if fights()[k] then return end
   local starts_at = game.tick + (delay or 0)
-  -- Richtung, aus der jede Seite beschossen wird (zufaellig pro Kampf).
+  -- Richtung, aus der jede Seite beschossen wird: zufaellig pro Kampf, aber gegenueber (liegt b im Osten von a,
+  -- trifft a der Beschuss von Osten und b der Beschuss von Westen).
+  local side = SIDES[math.random(1, 4)]
   local f = {a = a, b = b, location = location(a), starts_at = starts_at, next_boarding = starts_at + 10 * 60,
-    side = {[a.index] = SIDES[math.random(1, 4)], [b.index] = SIDES[math.random(1, 4)]}}
+    side = {[a.index] = side, [b.index] = OPPOSITE[side]}}
   fights()[k] = f
   for _, p in pairs{a, b} do
     local enemy = p == a and b or a

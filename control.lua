@@ -8,6 +8,7 @@ local gui = require("scripts.gui")
 local movers = require("scripts.movers")
 local mortar = require("scripts.mortar")
 local shields = require("scripts.shields")
+local threat = require("scripts.threat")
 
 local function hive_force()
   local force = game.forces[config.FORCE]
@@ -29,6 +30,7 @@ script.on_configuration_changed(hive_force)
 
 script.on_nth_tick(config.FIRE_TICKS, function(event)
   combat.tick()
+  threat.tick()
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
@@ -37,6 +39,8 @@ script.on_event(defines.events.on_script_trigger_effect, mortar.on_trigger)
 script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
 script.on_event(defines.events.on_gui_click, gui.on_click)
+script.on_event(defines.events.on_research_finished, threat.on_research_finished)
+script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
 local function on_aim(event, clear)
@@ -72,6 +76,26 @@ commands.add_command("nh-scout", {"nomad-hive.command-scout"}, function(command)
 commands.add_command("nh-ship", {"nomad-hive.command-ship"}, function(command)
   ship_command(command, command.parameter and command.parameter:match("%S+") or "")
 end)
+-- /nh-skip: laufende Angriffs-Countdowns auf 10 s; /nh-threat <forschung>: Angriff wie nach dieser Forschung.
+local function admin(command)
+  local player = command.player_index and game.get_player(command.player_index)
+  if player and not player.admin then player.print({"nomad-hive.command-admin"}) return nil end
+  return player
+end
+commands.add_command("nh-skip", {"nomad-hive.command-skip"}, function(command)
+  if admin(command) then threat.skip() end
+end)
+commands.add_command("nh-threat", {"nomad-hive.command-threat"}, function(command)
+  local player = admin(command)
+  if not player then return end
+  local tech = command.parameter and command.parameter:match("%S+") or ""
+  if not threat.trigger(player.force, tech) then
+    local names = {}
+    for name in pairs(config.TRIGGERS) do names[#names + 1] = name end
+    table.sort(names)
+    player.print({"nomad-hive.command-kinds", table.concat(names, ", ")})
+  end
+end)
 
 -- Test-Aufrufe (fuer Headless-Tests und Konsole).
 remote.add_interface("nomad-hive", {
@@ -81,6 +105,12 @@ remote.add_interface("nomad-hive", {
   spawn_ship = function(kind, location)
     return ships.spawn(kind or "scout", location or "nauvis")
   end,
+
+  -- Angriff wie nach Forschung 	ech fuer orce_name.
+  trigger = function(force_name, tech) return threat.trigger(game.forces[force_name], tech) end,
+  skip = function() threat.skip() end,
+  -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
+  set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
 
   -- Kampf zwischen zwei Plattformen starten.
   engage = function(a, b) combat.engage(a, b) end,

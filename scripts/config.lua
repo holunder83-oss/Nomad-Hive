@@ -21,7 +21,37 @@ local config = {
       boarding = {every = 25 * 60, drones = 2, soldiers = 1},
       -- Anteil der Salven, die jedes Hive-Geschuetz abgibt (Startkampf soll schaffbar sein).
       fire_rate = 0.4,
-      loot = {{name = "steel-plate", count = 50}, {name = "advanced-circuit", count = 20}}
+      loot = {{name = "nh-hive-core", count = 2}, {name = "steel-plate", count = 50}}
+    },
+    -- Pluenderer (mittel): 6 Gatlings, 1 Raketenturm, Hangar.
+    raider = {
+      attacker = true,
+      duration = 8 * 60 * 60,
+      tiles = {u = {-12, 12}, v = {-12, 12}},
+      turrets = {{name = "gun-turret", u = -9, v = -9}, {name = "gun-turret", u = 9, v = -9}, {name = "gun-turret", u = -9, v = 9},
+        {name = "gun-turret", u = 0, v = -9}, {name = "gun-turret", u = -9, v = 0}, {name = "gun-turret", u = 9, v = 0},
+        {name = "rocket-turret", u = 0, v = 9}},
+      hangars = {{name = "nh-hangar", u = 9, v = 9}},
+      boarding = {every = 25 * 60, drones = 3, soldiers = 2},
+      fire_rate = 0.7,
+      loot = {{name = "nh-hive-core", count = 6}, {name = "steel-plate", count = 100}, {name = "rocket", count = 20}}
+    },
+    -- Kriegsschiff (schwer): Gatlings, Raketen, Moerser, Railgun, zwei Hangars.
+    warship = {
+      attacker = true,
+      duration = 12 * 60 * 60,
+      tiles = {u = {-16, 16}, v = {-16, 16}},
+      turrets = {{name = "gun-turret", u = -13, v = -13}, {name = "gun-turret", u = 13, v = -13},
+        {name = "gun-turret", u = -13, v = 13}, {name = "gun-turret", u = 13, v = 13},
+        {name = "gun-turret", u = 0, v = -13}, {name = "gun-turret", u = 0, v = 13},
+        {name = "gun-turret", u = -13, v = 0}, {name = "gun-turret", u = 13, v = 0},
+        {name = "rocket-turret", u = -7, v = -11}, {name = "rocket-turret", u = 7, v = 11},
+        {name = "nh-breaker-mortar", u = 7, v = -11}, {name = "nh-breaker-mortar", u = -7, v = 11},
+        {name = "railgun-turret", u = -9, v = -6}},
+      hangars = {{name = "nh-hangar", u = 9, v = -6}, {name = "nh-hangar", u = 9, v = 6}},
+      boarding = {every = 20 * 60, drones = 5, soldiers = 3},
+      fire_rate = 1,
+      loot = {{name = "nh-hive-core", count = 20}, {name = "processing-unit", count = 50}, {name = "steel-plate", count = 200}}
     },
     -- Mauerbrecher: 2 Moerser gegen eingemauerte Schiffe, 2 Gatlings.
     breaker = {
@@ -33,8 +63,36 @@ local config = {
       hangars = {},
       boarding = {every = 30 * 60, drones = 0, soldiers = 2},
       fire_rate = 0.7,
-      loot = {{name = "steel-plate", count = 100}, {name = "explosives", count = 50}, {name = "nh-breaker-shell", count = 20}}
+      loot = {{name = "nh-hive-core", count = 5}, {name = "explosives", count = 50}, {name = "nh-breaker-shell", count = 20}}
     }
+  },
+
+  -- Angriffe nach Forschung (Wunsch des Users): Forschung -> Staerke (Stufe in TIERS) und Vorlauf in Minuten.
+  -- Jeder bereits erlebte Angriff macht kuenftige um TIER_STEP_EVERY eine Stufe staerker (ausser `fixed`).
+  -- Nur Forschungen des Spielers (nicht per Skript, z. B. Nomads Startforschung), einmal pro Force.
+  TIERS = {"scout", "raider", "breaker", "warship"},
+  TIER_STEP_EVERY = 4,
+  TRIGGERS = {
+    -- klein, 5 min
+    ["metallurgic-science-pack"] = {tier = 1, prep = 5},
+    ["electromagnetic-science-pack"] = {tier = 1, prep = 5},
+    ["agricultural-science-pack"] = {tier = 1, prep = 5},
+    ["asteroid-reprocessing"] = {tier = 1, prep = 5},
+    ["artillery"] = {tier = 1, prep = 5},
+    ["planet-discovery-vulcanus"] = {tier = 1, prep = 5},
+    ["planet-discovery-fulgora"] = {tier = 1, prep = 5},
+    ["planet-discovery-gleba"] = {tier = 1, prep = 5},
+    -- Giesserei: einfacher Kampf (User), bleibt leicht
+    ["foundry"] = {tier = 1, prep = 10, fixed = true},
+    -- mittel, 20 min
+    ["mech-armor"] = {tier = 2, prep = 20},
+    ["nuclear-power"] = {tier = 2, prep = 20},
+    ["biolab"] = {tier = 3, prep = 20},
+    ["cryogenic-science-pack"] = {tier = 3, prep = 20},
+    -- schwer, 30 min
+    ["fusion-reactor"] = {tier = 4, prep = 30},
+    ["railgun"] = {tier = 4, prep = 30},
+    ["promethium-science-pack"] = {tier = 4, prep = 30}
   },
 
   -- Schiffskampf: alle FIRE_TICKS feuert jedes Geschuetz eine Salve (verbraucht 1 Munition beim Spieler,
@@ -101,6 +159,18 @@ local config = {
   WARNING_TICKS = 10 * 60,
   PIN_DISTANCE = 40
 }
+
+-- Wartezeiten durch den Zeitraffer der Einstellung `nh-time-scale` teilen (Test: z. B. 60 = 60-mal schneller).
+function config.ticks(t)
+  local scale = settings.global["nh-time-scale"] and settings.global["nh-time-scale"].value or 1
+  return math.max(60, math.floor(t / scale))
+end
+
+-- Schiffsentwuerfe aus dem Generator (tools/shipgen, andere Sitzung): ueberschreiben Platzhalter gleichen Namens.
+local ok_designs, designs = pcall(require, "scripts.ship-designs")
+if ok_designs and type(designs) == "table" then
+  for name, def in pairs(designs) do config.SHIPS[name] = def end
+end
 
 -- Nur lokal zum Testen: Schiffe aus Space Warfare (ohne Lizenz, nie veroeffentlichen).
 -- Fehlt der Ordner test-ships, gibt es diese Arten einfach nicht.

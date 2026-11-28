@@ -17,6 +17,10 @@
 - **Schiffskampf** wie Space Warfare, nur besser: zwei echte Plattformen am selben Ort, Treffer per Skript.
   Angreifer kämpfen automatisch (10 s Vorwarnung), Stationen startet der Spieler per Knopf.
   Ideen: Schildsteuerung, Energie verteilen, Railgun zielen. User baut die Gegner-Schiffe später selbst (Blaupausen).
+- **Schiffs-Generator (2026-11-28, geplant):** statt Handarbeit viele Hive-Schiffe klein bis gross per Python-Generator
+  (eigene Entwürfe, Netz-Blaupausen nur als Vorbild). Nutzen die Mod-Gebäude (Hangar, Mörser, Schilde, Kaserne).
+  **Echte Stromversorgung** auf Hive-Schiffen (Solar → Dampf → Kernkraft → Fusion je Stufe), Skript füllt nur
+  Brennstoff/Kühlmittel nach; Spieler kann Kraftwerk abschiessen → Schilde fallen aus.
 - **Enterer**: Drohnen von allen Seiten, Soldaten per Enterkapsel auf dem Fundament.
 - Verworfen: Feindschiff auf der Fläche des Spielerschiffs (Reichweite, Fundament-Probleme), asteroidenartiges Einzel-Objekt.
 - Offen: Was passiert, wenn der Spieler keine Geschütze mehr hat (so lassen / Abzug / Plündern) – User unentschieden.
@@ -87,3 +91,30 @@ h-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
   Schiff Nauvis verlässt.
 - **Beute mit Sinn** (Punkt 7, User „supergenial“): Hive-Teile, mit denen man etwas freischaltet.
 - Angriffe nach Forschung, Stationen (Mini-Boss vor Gleba, Hive), Invasionen, eigene Schiffsentwürfe, Hive-Schilde.
+
+## Angriffe nach Forschung, Beute, Entdeckung (2026-11-28)
+- scripts/threat.lua: on_research_finished (nicht y_script, einmal pro Force/Tech) → Chat „Ein neues
+  Hive-Schiff beginnt mit der Fertigung“ + Ton, Erinnerung bei halber Zeit und 1 min vorher, dann ships.spawn
+  beim größten Schiff der Force im Orbit (sonst warten). Auslöser/Stufen/Vorlauf in config.TRIGGERS, Stufen
+  config.TIERS = scout, raider, breaker, warship; +1 Stufe je 4 erlebte Angriffe (außer ixed, Gießerei).
+  Kampf-Fenster zeigt laufende Fertigungen. Befehle /nh-threat <tech>, /nh-skip; Remote 	rigger, skip,
+  set_time_scale.
+- Einstellung 
+h-time-scale (runtime-global, Standard 1): teilt Startkampf-Wartezeit und Vorlauf
+  (config.ticks), **nicht** die Verweildauer der Hive-Schiffe (sonst ziehen sie im Test ab, bevor sie fallen).
+  Andere Mods dürfen die Einstellung nicht schreiben → Remote set_time_scale.
+- Neue Platzhalter: aider (6 Gatlings, 1 Raketenturm, Hangar), warship (8 Gatlings, 2 Raketen, 2 Mörser,
+  Railgun, 2 Hangars).
+- **Beute** (prototypes/loot.lua): Hive-Kern (Späher 2, Mauerbrecher 5, Plünderer 6, Kriegsschiff 20) →
+  Rezept „Hive-Kern analysieren“ (ab Start, Assembler 2+, 30 s) → 5 Hive-Daten. Erste Hive-Daten lösen die
+  Trigger-Forschung „Hive-Analyse“ aus, Voraussetzung für „Schildgenerator“. Schildgenerator-Rezept +5 Hive-Daten,
+  Kondensator +20. Rezepte in 2.1: categories = {...}, nicht category.
+- **Ohne Nomad unter dem Radar**: ships.discovered(force) – mit Nomad immer, sonst erst wenn ein Schiff der Force
+  losfliegt (on_space_platform_changed_state → on_the_path, Meldung). Vorher erforschte Auslöser werden gemerkt
+  und nach der Entdeckung eingeplant. Startkampf zählt erst ab Entdeckung.
+- Richtung im Schiffskampf jetzt gegenüber (User: „meine Schüsse kommen von hinten, seine von rechts“).
+- **Schiffs-Generator** (andere Claude-Sitzung, 	ools/shipgen/, erzeugt scripts/ship-designs.lua): Einträge
+  werden in config.SHIPS gemischt; uild() kann 	ile_rows = {u0, v0, rows} und entities = {{name, u, v,
+  direction}}; Strommasten werden nach dem Bau verkabelt. Diese Dateien gehören der anderen Sitzung.
+- Headless: Gießerei → Späher nach 10 s (Zeitraffer 60), Mech-Rüstung → Plünderer nach 20 s, beide plus Startkampf
+  besiegt, Hive-Kerne im Hub.
