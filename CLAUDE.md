@@ -57,3 +57,33 @@
 
 ## Arbeitsweise
 - Wie bei Nomad: eine Stufe auf einmal, danach sagen, was im Spiel zu testen ist.
+
+## Waffen und Schilde im Schiffskampf (2026-11-28)
+- **Mauerbrecher-Mörser** (prototypes/mortar.lua, scripts/mortar.lua, Wunsch des Users: Mauern sonst zu OP):
+  Gatling-Kopie 
+h-breaker-mortar, Munition 
+h-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
+  Sprengstoff + Militär 2. Im Kampf alle 4 s eine Granate im Bogen (Artillerie-Projektil) auf eine Mauer ±4 Felder,
+  Skript-Schaden im Radius 3: Mauern/Tore 300, sonst 30, Hubs nie. Zwei Projektile (Spieler/Hive) für die Force.
+  Hive-Schiff reaker (2 Mörser + 2 Gatlings).
+- **Railgun** (Space-Age-Turm, Munition ailgun-ammo): alle 5 s ein Schuss in gerader Linie aus der Richtung des
+  Gegners durch alles hindurch (1200 je Gebäude, Hubs nicht), markierte Ziele zuerst, sichtbare Linie.
+- **Flammenwerfer**: im Fernkampf nicht (User einverstanden), wirkt auf dem eigenen Schiff normal gegen Enterer.
+  Tesla-Turm ist electric-turret und schießt wie ein Laser.
+- **Schilde** (prototypes/shield.lua, scripts/shields.lua, Wunsch des User): Schild-Akku (50 MJ) und großer
+  Schild-Kondensator (500 MJ, eigene Forschung nach Kapazität 3) = Akkus mit 	ertiary, Ausgabe 0 → laden nur aus
+  Überschuss. Schildgenerator (Radar-Look, EEI 100 kW Eigenbedarf) schützt einen Kreis (Radius 12, +2 je Stufe
+  „Schildreichweite“ 1–3); eigener Speicher 20 MJ (+25 % je Stufe „Schildkapazität“ 1–3). Jede Sekunde wird der
+  Schiffsakku gleichmäßig auf die Generatoren verteilt. Treffer (Geschosse ohne Verursacher, Railgun, Mörser) zahlt
+  der abdeckende Generator mit dem meisten Speicher (5 kJ je Schadenspunkt); leer → Schild fällt aus (Chat-Meldung),
+  wieder an ab 25 %. Kreise im Gefecht blau/rot. Kampf-Fenster: Schiffsakku MJ, Balken, aktiv/ausgefallen.
+  Skript-Schaden über shields.direct_damage (Flag storage.nh_direct, damit nicht doppelt abgefangen).
+- Hangar spawnt nicht mehr selbst (Wunsch des Users: Drohnen nur auf dem Spielerschiff).
+- Headless: Mörser-Granaten treffen den Mauerring; Railgun feuert; Akkus laden 0 → 227 MJ aus Überschuss,
+  Generatoren voll, Treffer außerhalb der Kreise beschädigen weiter.
+
+## Offen / Ideen (Stand 2026-11-28)
+- **Ohne Nomad „unter dem Radar“** (User): Startkampf erst, wenn man entdeckt wird – Vorschlag: wenn das erste
+  Schiff Nauvis verlässt.
+- **Beute mit Sinn** (Punkt 7, User „supergenial“): Hive-Teile, mit denen man etwas freischaltet.
+- Angriffe nach Forschung, Stationen (Mini-Boss vor Gleba, Hive), Invasionen, eigene Schiffsentwürfe, Hive-Schilde.

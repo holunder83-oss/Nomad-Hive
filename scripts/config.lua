@@ -22,6 +22,18 @@ local config = {
       -- Anteil der Salven, die jedes Hive-Geschuetz abgibt (Startkampf soll schaffbar sein).
       fire_rate = 0.4,
       loot = {{name = "steel-plate", count = 50}, {name = "advanced-circuit", count = 20}}
+    },
+    -- Mauerbrecher: 2 Moerser gegen eingemauerte Schiffe, 2 Gatlings.
+    breaker = {
+      attacker = true,
+      duration = 8 * 60 * 60,
+      tiles = {u = {-10, 10}, v = {-10, 10}},
+      turrets = {{name = "nh-breaker-mortar", u = -7, v = -7}, {name = "nh-breaker-mortar", u = 7, v = 7},
+        {name = "gun-turret", u = 7, v = -7}, {name = "gun-turret", u = -7, v = 7}},
+      hangars = {},
+      boarding = {every = 30 * 60, drones = 0, soldiers = 2},
+      fire_rate = 0.7,
+      loot = {{name = "steel-plate", count = 100}, {name = "explosives", count = 50}, {name = "nh-breaker-shell", count = 20}}
     }
   },
 
@@ -41,8 +53,13 @@ local config = {
     ["piercing-rounds-magazine"] = {projectile = "nh-shot-piercing", count = 10, spray = true},
     ["uranium-rounds-magazine"] = {projectile = "nh-shot-uranium", count = 10, spray = true},
     ["rocket"] = {projectile = "rocket", count = 1},
-    ["explosive-rocket"] = {projectile = "explosive-rocket", count = 1}
+    ["explosive-rocket"] = {projectile = "explosive-rocket", count = 1},
+    ["nh-breaker-shell"] = {projectile = "nh-mortar-shell", count = 1, mortar = true},
+    ["railgun-ammo"] = {count = 1, rail = true}
   },
+  -- Railgun: alle RAIL_EVERY Ticks ein Schuss (1 Munition), RAIL_DAMAGE an allem auf der Linie, zielt auf Markierung.
+  RAIL_EVERY = 300,
+  RAIL_DAMAGE = 1200,
   -- Lasertuerme: alle LASER_EVERY Ticks eine Salve aus LASER_SHOTS Blitzen, kostet LASER_ENERGY Joule
   -- aus dem Speicher des Turms (Hive: frei). Mit dem Zielwerkzeug markierte Ziele haben Vorrang.
   LASER_EVERY = 180,
@@ -50,7 +67,24 @@ local config = {
   LASER_ENERGY = 500000,
   LASER_SPEED = 1.5,
   -- Munition der Hive nach Munitionsart.
-  HIVE_AMMO = {bullet = "firearm-magazine", rocket = "rocket"},
+  HIVE_AMMO = {bullet = "firearm-magazine", rocket = "rocket", ["nh-mortar"] = "nh-breaker-shell", railgun = "railgun-ammo"},
+
+  -- Schilde: SHIELD_JOULES Energie je abgefangenem Schadenspunkt, Speicher je Generator SHIELD_CAP (+25 % je
+  -- Stufe Schildkapazitaet), Radius SHIELD_RADIUS (+2 je Stufe Schildreichweite). Ausgefallener Schild startet
+  -- wieder ab SHIELD_RESTART seines Speichers.
+  SHIELD_JOULES = 5000,
+  SHIELD_CAP = 20000000,
+  SHIELD_RADIUS = 12,
+  SHIELD_RESTART = 0.25,
+
+  -- Mauerbrecher-Moerser: alle MORTAR_EVERY Ticks eine Granate (1 Munition), zielt auf eine Mauer des Gegners
+  -- (sonst irgendein Ziel), schlaegt bis MORTAR_SPREAD Felder daneben ein. Schaden im Radius: Mauern/Tore viel.
+  MORTAR_EVERY = 240,
+  MORTAR_SPREAD = 4,
+  MORTAR_RADIUS = 3,
+  MORTAR_WALL_DAMAGE = 300,
+  MORTAR_OTHER_DAMAGE = 30,
+  MORTAR_SPEED = 0.6,
 
   -- Enterer: Drohnen erscheinen so weit ausserhalb des Spielerschiffs, Angriffsradius um den Hub.
   DRONE_DISTANCE = 25,

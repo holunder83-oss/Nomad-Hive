@@ -103,10 +103,11 @@ hangar.name = "nh-hangar"
 hangar.order = "z[nomad-hive]-s[hangar]"
 hangar.max_health = 800
 hangar.healing_per_tick = 0
-hangar.max_count_of_owned_units = 3
-hangar.max_friends_around_to_spawn = 3
+-- Spawnt selbst nichts (Drohnen erscheinen als Enterer auf dem Spielerschiff, siehe combat.board).
+hangar.max_count_of_owned_units = 0
+hangar.max_friends_around_to_spawn = 0
 hangar.result_units = {{"nh-drone", {{0.0, 1.0}, {1.0, 1.0}}}}
-hangar.spawning_cooldown = {600, 600}
+hangar.spawning_cooldown = {1000000, 1000000}
 hangar.spawning_radius = 5
 
 data:extend{

@@ -5,6 +5,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
+local shields = require("scripts.shields")
 
 local combat = {}
 
@@ -38,10 +39,11 @@ local function targets(f, platform)
   f.targets = f.targets or {}
   local list = f.targets[platform.index]
   if list and game.tick < (list.until_tick or 0) then return list end
-  list = {until_tick = game.tick + 600, military = {}}
+  list = {until_tick = game.tick + 600, military = {}, walls = {}}
   for _, e in pairs(platform.surface.find_entities_filtered{force = platform.force}) do
     if e.valid and e.is_entity_with_health and e.type ~= "space-platform-hub" and e.type ~= "unit" then
       list[#list + 1] = e
+      if e.type == "wall" or e.type == "gate" then list.walls[#list.walls + 1] = e end
       if e.type == "ammo-turret" or e.type == "electric-turret" or e.type == "fluid-turret"
         or e.type == "unit-spawner" then
         list.military[#list.military + 1] = e
@@ -82,6 +84,39 @@ end
 
 local SIDES = {"north", "south", "west", "east"}
 
+local aimed
+
+-- Railgun: ein durchschlagender Schuss in gerader Linie aus der Richtung des Feindschiffs auf ein markiertes
+-- Ziel (sonst ein Geschuetz/Hangar), trifft alles auf der Linie (auch durch Mauern), Hubs ausgenommen.
+local function rail_shot(f, shooter, target, list)
+  local victim = aimed(f, target) or random_target(list)
+  if not victim then return end
+  local box = box_of(f, target)
+  local side = f.side and f.side[target.index] or "north"
+  local p = victim.position
+  local sx, sy, ex, ey
+  if side == "north" then sx, sy, ex, ey = p.x, box.top - config.START_DISTANCE, p.x, box.bottom + 5
+  elseif side == "south" then sx, sy, ex, ey = p.x, box.bottom + config.START_DISTANCE, p.x, box.top - 5
+  elseif side == "west" then sx, sy, ex, ey = box.left - config.START_DISTANCE, p.y, box.right + 5, p.y
+  else sx, sy, ex, ey = box.right + config.START_DISTANCE, p.y, box.left - 5, p.y end
+  local surface = target.surface
+  rendering.draw_line{color = {r = 0.6, g = 0.85, b = 1, a = 0.9}, width = 6, from = {sx, sy}, to = {ex, ey},
+    surface = surface, time_to_live = 15}
+  local hit = {}
+  local steps = math.floor(math.sqrt((ex - sx) ^ 2 + (ey - sy) ^ 2))
+  for i = 0, steps do
+    local x, y = sx + (ex - sx) * i / steps, sy + (ey - sy) * i / steps
+    for _, e in pairs(surface.find_entities_filtered{position = {x, y}, radius = 0.8, force = target.force}) do
+      if e.valid and e.unit_number and not hit[e.unit_number] and e.is_entity_with_health
+        and e.type ~= "space-platform-hub" then
+        hit[e.unit_number] = true
+        shields.direct_damage(e, shields.absorb_at(e, config.RAIL_DAMAGE), shooter.force, "physical")
+      end
+    end
+  end
+  surface.create_entity{name = "big-explosion", position = p}
+end
+
 -- Eine Salve aller Munitions-Geschuetze von `shooter` auf `target`.
 local laser_volley
 local function volley(f, shooter, target)
@@ -95,6 +130,16 @@ local function volley(f, shooter, target)
     local inventory = turret.get_inventory(defines.inventory.turret_ammo)
     local stack = inventory and inventory[1]
     local shot = stack and stack.valid_for_read and config.AMMO_SHOTS[stack.name]
+    -- Moerser und Railguns feuern seltener.
+    if shot and shot.mortar and game.tick % config.MORTAR_EVERY >= config.FIRE_TICKS then shot = nil end
+    if shot and shot.rail and game.tick % config.RAIL_EVERY >= config.FIRE_TICKS then shot = nil end
+    if shot and shot.rail and (rate >= 1 or math.random() < rate) then
+      if not is_hive then
+        if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
+      end
+      rail_shot(f, shooter, target, list)
+      shot = nil
+    end
     if shot and (rate >= 1 or math.random() < rate) then
       if not is_hive then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
@@ -102,10 +147,25 @@ local function volley(f, shooter, target)
       local tp = turret.position
       shooter.surface.create_entity{name = "explosion-gunshot", position = tp, target = {tp.x, tp.y - 2}}
       for _ = 1, shot.count do
-        local victim = random_target(list)
+        -- Moerser zielen auf eine Mauer (wenn es welche gibt), alle anderen wie gehabt.
+        local victim = shot.mortar and #list.walls > 0 and list.walls[math.random(1, #list.walls)] or random_target(list)
+        if victim and not victim.valid then victim = random_target(list) end
         if victim then
           local p = victim.position
-          if shot.spray then
+          if shot.mortar then
+            -- Granate im Bogen ueber Mauern hinweg, ungenau.
+            local s = config.MORTAR_SPREAD
+            local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
+            local box = box_of(f, target)
+            local side = f.side and f.side[target.index] or "north"
+            local sx, sy
+            if side == "north" then sx, sy = tx, box.top - config.START_DISTANCE
+            elseif side == "south" then sx, sy = tx, box.bottom + config.START_DISTANCE
+            elseif side == "west" then sx, sy = box.left - config.START_DISTANCE, ty
+            else sx, sy = box.right + config.START_DISTANCE, ty end
+            target.surface.create_entity{name = is_hive and "nh-mortar-shell-hive" or "nh-mortar-shell",
+              force = shooter.force, position = {sx, sy}, target = {tx, ty}, speed = config.MORTAR_SPEED}
+          elseif shot.spray then
             -- Spray and pray: waagerecht aus der Richtung des Feindschiffs auf einen Punkt mit Streuung,
             -- zeitversetzt; trifft das erste Gebaeude im Weg (Mauern!) oder fliegt ins Leere.
             local box = box_of(f, target)
@@ -146,7 +206,7 @@ local function announce(f)
 end
 
 -- Markierte Ziele (Zielwerkzeug), nur noch gueltige; leer = keine Markierung mehr.
-local function aimed(f, platform)
+aimed = function(f, platform)
   local aim = f.aim and f.aim[platform.index]
   if not aim then return end
   for i = #aim, 1, -1 do
@@ -303,8 +363,13 @@ end
 
 -- Hubs nehmen keinen Schaden durch Schiffskampf-Beschuss (Geschosse haben keinen Verursacher), sonst ginge
 -- mit einem Treffer das ganze Schiff verloren (in Nomad das Mutterschiff). Enterer (mit Verursacher) schon.
-function combat.on_hub_damaged(event)
-  local hub = event.entity
+function combat.on_damaged(event)
+  local entity = event.entity
+  if entity and entity.valid and entity.type ~= "space-platform-hub" then
+    shields.on_damaged(event, combat.in_fight)
+    return
+  end
+  local hub = entity
   if event.cause or not (hub and hub.valid) then return end
   local platform = hub.surface.platform
   if platform and event.force and event.force ~= hub.force and combat.in_fight(platform) then
@@ -328,6 +393,17 @@ function combat.tick()
         end
       end
     end
+  end
+
+  -- Schilde aller Schiffe laden (immer, damit sie bereit sind), Kreise im Gefecht zeigen.
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then
+      for _, p in pairs(force.platforms) do shields.charge(p) end
+    end
+  end
+  for _, f in pairs(fights()) do
+    if f.a.valid then shields.draw(f.a) end
+    if f.b.valid then shields.draw(f.b) end
   end
 
   for k, f in pairs(fights()) do

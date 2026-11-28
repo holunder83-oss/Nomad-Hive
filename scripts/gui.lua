@@ -3,6 +3,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
+local shields = require("scripts.shields")
 
 local gui = {}
 
@@ -31,6 +32,16 @@ function gui.build(player)
     anchor = {gui = defines.relative_gui_type.space_platform_hub_gui, position = defines.relative_gui_position.left}}
   frame.style.minimal_width = 280
   local inner = frame.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
+  local st = shields.status(platform)
+  if st then
+    inner.add{type = "label", caption = {"nomad-hive.gui-shield-battery", math.floor(st.battery / 1e6),
+      math.floor(st.battery_max / 1e6)}}
+    local bar = inner.add{type = "progressbar", value = st.buf_max > 0 and st.buf / st.buf_max or 0}
+    bar.style.horizontally_stretchable = true
+    bar.style.color = {r = 0.3, g = 0.6, b = 1}
+    inner.add{type = "label", caption = {"nomad-hive.gui-shield-gens", st.active, st.failed,
+      math.floor(st.buf / config.SHIELD_JOULES)}}
+  end
   local list = enemies_here(platform)
   if #list == 0 then
     inner.add{type = "label", caption = {"nomad-hive.gui-none"}}

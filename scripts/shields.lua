@@ -1,0 +1,189 @@
+-- Schilde (Wunsch des Users): Schild-Akkus bilden den Schiffsakku (laden nur aus Ueberschuss). Jede Sekunde
+-- verteilt das Skript dessen Energie gleichmaessig auf alle Schildgeneratoren des Schiffs (eigener Speicher je
+-- Generator, Obergrenze per Forschung). Ein Generator schuetzt einen Kreis; Treffer im Schiffskampf zahlt der
+-- Generator mit dem meisten Speicher, der das Ziel abdeckt. Ist sein Speicher leer, faellt dieser Schild aus,
+-- bis er wieder SHIELD_RESTART voll ist. Enterer (Treffer mit Verursacher) gehen am Schild vorbei.
+
+local config = require("scripts.config")
+
+local shields = {}
+
+local BATTERIES = {"nh-shield-battery", "nh-shield-capacitor"}
+
+local function data()
+  storage.shield_gens = storage.shield_gens or {}      -- unit_number -> {entity, buf, failed}
+  storage.shield_surfaces = storage.shield_surfaces or {} -- surface_index -> {until_tick, ids}
+  return storage.shield_gens
+end
+
+local function levels(force, prefix)
+  local n = 0
+  for i = 1, 3 do
+    local t = force.technologies[prefix .. i]
+    if t and t.researched then n = i end
+  end
+  return n
+end
+
+function shields.capacity(force)
+  return config.SHIELD_CAP * (1 + 0.25 * levels(force, "nh-shield-capacity-"))
+end
+
+function shields.radius(force)
+  return config.SHIELD_RADIUS + 2 * levels(force, "nh-shield-radius-")
+end
+
+-- Generatoren einer Flaeche (alle 10 s neu gesucht, Speicher bleibt pro Generator erhalten).
+local function generators(surface)
+  local gens = data()
+  local cache = storage.shield_surfaces[surface.index]
+  if not cache or game.tick >= cache.until_tick then
+    cache = {until_tick = game.tick + 600, ids = {}}
+    for _, e in pairs(surface.find_entities_filtered{name = "nh-shield-generator"}) do
+      local id = e.unit_number
+      gens[id] = gens[id] or {entity = e, buf = 0, failed = false}
+      cache.ids[#cache.ids + 1] = id
+    end
+    storage.shield_surfaces[surface.index] = cache
+  end
+  local list = {}
+  for _, id in pairs(cache.ids) do
+    local g = gens[id]
+    if g and g.entity.valid then list[#list + 1] = g else gens[id] = nil end
+  end
+  return list
+end
+
+-- Betriebsbereit: Generator hat Strom fuer seinen Eigenbedarf.
+local function powered(g)
+  return g.entity.energy > 0
+end
+
+-- Jede Sekunde: Schiffsakku gleichmaessig auf die Generatoren verteilen.
+function shields.charge(platform)
+  if not (platform.valid and platform.surface) then return end
+  local surface = platform.surface
+  local gens = generators(surface)
+  if #gens == 0 then return end
+  local cap = shields.capacity(platform.force)
+  local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
+  local available = 0
+  for _, b in pairs(batteries) do available = available + b.energy end
+  -- Faire Aufteilung: jeder bekommt hoechstens available / Anzahl der Bedurftigen.
+  local needy = {}
+  for _, g in pairs(gens) do
+    if powered(g) and g.buf < cap then needy[#needy + 1] = g end
+  end
+  local given = 0
+  while #needy > 0 and available - given > 1 do
+    local share = (available - given) / #needy
+    local still = {}
+    for _, g in pairs(needy) do
+      local add = math.min(share, cap - g.buf)
+      g.buf = g.buf + add
+      given = given + add
+      if g.buf < cap - 1 then still[#still + 1] = g end
+    end
+    if #still == #needy then break end
+    needy = still
+  end
+  -- Gegebene Energie anteilig aus den Akkus nehmen.
+  if given > 0 and available > 0 then
+    local f = given / available
+    for _, b in pairs(batteries) do b.energy = b.energy * (1 - f) end
+  end
+  for _, g in pairs(gens) do
+    if g.failed and g.buf >= cap * config.SHIELD_RESTART then g.failed = false end
+    if g.buf > cap then g.buf = cap end
+  end
+end
+
+-- Generator mit dem meisten Speicher, der `position` abdeckt (aktiv, mit Strom).
+local function cover(surface, force, position)
+  local r = shields.radius(force)
+  local best
+  for _, g in pairs(generators(surface)) do
+    if not g.failed and g.buf > 0 and powered(g) and g.entity.force == force then
+      local p = g.entity.position
+      local dx, dy = p.x - position.x, p.y - position.y
+      if dx * dx + dy * dy <= r * r and (not best or g.buf > best.buf) then best = g end
+    end
+  end
+  return best
+end
+
+-- `amount` Schaden am Ort abfangen; gibt den Rest zurueck.
+local function take(surface, force, position, amount)
+  local g = cover(surface, force, position)
+  if not g then return amount end
+  local absorb = math.min(amount, g.buf / config.SHIELD_JOULES)
+  g.buf = g.buf - absorb * config.SHIELD_JOULES
+  surface.create_entity{name = "nh-shield-hit", position = position}
+  if g.buf < config.SHIELD_JOULES then
+    g.buf = 0
+    g.failed = true
+    force.print({"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
+      math.floor(g.entity.position.y), surface.name)})
+  end
+  return amount - absorb
+end
+
+-- Skript-Schaden (Railgun, Moerser) vorher vom Schild abziehen lassen.
+function shields.absorb_at(entity, amount)
+  if not entity.surface.platform then return amount end
+  return take(entity.surface, entity.force, entity.position, amount)
+end
+
+-- Schaden direkt zufuegen, ohne dass on_damaged ihn noch einmal abfaengt.
+function shields.direct_damage(entity, amount, force, kind)
+  if amount <= 0 then return end
+  storage.nh_direct = true
+  entity.damage(amount, force, kind)
+  storage.nh_direct = nil
+end
+
+-- Treffer der Geschosse abfangen (ohne Verursacher, von feindlicher Force, Schiff im Kampf).
+function shields.on_damaged(event, in_fight)
+  if event.cause or storage.nh_direct then return end
+  local entity = event.entity
+  if not (entity and entity.valid and event.force and event.force ~= entity.force) then return end
+  local platform = entity.surface.platform
+  if not (platform and entity.health > 0 and in_fight(platform)) then return end
+  local rest = take(entity.surface, entity.force, entity.position, event.final_damage_amount)
+  local restored = event.final_damage_amount - rest
+  if restored > 0 then entity.health = entity.health + restored end
+end
+
+-- Zustand fuer das Kampf-Fenster: Schiffsakku (J), Speicher aller Generatoren, aktive/ausgefallene.
+function shields.status(platform)
+  if not (platform and platform.valid) then return end
+  local surface = platform.surface
+  local gens = generators(surface)
+  if #gens == 0 then return end
+  local stored, cap_total = 0, 0
+  for _, b in pairs(surface.find_entities_filtered{name = BATTERIES, force = platform.force}) do
+    stored = stored + b.energy
+    cap_total = cap_total + b.electric_buffer_size
+  end
+  local active, failed, buf = 0, 0, 0
+  for _, g in pairs(gens) do
+    buf = buf + g.buf
+    if g.failed or not powered(g) then failed = failed + 1 else active = active + 1 end
+  end
+  return {battery = stored, battery_max = cap_total, buf = buf, buf_max = #gens * shields.capacity(platform.force),
+    active = active, failed = failed}
+end
+
+-- Kreise der Schilde im Gefecht zeigen (blau aktiv, rot ausgefallen), alle FIRE_TICKS neu gezeichnet.
+function shields.draw(platform)
+  if not (platform.valid and platform.surface) then return end
+  local r = shields.radius(platform.force)
+  for _, g in pairs(generators(platform.surface)) do
+    local ok = not g.failed and powered(g) and g.buf > 0
+    rendering.draw_circle{color = ok and {r = 0.2, g = 0.5, b = 1, a = 0.25} or {r = 1, g = 0.15, b = 0.1, a = 0.25},
+      radius = r, width = 3, target = g.entity, surface = platform.surface, forces = {platform.force},
+      time_to_live = config.FIRE_TICKS + 2}
+  end
+end
+
+return shields

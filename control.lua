@@ -6,6 +6,8 @@ local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local gui = require("scripts.gui")
 local movers = require("scripts.movers")
+local mortar = require("scripts.mortar")
+local shields = require("scripts.shields")
 
 local function hive_force()
   local force = game.forces[config.FORCE]
@@ -31,7 +33,8 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
 end)
 
 script.on_event(defines.events.on_tick, movers.on_tick)
-script.on_event(defines.events.on_entity_damaged, combat.on_hub_damaged, {{filter = "type", type = "space-platform-hub"}})
+script.on_event(defines.events.on_script_trigger_effect, mortar.on_trigger)
+script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
 script.on_event(defines.events.on_gui_click, gui.on_click)
 
@@ -87,6 +90,9 @@ remote.add_interface("nomad-hive", {
     return {fights = table_size(storage.fights or {}), ships = table_size(storage.hive_ships or {}),
       movers = table_size(storage.movers or {})}
   end,
+
+  -- Schildzustand einer Plattform (fuer Tests).
+  shield_status = function(platform) return shields.status(platform) end,
 
   -- Kaserne der Hive setzen.
   spawn_barracks = function(surface, position)

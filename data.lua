@@ -1,3 +1,5 @@
 require("prototypes.units")
 require("prototypes.spawners")
 require("prototypes.projectiles")
+require("prototypes.mortar")
+require("prototypes.shield")
