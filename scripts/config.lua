@@ -1,0 +1,86 @@
+-- Zahlen von Nomad Hive an einer Stelle.
+local config = {
+  FORCE = "nomad-hive",
+
+  -- Kleiner Kampf am Start: so lange nach dem ersten bewaffneten Schiff im Orbit kommt der Spaeher.
+  START_DELAY = 3 * 60 * 60,
+  START_MIN_TURRETS = 2,
+
+  -- Hive-Schiffe (eigene Plattformen der Hive). Eigene Platzhalter: Fundament + Geschuetze + Hangar
+  -- in lokalen Koordinaten (u quer, v nach unten), unter den Hub gesetzt. Blaupausen-Schiffe: `blueprint`.
+  -- attacker = greift von selbst an; sonst (Stationen) startet der Spieler den Kampf per Knopf.
+  -- boarding = Enterer waehrend des Kampfs: Drohnen von allen Seiten, Soldaten per Enterkapsel.
+  SHIPS = {
+    scout = {
+      attacker = true,
+      duration = 6 * 60 * 60,
+      tiles = {u = {-7, 7}, v = {4, 12}},
+      turrets = {{name = "gun-turret", u = -5, v = 6}, {name = "gun-turret", u = 0, v = 9}, {name = "gun-turret", u = 5, v = 6}},
+      hangars = {{name = "nh-hangar", u = 0, v = 6}},
+      boarding = {every = 25 * 60, drones = 2, soldiers = 1},
+      loot = {{name = "steel-plate", count = 50}, {name = "advanced-circuit", count = 20}}
+    }
+  },
+
+  -- Schiffskampf: alle FIRE_TICKS feuert jedes Geschuetz eine Salve (verbraucht 1 Munition beim Spieler,
+  -- die Hive hat unbegrenzt). Geschosse kommen von oben, START_DISTANCE Felder ueber dem Ziel-Schiff.
+  FIRE_TICKS = 60,
+  START_DISTANCE = 30,
+  -- Gatling: Anteil der Kugeln, die auf ein Geschuetz/einen Hangar zielen (Rest: irgendein Gebaeude),
+  -- Streuung um den Zielpunkt (Felder), zusaetzliche Startentfernung fuer zeitversetzte Ankunft (Dauerfeuer).
+  MILITARY_CHANCE = 0.4,
+  SPREAD = 2.5,
+  STAGGER = 25,
+  SHOT_SPEED = 1.2,
+  -- Munition -> Geschoss und Anzahl pro Salve.
+  AMMO_SHOTS = {
+    ["firearm-magazine"] = {projectile = "nh-shot-firearm", count = 10, spray = true},
+    ["piercing-rounds-magazine"] = {projectile = "nh-shot-piercing", count = 10, spray = true},
+    ["uranium-rounds-magazine"] = {projectile = "nh-shot-uranium", count = 10, spray = true},
+    ["rocket"] = {projectile = "rocket", count = 1},
+    ["explosive-rocket"] = {projectile = "explosive-rocket", count = 1}
+  },
+  -- Lasertuerme: alle LASER_EVERY Ticks eine Salve aus LASER_SHOTS Blitzen, kostet LASER_ENERGY Joule
+  -- aus dem Speicher des Turms (Hive: frei). Mit dem Zielwerkzeug markierte Ziele haben Vorrang.
+  LASER_EVERY = 180,
+  LASER_SHOTS = 3,
+  LASER_ENERGY = 500000,
+  LASER_SPEED = 1.5,
+  -- Munition der Hive nach Munitionsart.
+  HIVE_AMMO = {bullet = "firearm-magazine", rocket = "rocket"},
+
+  -- Enterer: Drohnen erscheinen so weit ausserhalb des Spielerschiffs, Angriffsradius um den Hub.
+  DRONE_DISTANCE = 25,
+  ATTACK_RADIUS = 100,
+
+  -- Bewegung im All (Felder pro Tick, Halteabstand vor dem Ziel, Suchradius).
+  DRONE_STEP = 0.1,
+  SOLDIER_STEP = 0.05,
+  DRONE_STOP = 12,
+  SOLDIER_STOP = 10,
+  MOVER_SEARCH = 100,
+
+  -- Vorwarnung vor automatischen Kaempfen; Sichtweite der Anheftung unter der Minikarte (Felder).
+  WARNING_TICKS = 10 * 60,
+  PIN_DISTANCE = 40
+}
+
+-- Nur lokal zum Testen: Schiffe aus Space Warfare (ohne Lizenz, nie veroeffentlichen).
+-- Fehlt der Ordner test-ships, gibt es diese Arten einfach nicht.
+local ok, sw = pcall(require, "test-ships.sw-ships")
+if ok and type(sw) == "table" then
+  for name, ship in pairs(sw) do
+    if ship.bp_string and ship.bp_string ~= "" then
+      config.SHIPS["sw-" .. string.lower(name)] = {
+        attacker = true,
+        duration = 10 * 60 * 60,
+        blueprint = ship.bp_string,
+        hangars = {{name = "nh-hangar"}},
+        boarding = {every = 20 * 60, drones = 3, soldiers = 2},
+        loot = {{name = "steel-plate", count = 100}}
+      }
+    end
+  end
+end
+
+return config

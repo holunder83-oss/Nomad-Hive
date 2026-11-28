@@ -1,0 +1,98 @@
+-- Kampf-Fenster links neben dem Hub: feindliche Schiffe am selben Ort, Ansehen, Angriff starten.
+
+local config = require("scripts.config")
+local ships = require("scripts.hive-ships")
+local combat = require("scripts.combat")
+
+local gui = {}
+
+local NAME = "nh_combat"
+
+local function enemies_here(platform)
+  local list = {}
+  if not (platform and platform.valid and platform.space_location) then return list end
+  for _, force in pairs(game.forces) do
+    if force ~= platform.force and not force.get_cease_fire(platform.force) then
+      for _, p in pairs(force.get_space_platforms(platform.space_location)) do
+        if p.valid and p.hub then list[#list + 1] = p end
+      end
+    end
+  end
+  return list
+end
+
+function gui.build(player)
+  local old = player.gui.relative[NAME]
+  if old then old.destroy() end
+  local platform = player.surface.platform
+  if not platform then return end
+  local frame = player.gui.relative.add{type = "frame", name = NAME, direction = "vertical",
+    caption = {"nomad-hive.gui-title"},
+    anchor = {gui = defines.relative_gui_type.space_platform_hub_gui, position = defines.relative_gui_position.left}}
+  frame.style.minimal_width = 280
+  local inner = frame.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
+  local list = enemies_here(platform)
+  if #list == 0 then
+    inner.add{type = "label", caption = {"nomad-hive.gui-none"}}
+    return
+  end
+  for _, enemy in pairs(list) do
+    local row = inner.add{type = "flow", direction = "horizontal"}
+    row.style.vertical_align = "center"
+    local fighting = combat.fight_of(platform, enemy) ~= nil
+    local name = row.add{type = "label", caption = enemy.name, style = "bold_label"}
+    name.style.minimal_width = 110
+    row.add{type = "label", caption = fighting and {"nomad-hive.gui-fighting"} or {"nomad-hive.gui-ready"}}
+    local spacer = row.add{type = "empty-widget"}
+    spacer.style.horizontally_stretchable = true
+    row.add{type = "button", caption = {"nomad-hive.gui-view"}, tags = {nh = "view", platform = enemy.index}}
+    if fighting then
+      row.add{type = "button", caption = {"nomad-hive.gui-aim"}, tooltip = {"nomad-hive.gui-aim-tooltip"},
+        tags = {nh = "aim", platform = enemy.index}}
+    end
+    if not fighting then
+      row.add{type = "button", style = "red_button", caption = {"nomad-hive.gui-attack"},
+        tags = {nh = "attack", platform = enemy.index}}
+    end
+  end
+end
+
+local function platform_by_index(index)
+  for _, force in pairs(game.forces) do
+    local p = force.platforms[index]
+    if p and p.valid then return p end
+  end
+end
+
+function gui.on_opened(event)
+  local entity = event.entity
+  if entity and entity.valid and entity.type == "space-platform-hub" then
+    local player = game.get_player(event.player_index)
+    if player then gui.build(player) end
+  end
+end
+
+function gui.on_click(event)
+  local element = event.element
+  if not (element and element.valid) then return end
+  local tags = element.tags
+  if not (tags and tags.nh) then return end
+  local player = game.get_player(event.player_index)
+  local enemy = platform_by_index(tags.platform)
+  if not (player and enemy) then return end
+  if tags.nh == "view" or tags.nh == "aim" then
+    player.force.chart_all(enemy.surface)
+    player.set_controller{type = defines.controllers.remote, surface = enemy.surface, position = {0, 0}}
+    -- Werkzeug erst nach dem Wechsel in die Ansicht in die Hand (Wechsel kann die Hand leeren).
+    if tags.nh == "aim" then
+      player.clear_cursor()
+      if player.cursor_stack then player.cursor_stack.set_stack{name = "nh-targeting"} end
+    end
+  elseif tags.nh == "attack" then
+    local own = player.surface.platform
+    if own then combat.engage(own, enemy) end
+    gui.build(player)
+  end
+end
+
+return gui

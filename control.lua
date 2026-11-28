@@ -1,0 +1,106 @@
+-- Nomad Hive: feindliche Fabrik-Stationen, Hive-Schiffe, Drohnen und Soldaten.
+-- Stufe 1: Force der Hive, Kaserne, Einheiten. Stufe 2 (grob): Schiffskampf zwischen Plattformen, Enterer, Startkampf.
+
+local config = require("scripts.config")
+local ships = require("scripts.hive-ships")
+local combat = require("scripts.combat")
+local gui = require("scripts.gui")
+local movers = require("scripts.movers")
+
+local function hive_force()
+  local force = game.forces[config.FORCE]
+  if not force then
+    force = game.create_force(config.FORCE)
+    force.ai_controllable = true
+  end
+  -- Beisser und Hive lassen sich in Ruhe (beide gegen den Spieler).
+  local enemy = game.forces["enemy"]
+  if enemy then
+    force.set_cease_fire(enemy, true)
+    enemy.set_cease_fire(force, true)
+  end
+  return force
+end
+
+script.on_init(hive_force)
+script.on_configuration_changed(hive_force)
+
+script.on_nth_tick(config.FIRE_TICKS, function(event)
+  combat.tick()
+  if event.tick % 600 == 0 then ships.check_start() end
+end)
+
+script.on_event(defines.events.on_tick, movers.on_tick)
+script.on_event(defines.events.on_gui_opened, gui.on_opened)
+script.on_event(defines.events.on_gui_click, gui.on_click)
+
+-- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
+local function on_aim(event, clear)
+  if event.item ~= "nh-targeting" then return end
+  local player = game.get_player(event.player_index)
+  if not player then return end
+  local n = combat.set_aim(player, event.surface, clear and {} or event.entities)
+  if n < 0 then player.print({"nomad-hive.aim-no-fight"})
+  elseif n == 0 then player.print({"nomad-hive.aim-cleared"})
+  else player.print({"nomad-hive.aim-set", n}) end
+end
+script.on_event(defines.events.on_player_selected_area, function(event) on_aim(event, false) end)
+script.on_event(defines.events.on_player_alt_selected_area, function(event) on_aim(event, true) end)
+
+-- Konsole (Admins): /nh-ship <art> holt ein Hive-Schiff an den Ort des Schiffs, auf dem man steht.
+local function ship_command(command, kind)
+  local player = command.player_index and game.get_player(command.player_index)
+  if not player then return end
+  if not player.admin then player.print({"nomad-hive.command-admin"}) return end
+  local platform = player.surface.platform
+  if not (platform and platform.space_location) then player.print({"nomad-hive.command-no-platform"}) return end
+  if not config.SHIPS[kind] then
+    local names = {}
+    for name in pairs(config.SHIPS) do names[#names + 1] = name end
+    table.sort(names)
+    player.print({"nomad-hive.command-kinds", table.concat(names, ", ")})
+    return
+  end
+  if not ships.spawn(kind, platform.space_location.name, player.force) then player.print({"nomad-hive.command-failed"}) end
+end
+
+commands.add_command("nh-scout", {"nomad-hive.command-scout"}, function(command) ship_command(command, "scout") end)
+commands.add_command("nh-ship", {"nomad-hive.command-ship"}, function(command)
+  ship_command(command, command.parameter and command.parameter:match("%S+") or "")
+end)
+
+-- Test-Aufrufe (fuer Headless-Tests und Konsole).
+remote.add_interface("nomad-hive", {
+  force = function() return hive_force() end,
+
+  -- Hive-Schiff der Art `kind` am Ort `location`; gibt die Plattform zurueck.
+  spawn_ship = function(kind, location)
+    return ships.spawn(kind or "scout", location or "nauvis")
+  end,
+
+  -- Kampf zwischen zwei Plattformen starten.
+  engage = function(a, b) combat.engage(a, b) end,
+
+  -- Kaserne der Hive setzen.
+  spawn_barracks = function(surface, position)
+    return surface.create_entity{name = "nh-barracks", position = position, force = hive_force()}
+  end,
+
+  -- `count` Einheiten `name` bei `position` erzeugen, optional Angriff auf `target`.
+  spawn_units = function(surface, position, name, count, target)
+    local units = {}
+    for i = 1, count or 1 do
+      local pos = surface.find_non_colliding_position(name, position, 10, 0.5) or position
+      local unit = surface.create_entity{name = name, position = pos, force = hive_force()}
+      if unit then
+        if target then
+          unit.commandable.set_command{type = defines.command.attack_area, destination = target, radius = 20,
+            distraction = defines.distraction.by_anything}
+        end
+        movers.add(unit)
+        units[#units + 1] = unit
+      end
+    end
+    return units
+  end
+})

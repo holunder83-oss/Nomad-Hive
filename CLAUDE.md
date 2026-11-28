@@ -1,0 +1,51 @@
+# Nomad Hive – Factorio-Zusatz-Mod
+
+## Projekt
+- Factorio **2.1** mit Space Age. Interner Name `nomad-hive`, Prototyp-Präfix `nh-`, Force `nomad-hive`.
+- Ordner `Desktop\Nomad Hive`, Junction `%APPDATA%\Factorio\mods\nomad-hive`.
+- Abhängigkeiten: `Thud` (Pflicht, für spätere Landungen), `? nomad` (auch ohne Nomad spielbar, „Quest-Mod“).
+- API-Doku lokal: `Factorio\doc-html\runtime-api.json` (z. B. `LuaPlayer.add_pin`).
+- `test-ships/` = Schiffs-Blaupausen aus Space Warfare 0.5.1 (studla_2, **ohne Lizenz**): nur lokal zum Testen,
+  nie veröffentlichen, nicht ins Zip, nicht auf GitHub (`.gitignore`). Arten heissen `sw-<name>`.
+
+## Entscheidungen des Users (2026-11-28)
+- Endgegner: Fabrik-Stationen, die Gegner bauen. Eigener Ort **„Hive“** nach Aquilo-Entdeckung, kleinere
+  Mini-Boss-Station **vor Gleba**. Langsamer Start, aber direkt am Anfang ein kleiner Kampf, den das Startschiff schafft.
+- Angriffe nach Forschung mit Vorlauf, Chat „Ein neues Hive-Schiff beginnt mit der Fertigung“: Giesserei (leicht),
+  Mech-Rüstung, Kernkraft, Biolabor, Fusionsreaktor; dazu kleinere Techs für kleine Angriffe. Grosse Angriffe länger
+  Vorlauf, Invasionen (T.H.U.D-Landung, Landekapseln) noch länger. **Noch nicht gebaut.**
+- **Schiffskampf** wie Space Warfare, nur besser: zwei echte Plattformen am selben Ort, Treffer per Skript.
+  Angreifer kämpfen automatisch (10 s Vorwarnung), Stationen startet der Spieler per Knopf.
+  Ideen: Schildsteuerung, Energie verteilen, Railgun zielen. User baut die Gegner-Schiffe später selbst (Blaupausen).
+- **Enterer**: Drohnen von allen Seiten, Soldaten per Enterkapsel auf dem Fundament.
+- Verworfen: Feindschiff auf der Fläche des Spielerschiffs (Reichweite, Fundament-Probleme), asteroidenartiges Einzel-Objekt.
+- Offen: Was passiert, wenn der Spieler keine Geschütze mehr hat (so lassen / Abzug / Plündern) – User unentschieden.
+
+## Stand (0.1.0, nicht veröffentlicht)
+- `prototypes/units.lua`: `nh-soldier` (Spielfigur rot, MG), `nh-drone` (Destroyer rot, Laser, Kollisionsebene `nh_drone`).
+- `prototypes/spawners.lua`: `nh-barracks` (Roboport-Look, Soldaten+Drohnen), `nh-hangar` (Drohnen, auf Hive-Schiffen),
+  `nh-carrier-scout` (Wrack-Grafik, derzeit unbenutzt).
+- `prototypes/projectiles.lua`: Kugeln `nh-shot-*` (Flächentreffer 0,6, Streufeuer), `nh-laser-bolt` (40), Zielwerkzeug `nh-targeting`.
+- `scripts/hive-ships.lua`: Hive-Schiff = eigene Plattform (Starterpaket + Aufbau aus `config.SHIPS`, Blaupause oder
+  Platzhalter), Startkampf (Späher 3 min nach erstem Schiff mit ≥ 2 Geschützen im Orbit, einmal pro Force).
+  Entfernen: `platform.destroy()`, sonst `game.delete_surface`.
+- `scripts/combat.lua`: Kämpfe `storage.fights`; jede Sekunde Salven: Gatling 1 Magazin → 10 Kugeln mit Streuung
+  (40 % auf Geschütze/Hangars), Raketen gezielt, Laser alle 3 s 3 Blitze (500 kJ aus dem Turm), markierte Ziele zuerst.
+  Hive hat unbegrenzt Munition. Besiegt = kein Munitions-/Laserturm und kein Spawner mehr → Beute in den Hub,
+  Schiff weg. Wegfliegen beendet den Kampf. Vorwarnung + Alarm + Pin (`add_pin`) unter der Minikarte.
+  Enterer alle `boarding.every`: Drohnen (nur solange ein Hangar steht) im Kreis um das Schiff, Soldaten auf Fundament.
+- `scripts/movers.lua`: Auf Plattformen bewegen sich Einheiten nicht (keine Schwerkraft) → Skript schiebt Drohnen
+  (0,1/Tick) und Soldaten (0,05/Tick, nur über Fundament) jeden Tick zum nächsten Gegner bis Schussweite.
+- `scripts/gui.lua`: Fenster „Schiffskampf“ links am Hub: Ansehen, Zielen (im Gefecht), Angreifen (nicht im Gefecht).
+- Befehle: `/nh-scout`, `/nh-ship <art>` (ohne Art: Liste). Remote `nomad-hive`: `spawn_ship`, `engage`,
+  `spawn_barracks`, `spawn_units`.
+
+## Headless-Test
+- Eigener Ordner `scratchpad\hivetest` (Config mit eigenem write-data, Mods: Thud-Zip, Junctions nomad + nomad-hive,
+  Test-Mod `nh-test`), `--create`, dann `--start-server` mit `auto_pause = false`; Test-Mod setzt `game.speed = 4`.
+- Nomads `create_mothership` erwartet den Force-**Namen** („player“).
+- Headless lädt keine Bilder (fehlender Icon-Pfad fiel erst im Spiel auf).
+- Ergebnisse: Späher in ~20 s besiegt; Gunship (SW) mit 4 Lasern + 20 Gatlings in ~50 s; Enterer bewegen sich.
+
+## Arbeitsweise
+- Wie bei Nomad: eine Stufe auf einmal, danach sagen, was im Spiel zu testen ist.

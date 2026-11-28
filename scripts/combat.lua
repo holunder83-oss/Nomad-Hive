@@ -1,0 +1,327 @@
+-- Schiffskampf zwischen zwei Plattformen am selben Ort (wie Space Warfare, eigene Umsetzung):
+-- Jedes Geschuetz feuert pro Salve, das Skript erzeugt die Geschosse ueber dem Ziel auf der anderen Flaeche.
+-- Dazu Enterer: Drohnen von allen Seiten und Soldaten per Enterkapsel auf dem Spielerschiff.
+
+local config = require("scripts.config")
+local ships = require("scripts.hive-ships")
+local movers = require("scripts.movers")
+
+local combat = {}
+
+local function fights()
+  storage.fights = storage.fights or {}
+  return storage.fights
+end
+
+local function key(a, b)
+  if a.index > b.index then a, b = b, a end
+  return a.index .. "-" .. b.index
+end
+
+local function location(platform)
+  return platform.valid and platform.space_location and platform.space_location.name
+end
+
+function combat.fight_of(a, b)
+  return fights()[key(a, b)]
+end
+
+function combat.in_fight(platform)
+  for _, f in pairs(fights()) do
+    if f.a == platform or f.b == platform then return true end
+  end
+  return false
+end
+
+-- Ziele auf einer Plattform (alles mit Lebenspunkten ausser dem Hub), alle 10 s neu gesammelt.
+local function targets(f, platform)
+  f.targets = f.targets or {}
+  local list = f.targets[platform.index]
+  if list and game.tick < (list.until_tick or 0) then return list end
+  list = {until_tick = game.tick + 600, military = {}}
+  for _, e in pairs(platform.surface.find_entities_filtered{force = platform.force}) do
+    if e.valid and e.is_entity_with_health and e.type ~= "space-platform-hub" and e.type ~= "unit" then
+      list[#list + 1] = e
+      if e.type == "ammo-turret" or e.type == "electric-turret" or e.type == "fluid-turret"
+        or e.type == "unit-spawner" then
+        list.military[#list.military + 1] = e
+      end
+    end
+  end
+  f.targets[platform.index] = list
+  return list
+end
+
+-- Meist ein Geschuetz oder Hangar (MILITARY_CHANCE), sonst irgendein Gebaeude.
+local function random_target(list)
+  local pool = (#list.military > 0 and math.random() < config.MILITARY_CHANCE) and list.military or list
+  for _ = 1, 8 do
+    local e = pool[math.random(1, #pool)]
+    if e and e.valid then return e end
+  end
+end
+
+-- Eine Salve aller Munitions-Geschuetze von `shooter` auf `target`.
+local laser_volley
+local function volley(f, shooter, target)
+  local list = targets(f, target)
+  if #list == 0 then return end
+  laser_volley(f, shooter, target, list)
+  local is_hive = shooter.force.name == config.FORCE
+  for _, turret in pairs(shooter.surface.find_entities_filtered{type = "ammo-turret", force = shooter.force}) do
+    local inventory = turret.get_inventory(defines.inventory.turret_ammo)
+    local stack = inventory and inventory[1]
+    local shot = stack and stack.valid_for_read and config.AMMO_SHOTS[stack.name]
+    if shot then
+      if not is_hive then
+        if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
+      end
+      local tp = turret.position
+      shooter.surface.create_entity{name = "explosion-gunshot", position = tp, target = {tp.x, tp.y - 2}}
+      for _ = 1, shot.count do
+        local victim = random_target(list)
+        if victim then
+          local p = victim.position
+          if shot.spray then
+            -- Spray and pray: Punkt mit Streuung, zeitversetzt (weiter oben gestartet), kann danebengehen.
+            local s = config.SPREAD
+            local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
+            local start = config.START_DISTANCE + math.random() * config.STAGGER
+            target.surface.create_entity{name = shot.projectile, force = shooter.force,
+              position = {tx + math.random(-3, 3), ty - start}, target = {tx, ty},
+              speed = config.SHOT_SPEED, max_range = start * 2}
+          else
+            target.surface.create_entity{name = shot.projectile, force = shooter.force,
+              position = {p.x + math.random(-4, 4), p.y - config.START_DISTANCE},
+              target = victim, speed = config.SHOT_SPEED, max_range = config.START_DISTANCE * 3}
+          end
+        end
+      end
+    end
+  end
+end
+
+local ALERT_ICON = {type = "item", name = "gun-turret"}
+
+local function announce(f)
+  f.announced = true
+  for _, p in pairs{f.a, f.b} do
+    if p.valid and p.force.name ~= config.FORCE then
+      p.force.print({"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name})
+    end
+  end
+end
+
+-- Markierte Ziele (Zielwerkzeug), nur noch gueltige; leer = keine Markierung mehr.
+local function aimed(f, platform)
+  local aim = f.aim and f.aim[platform.index]
+  if not aim then return end
+  for i = #aim, 1, -1 do
+    if not aim[i].valid then table.remove(aim, i) end
+  end
+  if #aim == 0 then f.aim[platform.index] = nil return end
+  return aim[math.random(1, #aim)]
+end
+
+-- Laser-Salven: alle LASER_EVERY Ticks, kostet Strom aus dem Turm-Speicher (Hive: frei).
+laser_volley = function(f, shooter, target, list)
+  if game.tick % config.LASER_EVERY >= config.FIRE_TICKS then return end
+  local is_hive = shooter.force.name == config.FORCE
+  for _, turret in pairs(shooter.surface.find_entities_filtered{type = "electric-turret", force = shooter.force}) do
+    if is_hive or turret.energy >= config.LASER_ENERGY then
+      if not is_hive then turret.energy = turret.energy - config.LASER_ENERGY end
+      for _ = 1, config.LASER_SHOTS do
+        local victim = aimed(f, target) or random_target(list)
+        if victim then
+          local p = victim.position
+          target.surface.create_entity{name = "nh-laser-bolt", force = shooter.force,
+            position = {p.x + math.random(-4, 4), p.y - config.START_DISTANCE},
+            target = victim, speed = config.LASER_SPEED, max_range = config.START_DISTANCE * 3}
+        end
+      end
+    end
+  end
+end
+
+-- Zielwerkzeug: markierte Gebaeude auf dem Feindschiff `surface` werden Ziele der Laser von `player`s Schiff.
+function combat.set_aim(player, surface, entities)
+  local enemy = surface.platform
+  if not enemy then return 0 end
+  for _, f in pairs(fights()) do
+    local own = (f.a == enemy and f.b) or (f.b == enemy and f.a)
+    if own and own.valid and own.force == player.force then
+      local list = {}
+      for _, e in pairs(entities) do
+        if e.valid and e.force == enemy.force and e.is_entity_with_health and e.type ~= "unit" then
+          list[#list + 1] = e
+          rendering.draw_circle{color = {r = 1, g = 0.1, b = 0.1}, radius = 1.2, width = 3, target = e,
+            surface = surface, forces = {player.force}, time_to_live = 60 * 60}
+        end
+      end
+      f.aim = f.aim or {}
+      f.aim[enemy.index] = #list > 0 and list or nil
+      return #list
+    end
+  end
+  return -1
+end
+
+-- Kampf beginnen: Angreifer mit Vorwarnung `delay` (Meldung + Alarm unter der Minikarte), per Knopf sofort.
+function combat.engage(a, b, delay)
+  if not (a.valid and b.valid) or a.force == b.force then return end
+  if location(a) == nil or location(a) ~= location(b) then return end
+  local k = key(a, b)
+  if fights()[k] then return end
+  local starts_at = game.tick + (delay or 0)
+  local f = {a = a, b = b, location = location(a), starts_at = starts_at, next_boarding = starts_at + 10 * 60}
+  fights()[k] = f
+  for _, p in pairs{a, b} do
+    local enemy = p == a and b or a
+    if p.force.name ~= config.FORCE and enemy.hub then
+      if delay and delay > 0 then
+        p.force.print({"nomad-hive.fight-warning", enemy.name, p.name, math.floor(delay / 60)})
+      end
+      f.pins = f.pins or {}
+      for _, player in pairs(p.force.players) do
+        player.add_custom_alert(enemy.hub, ALERT_ICON, {"nomad-hive.alert", enemy.name}, true)
+        -- Feindschiff im Pin-Fenster unter der Minikarte anheften (bis zum Ende des Kampfs).
+        local ok, pin = pcall(player.add_pin, {entity = enemy.hub, label = enemy.name,
+          preview_distance = config.PIN_DISTANCE, always_visible = true})
+        if ok and pin then f.pins[#f.pins + 1] = pin end
+      end
+    end
+  end
+  if not (delay and delay > 0) then announce(f) end
+end
+
+-- Ausdehnung einer Plattform und ihre Fundament-Felder (fuer Enterer).
+local function shape(surface)
+  local box, cells = nil, {}
+  for _, tile in pairs(surface.find_tiles_filtered{name = "empty-space", invert = true}) do
+    local p = tile.position
+    cells[#cells + 1] = p
+    if not box then box = {left = p.x, right = p.x, top = p.y, bottom = p.y}
+    else
+      if p.x < box.left then box.left = p.x elseif p.x > box.right then box.right = p.x end
+      if p.y < box.top then box.top = p.y elseif p.y > box.bottom then box.bottom = p.y end
+    end
+  end
+  return box, cells
+end
+
+local function attack(unit, hub)
+  unit.commandable.set_command{type = defines.command.attack_area, destination = hub.position,
+    radius = config.ATTACK_RADIUS, distraction = defines.distraction.by_anything}
+  movers.add(unit)
+end
+
+-- Enterer auf `victim`: Drohnen von allen Seiten, Soldaten per Enterkapsel auf dem Fundament.
+local function board(f, victim, def)
+  local surface = victim.surface
+  if not f.shape or game.tick >= (f.shape.until_tick or 0) then
+    local box, cells = shape(surface)
+    f.shape = {box = box, cells = cells, until_tick = game.tick + 3600}
+  end
+  local box, cells = f.shape.box, f.shape.cells
+  if not box then return end
+  local hive = game.forces[config.FORCE]
+  local cx, cy = (box.left + box.right) / 2, (box.top + box.bottom) / 2
+  local radius = math.max(box.right - box.left, box.bottom - box.top) / 2 + config.DRONE_DISTANCE
+  -- Drohnen nur, solange auf dem Hive-Schiff ein Hangar steht.
+  local drones = f.hangar_alive and (def.drones or 0) or 0
+  for _ = 1, drones do
+    local angle = math.random() * 2 * math.pi
+    local drone = surface.create_entity{name = "nh-drone", force = hive,
+      position = {cx + math.cos(angle) * radius, cy + math.sin(angle) * radius}}
+    if drone then attack(drone, victim.hub) end
+  end
+  for _ = 1, def.soldiers or 0 do
+    local cell = cells[math.random(1, #cells)]
+    local pos = surface.find_non_colliding_position("nh-soldier", {cell.x + 0.5, cell.y + 0.5}, 6, 0.5)
+    if pos then
+      surface.create_entity{name = "explosion", position = pos}
+      local soldier = surface.create_entity{name = "nh-soldier", force = hive, position = pos}
+      if soldier then attack(soldier, victim.hub) end
+    end
+  end
+end
+
+local function hive_alive(platform)
+  return platform.surface.count_entities_filtered{type = {"ammo-turret", "electric-turret", "unit-spawner"}, force = platform.force} > 0
+end
+
+local function end_fight(k, f, message)
+  fights()[k] = nil
+  for _, pin in pairs(f.pins or {}) do
+    if pin.valid then pin.destroy() end
+  end
+  for _, p in pairs{f.a, f.b} do
+    if p.valid and p.force.name ~= config.FORCE then
+      if message then p.force.print({message, p.name}) end
+      local enemy = p == f.a and f.b or f.a
+      if enemy.valid and enemy.hub then
+        for _, player in pairs(p.force.players) do player.remove_alert{entity = enemy.hub} end
+      end
+    end
+  end
+end
+
+-- Alle FIRE_TICKS: Angreifer suchen sich Gegner, Salven, Enterer, Sieg/Ende.
+function combat.tick()
+  -- Angreifer greifen jedes feindliche Spielerschiff am selben Ort an.
+  for index, entry in pairs(ships.data()) do
+    local hp = entry.platform
+    if not (hp and hp.valid) then
+      ships.data()[index] = nil
+    elseif entry.attacker and location(hp) then
+      for _, force in pairs(game.forces) do
+        if ships.is_target_force(force) and not force.get_cease_fire(hp.force) then
+          for _, p in pairs(force.get_space_platforms(hp.space_location)) do
+            if p.valid and p.hub then combat.engage(hp, p, config.WARNING_TICKS) end
+          end
+        end
+      end
+    end
+  end
+
+  for k, f in pairs(fights()) do
+    local a, b = f.a, f.b
+    if not (a.valid and b.valid and a.hub and b.hub) then
+      end_fight(k, f, nil)
+    elseif location(a) ~= f.location or location(b) ~= f.location then
+      end_fight(k, f, "nomad-hive.fight-left")
+    elseif game.tick >= f.starts_at then
+      if not f.announced then announce(f) end
+      volley(f, a, b)
+      volley(f, b, a)
+      for _, pair in pairs{{a, b}, {b, a}} do
+        local hive_side, other = pair[1], pair[2]
+        local entry = ships.get(hive_side)
+        if entry and fights()[k] then
+          if not hive_alive(hive_side) then
+            local inventory = other.hub.get_inventory(defines.inventory.hub_main)
+            for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do inventory.insert(item) end
+            end_fight(k, f, "nomad-hive.fight-won")
+            ships.remove(hive_side)
+          else
+            local def = config.SHIPS[entry.kind].boarding
+            if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE then
+              f.next_boarding = game.tick + def.every
+              f.hangar_alive = hive_side.surface.count_entities_filtered{name = "nh-hangar"} > 0
+              board(f, other, def)
+            end
+          end
+        end
+      end
+    end
+  end
+
+  -- Abgelaufene Angreifer ohne Kampf ziehen ab.
+  for _, entry in pairs(ships.data()) do
+    if entry.platform.valid and ships.expired(entry) and not combat.in_fight(entry.platform) then
+      ships.remove(entry.platform)
+    end
+  end
+end
+
+return combat
