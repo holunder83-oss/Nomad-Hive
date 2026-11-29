@@ -79,35 +79,117 @@ local function landing_site(force, surface, radius, dist)
   return nil, "no-site"
 end
 
--- Nächstes Ziel: militärisch zuerst (Geschütze, Figuren), sonst das nächste Gebäude einer Gegner-Force.
-local function nearest_target(surface, from)
-  local target = surface.find_nearest_enemy{position = from, max_distance = 600, force = config.FORCE}
-  if target then return target end
+local OWN_WRECKS = {}
+for _, w in pairs(WRECKS) do OWN_WRECKS[w] = true end
+
+-- Nächstes festes Bauwerk einer Gegner-Force (auch Öfen, Bänder, Masten – Wunsch des Users).
+local function nearest_structure(surface, from, radius, taken)
   local best, bd
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      for _, e in pairs(surface.find_entities_filtered{position = from, radius = 600, force = force, type = BUILDINGS}) do
-        local dx, dy = e.position.x - from.x, e.position.y - from.y
-        local d = dx * dx + dy * dy
-        if not bd or d < bd then best, bd = e, d end
+      for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = force}) do
+        if e.valid and e.destructible and not MOBILE[e.type] and not (taken and e.unit_number and taken[e.unit_number]) then
+          local dx, dy = e.position.x - from.x, e.position.y - from.y
+          local d = dx * dx + dy * dy
+          if not bd or d < bd then best, bd = e, d end
+        end
       end
     end
   end
-  return best
+  return best, bd
 end
 
--- Einheiten aufs nächste Ziel schicken (als Gruppe).
-local function attack(surface, units, from)
+-- Nächstes Ziel: das nächste Bauwerk oder militärische Ziel (Geschütz, Figur) einer Gegner-Force, egal ob es
+-- schießt. Sucht immer weiter, bis etwas gefunden ist (config.INVASION.search).
+-- Gibt das Ziel und true zurück, wenn es militärisch ist (dann Gebiet angreifen, sonst genau dieses Gebäude).
+local function nearest_target(surface, from, taken)
+  for _, radius in ipairs(config.INVASION.search) do
+    local military = surface.find_nearest_enemy{position = from, max_distance = radius, force = config.FORCE}
+    local building, bd = nearest_structure(surface, from, radius, taken)
+    if military then
+      local dx, dy = military.position.x - from.x, military.position.y - from.y
+      if not building or dx * dx + dy * dy <= bd then return military, true end
+    end
+    if building then return building, false end
+  end
+end
+
+-- Einheiten aufs nächste Ziel schicken (als Gruppe). Gebäude ohne Waffen werden gezielt angegriffen
+-- (Gruppen mit "Gebiet angreifen" ließen Bänder und Öfen sonst stehen); ist es weg, sucht regroup das nächste.
+local function attack(surface, units, from, taken)
   if #units == 0 then return end
-  local target = nearest_target(surface, from)
-  if not target then return end
+  local target, military = nearest_target(surface, from, taken)
+  if not target then
+    -- Nichts mehr da: eine Minute lang nicht mehr weit suchen (teuer).
+    storage.nh_no_target = storage.nh_no_target or {}
+    storage.nh_no_target[surface.index] = game.tick + 3600
+    return
+  end
+  if taken and target.unit_number then taken[target.unit_number] = true end
   local group = surface.create_unit_group{position = from, force = config.FORCE}
   for _, u in pairs(units) do
     if u.valid then pcall(group.add_member, u) end
   end
-  group.set_command{type = defines.command.attack_area, destination = target.position, radius = 30,
-    distraction = defines.distraction.by_anything}
+  if military then
+    group.set_command{type = defines.command.attack_area, destination = target.position, radius = 30,
+      distraction = defines.distraction.by_anything}
+  else
+    group.set_command{type = defines.command.attack, target = target, distraction = defines.distraction.by_enemy}
+  end
   group.start_moving()
+end
+inv.attack = attack
+
+-- Alle 5 s: Hive-Einheiten der Invasionen ohne Gruppe suchen sich ein neues Ziel (sonst stünden Kapsel-
+-- Einheiten nach ihrem ersten Angriff herum).
+function inv.regroup()
+  storage.nh_raiders = storage.nh_raiders or {}
+  local by_surface = {}
+  for i = #storage.nh_raiders, 1, -1 do
+    local u = storage.nh_raiders[i]
+    if not u.valid then
+      table.remove(storage.nh_raiders, i)
+    else
+      local c = u.commandable
+      local g = c and c.parent_group
+      -- frei: ohne Gruppe, oder die Gruppe ist mit ihrem Auftrag fertig / hat keinen mehr
+      local free = c and (not g or not g.valid or g.state == defines.group_state.finished or not g.command
+        or g.state == defines.group_state.wander_in_group)
+      if free then
+        local list = by_surface[u.surface.index] or {}
+        by_surface[u.surface.index] = list
+        list[#list + 1] = u
+      end
+    end
+  end
+  storage.nh_no_target = storage.nh_no_target or {}
+  for index, list in pairs(by_surface) do
+    if (storage.nh_no_target[index] or 0) > game.tick then goto continue end
+    -- grob in Haufen teilen: je Einheit ihr eigener Ausgangspunkt, Nachbarn in 30 Feldern gehen mit
+    -- Trupps aus bis zu config.INVASION.squad nahen Einheiten, jeder Trupp ein anderes Ziel.
+    local done, taken = {}, {}
+    for _, u in pairs(list) do
+      if not done[u.unit_number] then
+        local pack = {}
+        for _, v in pairs(list) do
+          if #pack < config.INVASION.squad and not done[v.unit_number]
+            and (v.position.x - u.position.x) ^ 2 + (v.position.y - u.position.y) ^ 2 < 900 then
+            pack[#pack + 1] = v
+            done[v.unit_number] = true
+          end
+        end
+        attack(game.surfaces[index], pack, u.position, taken)
+        if (storage.nh_no_target[index] or 0) > game.tick then break end
+      end
+    end
+    ::continue::
+  end
+end
+
+local function track(units)
+  storage.nh_raiders = storage.nh_raiders or {}
+  for _, u in pairs(units) do storage.nh_raiders[#storage.nh_raiders + 1] = u end
+  return units
 end
 
 local function spawn_units(surface, pos, count)
@@ -140,10 +222,10 @@ function inv.on_trigger(event)
   local wreck = WRECKS[math.random(#WRECKS)]
   if prototypes.entity[wreck] then
     local p = surface.find_non_colliding_position(wreck, pos, 4, 0.5)
-    if p then surface.create_entity{name = wreck, position = p, force = "neutral"} end
+    if p then surface.create_entity{name = wreck, position = p, force = config.FORCE} end
   end
   local cfg = config.INVASION
-  attack(surface, spawn_units(surface, pos, math.random(cfg.pod_units[1], cfg.pod_units[2])), pos)
+  attack(surface, track(spawn_units(surface, pos, math.random(cfg.pod_units[1], cfg.pod_units[2]))), pos)
 end
 
 -- Invasion ausführen. `t`: Eintrag aus threat (force, kind, hive, invasion, planet, tier). Gibt true zurück,
@@ -226,7 +308,7 @@ function inv.tick()
             if p then surface.create_entity{name = "nh-barracks", position = p, force = config.FORCE} end
           end
           local survivors = o.crash and (cfg.survivors + bonus * 2) or 0
-          if survivors > 0 then attack(surface, spawn_units(surface, o.at, survivors), o.at) end
+          if survivors > 0 then attack(surface, track(spawn_units(surface, o.at, survivors)), o.at) end
           o.next_wave = game.tick + cfg.wave_every
         end
       else

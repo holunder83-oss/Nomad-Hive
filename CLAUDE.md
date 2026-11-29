@@ -217,5 +217,13 @@
   Gebäuden), Arten nach tier_bonus. Vorlauf × 1,5. Remote invade(force, art, planet, kind), outposts().
   Headless Nauvis (66 Assembler, 8 Geschütze): alle drei Arten kommen an, Absturz-Gunship behält ~300 Gebäude,
   Vorposten schicken Wellen, Geschütze nach ~2 min weg, danach Fabriken.
+- **Ziele der Invasions-Einheiten** (User: „auch neutrale Gebäude“ = Öfen, Bänder, also nicht-militärische
+  Gebäude des Spielers): nächstes militärisches Ziel (attack_area) oder nächstes feste Bauwerk der Force (Befehl
+  attack auf genau dieses), Suchradien config.INVASION.search 40 … 10000, nichts gefunden → 1 min Pause je
+  Oberfläche. inv.regroup alle 5 s: Kapsel-/Überlebenden-Einheiten (storage.nh_raiders) ohne Gruppe oder mit
+  fertiger Gruppe → Trupps zu 3, jeder ein anderes Ziel. Headless: 16 Einheiten zerstören 17 Öfen + 85 Bänder in
+  ~2 min. Neutrale Force lässt sich nicht zum Feind machen (set_cease_fire wirkungslos) – nicht nötig.
+  Invasions-Befehl meldet Gründe (invasion-fail-*), Anker = jedes feste Bauwerk der Force. Wracks der Kapseln
+  gehören der Hive.
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.

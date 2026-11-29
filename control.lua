@@ -34,6 +34,7 @@ script.on_configuration_changed(hive_force)
 
 script.on_nth_tick(config.FIRE_TICKS, function(event)
   combat.tick()
+  if event.tick % 300 == 0 then invasions.regroup() end
   threat.tick()
   if event.tick % 300 == 0 then
     sites.tick()
