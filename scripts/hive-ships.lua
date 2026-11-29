@@ -172,7 +172,7 @@ function ships.spawn(kind, location, target_force, opts)
   platform.paused = true
   ships.build(platform.surface, def)
   ships.data()[platform.index] = {
-    platform = platform, kind = kind, attacker = def.attacker or opts.station, station = opts.station, loot = opts.loot,
+    platform = platform, kind = kind, attacker = (def.attacker or opts.station) and not opts.invader, station = opts.station, loot = opts.loot,
     -- Verweildauer nicht durch den Zeitraffer teilen (Kaempfe brauchen echte Zeit). Stationen bleiben.
     ends_at = not opts.station and def.duration and game.tick + def.duration or nil
   }

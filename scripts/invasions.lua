@@ -1,0 +1,264 @@
+-- Invasionen (Wunsch des Users): Die Hive greift Planeten an, auf denen die Force baut. Drei Arten:
+--   pods    – Landekapseln fallen vom Himmel, heraus kommen Soldaten und Drohnen.
+--   crash   – ein Hive-Schiff stürzt per T.H.U.D-Notlandung ab; was übrig bleibt, kämpft, Überlebende schwärmen aus.
+--   landing – ein Hive-Schiff landet weich per T.H.U.D und wird zum Vorposten mit Kasernen, der Wellen schickt.
+-- Gelandete/abgestürzte Schiffe sind Vorposten (storage.nh_outposts): Munition unbegrenzt, Wellen aufs nächste
+-- Ziel, zerstört (keine Geschütze, keine Kaserne) = etwas Beute.
+
+local config = require("scripts.config")
+local ships = require("scripts.hive-ships")
+
+local inv = {}
+
+local BUILDINGS = {"assembling-machine", "furnace", "mining-drill", "lab", "ammo-turret", "electric-turret",
+  "roboport", "rocket-silo", "radar", "boiler", "generator", "reactor", "agricultural-tower"}
+local WRECKS = {"crash-site-spaceship-wreck-small-1", "crash-site-spaceship-wreck-small-2",
+  "crash-site-spaceship-wreck-small-3"}
+
+local function outposts()
+  storage.nh_outposts = storage.nh_outposts or {}
+  return storage.nh_outposts
+end
+
+local function gps(pos, surface)
+  return string.format("[gps=%d,%d,%s]", math.floor(pos.x), math.floor(pos.y), surface.name)
+end
+
+-- Gebäude der Force auf dem Planeten (Boden, keine Plattform).
+function inv.ground_count(force, planet)
+  local surface = game.surfaces[planet]
+  if not (surface and surface.valid and not surface.platform) then return 0 end
+  return surface.count_entities_filtered{force = force, type = BUILDINGS}
+end
+
+-- Zielplanet einer Invasion: der Planet mit den meisten Gebäuden der Force, dessen Hive noch lebt.
+function inv.target_planet(force, alive)
+  local best, n = nil, 0
+  for _, parent in ipairs(config.HIVE_ORDER) do
+    if game.planets[parent] and alive(parent) then
+      local c = inv.ground_count(force, parent)
+      if c > n then best, n = parent, c end
+    end
+  end
+  return best
+end
+
+-- Freier Platz in `dist` Feldern um ein zufälliges Gebäude der Force: kein Gebäude der Force im Radius `radius`,
+-- kein Wasser/Lava.
+local function landing_site(force, surface, radius, dist)
+  local anchors = surface.find_entities_filtered{force = force, type = BUILDINGS}
+  if #anchors == 0 then return nil end
+  for _ = 1, 30 do
+    local anchor = anchors[math.random(#anchors)]
+    local a = math.random() * 2 * math.pi
+    local d = math.random(dist[1], dist[2])
+    local pos = {x = anchor.position.x + math.cos(a) * d, y = anchor.position.y + math.sin(a) * d}
+    local area = {{pos.x - radius, pos.y - radius}, {pos.x + radius, pos.y + radius}}
+    surface.request_to_generate_chunks(pos, math.ceil(radius / 32) + 1)
+    surface.force_generate_chunk_requests()
+    if surface.count_entities_filtered{area = area, force = force} == 0
+      and surface.count_tiles_filtered{area = area, collision_mask = "water_tile"} == 0 then
+      return {x = 2 * math.floor(pos.x / 2 + 0.5), y = 2 * math.floor(pos.y / 2 + 0.5)}, anchor
+    end
+  end
+end
+
+-- Nächstes Ziel: militärisch zuerst (Geschütze, Figuren), sonst das nächste Gebäude einer Gegner-Force.
+local function nearest_target(surface, from)
+  local target = surface.find_nearest_enemy{position = from, max_distance = 600, force = config.FORCE}
+  if target then return target end
+  local best, bd
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then
+      for _, e in pairs(surface.find_entities_filtered{position = from, radius = 600, force = force, type = BUILDINGS}) do
+        local dx, dy = e.position.x - from.x, e.position.y - from.y
+        local d = dx * dx + dy * dy
+        if not bd or d < bd then best, bd = e, d end
+      end
+    end
+  end
+  return best
+end
+
+-- Einheiten aufs nächste Ziel schicken (als Gruppe).
+local function attack(surface, units, from)
+  if #units == 0 then return end
+  local target = nearest_target(surface, from)
+  if not target then return end
+  local group = surface.create_unit_group{position = from, force = config.FORCE}
+  for _, u in pairs(units) do
+    if u.valid then pcall(group.add_member, u) end
+  end
+  group.set_command{type = defines.command.attack_area, destination = target.position, radius = 30,
+    distraction = defines.distraction.by_anything}
+  group.start_moving()
+end
+
+local function spawn_units(surface, pos, count)
+  local units = {}
+  for i = 1, count do
+    local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+    local p = surface.find_non_colliding_position(name, pos, 10, 0.5)
+    local u = p and surface.create_entity{name = name, position = p, force = config.FORCE}
+    if u then units[#units + 1] = u end
+  end
+  return units
+end
+
+-- Landekapseln abwerfen: kommen schräg von oben, schlagen um `site` herum ein.
+local function drop_pods(surface, site, count)
+  for i = 1, count do
+    local target = {x = site.x + math.random(-14, 14), y = site.y + math.random(-14, 14)}
+    local from = {x = target.x - 60 + math.random(-10, 10), y = target.y - 180}
+    surface.create_entity{name = "nh-drop-pod", position = from, target = target, speed = 0.6 + i * 0.03,
+      force = config.FORCE}
+  end
+end
+
+-- Effekt "nh-drop-pod": Kapsel ist aufgeschlagen.
+function inv.on_trigger(event)
+  if event.effect_id ~= "nh-drop-pod" then return end
+  local surface = game.surfaces[event.surface_index]
+  local pos = event.target_position
+  if not (surface and pos) then return end
+  local wreck = WRECKS[math.random(#WRECKS)]
+  if prototypes.entity[wreck] then
+    local p = surface.find_non_colliding_position(wreck, pos, 4, 0.5)
+    if p then surface.create_entity{name = wreck, position = p, force = "neutral"} end
+  end
+  local cfg = config.INVASION
+  attack(surface, spawn_units(surface, pos, math.random(cfg.pod_units[1], cfg.pod_units[2])), pos)
+end
+
+-- Invasion ausführen. `t`: Eintrag aus threat (force, kind, hive, invasion, planet, tier). Gibt true zurück,
+-- wenn sie begonnen hat; sonst (kein Ziel, Landung abgelehnt) false.
+function inv.start(force, t)
+  local cfg = config.INVASION
+  local surface = game.surfaces[t.planet]
+  if not (surface and surface.valid) then return false end
+  local bonus = (config.SITES[t.hive] or {}).tier_bonus or 0
+  local name = {"space-location-name." .. t.planet}
+
+  if t.invasion == "pods" then
+    local site = landing_site(force, surface, 12, cfg.pod_distance)
+    if not site then return false end
+    local count = cfg.pods + bonus * cfg.pods_per_tier
+    drop_pods(surface, site, count)
+    force.print({"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
+    force.play_sound{path = "utility/alert_destroyed"}
+    return true
+  end
+
+  -- Schiff landet (weich) oder stürzt ab.
+  local def = config.SHIPS[t.kind]
+  if not (def and remote.interfaces["thud"]) then return false end
+  local radius = ships.extent(def) + 4
+  local site = landing_site(force, surface, radius, {radius + cfg.ship_distance[1], radius + cfg.ship_distance[2]})
+  if not site then return false end
+  local platform = ships.spawn(t.kind, t.planet, nil, {invader = true, name = "Hive " .. t.hive .. " Invasion"})
+  if not platform then return false end
+  local ok, why
+  if t.invasion == "landing" then
+    pcall(remote.call, "thud", "set_charge", platform, 1e18)
+    local called, res, res2 = pcall(remote.call, "thud", "soft_land", platform, site, {silent = true})
+    ok, why = called and res, called and res2 or res
+  else
+    local called, res, res2 = pcall(remote.call, "thud", "emergency_land", platform, site, {confirmed = true, forced = true})
+    ok, why = called and res, called and res2 or res
+  end
+  if not ok then
+    log("[nomad-hive] Invasion: Landung abgelehnt " .. serpent.line(why))
+    ships.remove(platform)
+    -- Statt des Schiffs kommen Kapseln.
+    drop_pods(surface, site, cfg.pods + bonus * cfg.pods_per_tier)
+    force.print({"nomad-hive.invasion-pods", name, tostring(cfg.pods), gps(site, surface)})
+    return true
+  end
+  outposts()[#outposts() + 1] = {surface = surface, at = site, radius = radius, force = force.index, hive = t.hive,
+    crash = t.invasion == "crash", land_at = game.tick + cfg.land_wait, landed = false}
+  force.print({t.invasion == "landing" and "nomad-hive.invasion-landing" or "nomad-hive.invasion-crash", name,
+    gps(site, surface)})
+  force.play_sound{path = "utility/alert_destroyed"}
+  return true
+end
+
+local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
+
+-- Alle 5 s: Vorposten nach der Landung einrichten, Munition, Wellen, Zerstörung.
+function inv.tick()
+  local cfg = config.INVASION
+  local list = outposts()
+  for i = #list, 1, -1 do
+    local o = list[i]
+    local surface = o.surface
+    if not (surface and surface.valid) then
+      table.remove(list, i)
+    else
+      local r = o.radius + 10
+      local area = {{o.at.x - r, o.at.y - r}, {o.at.x + r, o.at.y + r}}
+      if not o.landed then
+        if game.tick >= o.land_at then
+          o.landed = true
+          local bonus = (config.SITES[o.hive] or {}).tier_bonus or 0
+          -- Kasernen um das Schiff (weich: mehr), Überlebende beim Absturz.
+          local count = o.crash and 1 or (2 + math.floor(bonus / 2))
+          for k = 1, count do
+            local a = (k - 0.5) / count * 2 * math.pi
+            local p = surface.find_non_colliding_position("nh-barracks",
+              {o.at.x + math.cos(a) * (o.radius + 2), o.at.y + math.sin(a) * (o.radius + 2)}, 12, 1)
+            if p then surface.create_entity{name = "nh-barracks", position = p, force = config.FORCE} end
+          end
+          local survivors = o.crash and (cfg.survivors + bonus * 2) or 0
+          if survivors > 0 then attack(surface, spawn_units(surface, o.at, survivors), o.at) end
+          o.next_wave = game.tick + cfg.wave_every
+        end
+      else
+        local left = surface.count_entities_filtered{area = area, force = config.FORCE, type = DEFENDERS}
+          + surface.count_entities_filtered{area = area, force = config.FORCE, name = "nh-barracks"}
+        if left == 0 then
+          for _, item in pairs(o.crash and cfg.crash_loot or cfg.landing_loot) do
+            surface.spill_item_stack{position = o.at, stack = item, enable_looted = true, allow_belts = false}
+          end
+          local force = game.forces[o.force]
+          if force then force.print({"nomad-hive.invasion-cleared", gps(o.at, surface)}) end
+          table.remove(list, i)
+        else
+          for _, t in pairs(surface.find_entities_filtered{area = area, type = "ammo-turret", force = config.FORCE}) do
+            local categories = t.prototype.attack_parameters.ammo_categories
+            local ammo = categories and config.HIVE_AMMO[categories[1]]
+            if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
+          end
+          if game.tick >= o.next_wave then
+            local bonus = (config.SITES[o.hive] or {}).tier_bonus or 0
+            o.next_wave = game.tick + cfg.wave_every
+            local units = {}
+            local alive = surface.count_entities_filtered{type = "unit", force = config.FORCE, area = area}
+            if alive < cfg.max_units then
+              for _, b in pairs(surface.find_entities_filtered{area = area, name = "nh-barracks", force = config.FORCE}) do
+                for _, u in pairs(spawn_units(surface, b.position, cfg.wave + bonus)) do units[#units + 1] = u end
+              end
+            end
+            for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE, area = area}) do
+              units[#units + 1] = u
+            end
+            attack(surface, units, o.at)
+          end
+        end
+      end
+    end
+  end
+end
+
+-- Zum Test.
+function inv.status()
+  local out = {}
+  for _, o in pairs(outposts()) do
+    local r = o.radius + 10
+    out[#out + 1] = {at = o.at, crash = o.crash, landed = o.landed,
+      hive_entities = o.surface.valid and o.surface.count_entities_filtered{force = config.FORCE,
+        area = {{o.at.x - r, o.at.y - r}, {o.at.x + r, o.at.y + r}}} or 0}
+  end
+  return out
+end
+
+return inv

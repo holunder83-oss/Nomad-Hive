@@ -20,6 +20,8 @@ Date: 2026-11-29
       in between, getting stronger the longer the Hive lives. Only destroying it stops this.
     - The main Hive ("Hive"), far beyond Aquilo, is revealed when you discover Aquilo. Destroying it wins the game
       (you can keep playing).
+    - Invasions of your planets, with long warning: drop pods with soldiers and drones, Hive ships that crash on
+      purpose, and Hive ships that land with T.H.U.D and become outposts sending waves until you destroy them.
     - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
       yours nearby, bigger for stronger Hives and when you come close.
 ---------------------------------------------------------------------------------------------------

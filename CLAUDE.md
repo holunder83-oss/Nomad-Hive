@@ -205,5 +205,17 @@
   unbekannte Gebäude (SW „fire-control-system“) werden übersprungen – mit import_stack scheiterte Catastrophe ganz.
   Headless: alle Hives bauen (Basis/Station): Nauvis 306/116, Vulkanus 319/304, Gleba 922/316, Fulgora 1683/919,
   Aquilo 2552/1681, Haupt-Hive 2564 mit Sperrzone 150; Haupt-Hive zerstört → finished_but_continuing.
+- **Invasionen** (User: „endlich“; drei Arten): scripts/invasions.lua, prototypes/invasion.lua.
+  pods = Landekapseln (Artillerie-Projektil nh-drop-pod, Skript-Effekt → 3–5 Soldaten/Drohnen + Wrack, greifen an);
+  crash = Hive-Schiff per thud.emergency_land{confirmed, forced}; landing = thud.set_charge(1e18) + soft_land
+  (keine Dämpfer nötig). Schiffe = ships.spawn(..., {invader = true}) (kein Schiffskampf-Angreifer).
+  Landeplatz: 40–80 Felder (+ Schiffsgröße) neben einem Gebäude der Force, frei von ihren Gebäuden, kein Wasser.
+  Nach land_wait (45 s) Vorposten: Kasernen (Absturz 1, Landung 2+), Überlebende beim Absturz, alle 90 s Wellen,
+  Munition unbegrenzt; ohne Geschütze/Kaserne → zerstört, Beute 5/12 Kerne. Ziele: militärisch zuerst, sonst
+  nächstes Gebäude. Auslöser: Kernkraft → pods, Biolabor → crash, Fusion → landing (Zielplanet = meiste Gebäude
+  mit lebendem Hive, der baut); jede 3. eigene Fertigung eines Hives wird Invasion seines Planeten (ab 20
+  Gebäuden), Arten nach tier_bonus. Vorlauf × 1,5. Remote invade(force, art, planet, kind), outposts().
+  Headless Nauvis (66 Assembler, 8 Geschütze): alle drei Arten kommen an, Absturz-Gunship behält ~300 Gebäude,
+  Vorposten schicken Wellen, Geschütze nach ~2 min weg, danach Fabriken.
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.

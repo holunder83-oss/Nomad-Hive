@@ -86,11 +86,11 @@ local config = {
     ["foundry"] = {tier = 1, prep = 10, fixed = true},
     -- mittel, 20 min
     ["mech-armor"] = {tier = 2, prep = 20},
-    ["nuclear-power"] = {tier = 2, prep = 20},
-    ["biolab"] = {tier = 3, prep = 20},
+    ["nuclear-power"] = {tier = 2, prep = 20, invasion = "pods"},
+    ["biolab"] = {tier = 3, prep = 20, invasion = "crash"},
     ["cryogenic-science-pack"] = {tier = 3, prep = 20},
     -- schwer, 30 min
-    ["fusion-reactor"] = {tier = 4, prep = 30},
+    ["fusion-reactor"] = {tier = 4, prep = 30, invasion = "landing"},
     ["railgun"] = {tier = 4, prep = 30},
     ["promethium-science-pack"] = {tier = 4, prep = 30}
   },
@@ -181,6 +181,18 @@ local config = {
   -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
   -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
   DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 80},
+  -- Invasionen (scripts/invasions.lua): Vorlauf x prep_factor; jede `every_nth` eigene Fertigung eines Hives wird
+  -- eine Invasion seines Planeten (ab `min_buildings` Gebaeuden der Force dort). Arten je tier_bonus des Hives.
+  INVASION = {
+    prep_factor = 1.5, every_nth = 3, min_buildings = 20,
+    kinds = {[0] = {"pods"}, [1] = {"pods", "crash"}, [2] = {"pods", "crash", "landing"}},
+    pods = 4, pods_per_tier = 2, pod_units = {3, 5}, pod_distance = {40, 70},
+    ship_distance = {40, 80},         -- Abstand des Landeplatzes zu deinen Gebaeuden (+ Schiffsgroesse)
+    land_wait = 45 * 60,              -- bis das Schiff unten ist (T.H.U.D-Abstieg)
+    survivors = 6, wave = 2, wave_every = 90 * 60, max_units = 40,
+    crash_loot = {{name = "nh-hive-core", count = 5}},
+    landing_loot = {{name = "nh-hive-core", count = 12}}
+  },
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 

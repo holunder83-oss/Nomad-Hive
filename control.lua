@@ -11,6 +11,7 @@ local shields = require("scripts.shields")
 local threat = require("scripts.threat")
 local sites = require("scripts.hive-sites")
 local sats = require("scripts.satellites")
+local invasions = require("scripts.invasions")
 combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
@@ -37,12 +38,16 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   if event.tick % 300 == 0 then
     sites.tick()
     sats.tick()
+    invasions.tick()
   end
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
 script.on_event(defines.events.on_tick, movers.on_tick)
-script.on_event(defines.events.on_script_trigger_effect, mortar.on_trigger)
+script.on_event(defines.events.on_script_trigger_effect, function(event)
+  mortar.on_trigger(event)
+  invasions.on_trigger(event)
+end)
 script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
 script.on_event(defines.events.on_gui_click, gui.on_click)
@@ -134,6 +139,12 @@ remote.add_interface("nomad-hive", {
   -- Angriff wie nach Forschung 	ech fuer orce_name.
   trigger = function(force_name, tech) return threat.trigger(game.forces[force_name], tech) end,
   pending = function(force_name) return threat.pending(game.forces[force_name]) end,
+  -- Invasion sofort: art = "pods" | "crash" | "landing", auf `planet` (Hive dieses Planeten), Schiff `kind`.
+  invade = function(force_name, art, planet, kind)
+    return invasions.start(game.forces[force_name], {invasion = art, planet = planet, hive = planet,
+      kind = kind or "raider"})
+  end,
+  outposts = function() return invasions.status() end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
   unlock_hive = function(force, parent)

@@ -6,6 +6,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local sites = require("scripts.hive-sites")
+local inv = require("scripts.invasions")
 
 local threat = {}
 
@@ -51,10 +52,42 @@ local ship_name = threat.ship_name
 
 local function hive_name(parent) return {"space-location-name." .. sites.location(parent)} end
 
+local function add_threat(force, t, prep)
+  t.force = force.index
+  t.arrive = game.tick + prep
+  t.half = game.tick + math.floor(prep / 2)
+  t.told_half = false
+  t.told_minute = prep <= 3600
+  local s = data()
+  s.threats[#s.threats + 1] = t
+end
+
+-- Invasion einplanen: `kind` ist das Schiff (crash/landing) bzw. die Rueckfall-Art, wenn keine Landung geht.
+local function schedule_invasion(force, invasion, hive, kind, prep, tech, idle)
+  local shown = invasion == "pods" and "nh-pods" or kind
+  prep = math.floor(prep * config.INVASION.prep_factor)
+  add_threat(force, {kind = kind, shown = shown, hive = hive, invasion = invasion, planet = hive, tech = tech,
+    idle = idle}, prep)
+  force.print({"nomad-hive.threat-invasion", hive_name(hive), {"space-location-name." .. hive},
+    {"nomad-hive.invasion-kind-" .. invasion}, minutes_text(prep)})
+  force.play_sound{path = "utility/alert_destroyed"}
+end
+
 -- Angriff fuer `tech` der Force `force` einplanen.
 local function schedule(force, tech)
   local trig = config.TRIGGERS[tech]
   local s = data()
+  if trig.invasion then
+    local planet = inv.target_planet(force, sites.alive)
+    if planet then
+      local count = s.threat_count[force.index] or 0
+      s.threat_count[force.index] = count + 1
+      local tier = trig.tier + math.floor(count / config.TIER_STEP_EVERY) + ((config.SITES[planet] or {}).tier_bonus or 0)
+      tier = math.max(1, math.min(tier, #config.TIERS))
+      schedule_invasion(force, trig.invasion, planet, config.TIERS[tier], config.ticks(trig.prep * 3600), tech)
+      return
+    end
+  end
   local hive = producer(force)
   if not hive then
     force.print({"nomad-hive.threat-no-hive", {"technology-name." .. tech}})
@@ -140,13 +173,18 @@ local function idle_tick()
             tier = math.max(1, math.min(tier, #config.TIERS))
             local kind = config.TIERS[tier]
             local prep = config.ticks(rand_minutes(cfg.prep))
-            local s = data()
-            s.threats[#s.threats + 1] = {force = force.index, kind = kind, idle = true, hive = parent,
-              arrive = game.tick + prep, half = game.tick + math.floor(prep / 2), told_half = false,
-              told_minute = prep <= 3600}
             st.busy = true
-            force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
-            force.play_sound{path = "utility/alert_destroyed"}
+            st.n = (st.n or 0) + 1
+            local icfg = config.INVASION
+            if st.n % icfg.every_nth == 0 and game.planets[parent]
+              and inv.ground_count(force, parent) >= icfg.min_buildings then
+              local kinds = icfg.kinds[math.min(bonus, 2)]
+              schedule_invasion(force, kinds[math.random(#kinds)], parent, kind, prep, nil, true)
+            else
+              add_threat(force, {kind = kind, idle = true, hive = parent}, prep)
+              force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
+              force.play_sound{path = "utility/alert_destroyed"}
+            end
           end
         end
       end
@@ -182,8 +220,16 @@ function threat.tick()
       table.remove(s.threats, i)
     elseif t.hive and not sites.alive(t.hive) then
       -- Hive zerstoert: was dort in Fertigung war, kommt nie.
-      force.print({"nomad-hive.threat-cancelled", ship_name(t.kind), hive_name(t.hive)})
+      force.print({"nomad-hive.threat-cancelled", ship_name(t.shown or t.kind), hive_name(t.hive)})
       table.remove(s.threats, i)
+    elseif t.invasion and game.tick >= t.arrive then
+      if inv.start(force, t) then
+        table.remove(s.threats, i)
+        if t.idle then idle_done(t) end
+      else
+        -- Kein Landeplatz: wird ein normaler Angriff aufs Schiff.
+        t.invasion, t.shown = nil, nil
+      end
     elseif game.tick >= t.arrive then
       local p = (t.idle and platform_near(force, t.hive)) or target_platform(force)
       if p then
@@ -192,16 +238,16 @@ function threat.tick()
         if t.idle then idle_done(t) end
       elseif not t.told_waiting then
         t.told_waiting = true
-        force.print({"nomad-hive.threat-waiting", ship_name(t.kind)})
+        force.print({"nomad-hive.threat-waiting", ship_name(t.shown or t.kind)})
       end
     else
       if not t.told_half and game.tick >= t.half then
         t.told_half = true
-        force.print({"nomad-hive.threat-reminder", ship_name(t.kind), minutes_text(t.arrive - game.tick)})
+        force.print({"nomad-hive.threat-reminder", ship_name(t.shown or t.kind), minutes_text(t.arrive - game.tick)})
       end
       if not t.told_minute and t.arrive - game.tick <= 3600 then
         t.told_minute = true
-        force.print({"nomad-hive.threat-minute", ship_name(t.kind)})
+        force.print({"nomad-hive.threat-minute", ship_name(t.shown or t.kind)})
       end
     end
   end
@@ -212,7 +258,8 @@ function threat.pending(force)
   local list = {}
   for _, t in pairs(data().threats) do
     if t.force == force.index then
-      list[#list + 1] = {kind = t.kind, hive = t.hive, idle = t.idle, rest = math.max(0, t.arrive - game.tick)}
+      list[#list + 1] = {kind = t.shown or t.kind, hive = t.hive, idle = t.idle, invasion = t.invasion,
+        rest = math.max(0, t.arrive - game.tick)}
     end
   end
   return list
