@@ -45,8 +45,8 @@ function gui.build(player)
       math.floor(st.buf / config.SHIELD_JOULES)}}
   end
   for _, t in pairs(threat.pending(player.force)) do
-    inner.add{type = "label", caption = {"nomad-hive.gui-threat", {"nomad-hive-ship." .. t.kind},
-      tostring(math.ceil(t.rest / 3600))}}
+    inner.add{type = "label", caption = {"nomad-hive.gui-threat", threat.ship_name(t.kind),
+      tostring(math.ceil(t.rest / 3600)), t.hive and {"space-location-name.nh-hive-" .. t.hive} or "?"}}
   end
   for _, r in pairs(sats.report(player.force)) do
     local text = r.scanning and {"nomad-hive.gui-sat-scanning", {"space-location-name." .. r.location}}

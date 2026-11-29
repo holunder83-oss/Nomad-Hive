@@ -165,13 +165,15 @@ local config = {
   -- Hive-Orte (nh-hive-<planet>): Art der Wachstation im Orbit und der Basis am Boden. Zum Test: SW-Gunship.
   -- Je Art eine Liste: die erste vorhandene zählt (Space-Warfare-Schiffe nur lokal, sonst Platzhalter).
   SITES = {
-    nauvis   = {station = {"sw-drone", "scout"}, base = {"sw-gunship", "raider"}},
-    vulcanus = {station = {"sw-gunship", "raider"}, base = {"sw-ambusher", "warship"}},
-    gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}},
-    fulgora  = {station = {"sw-inquisitor", "warship"}, base = {"sw-enforcer", "warship"}},
-    aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}},
+    nauvis   = {station = {"sw-drone", "scout"}, base = {"sw-gunship", "raider"}, tier_bonus = 0},
+    vulcanus = {station = {"sw-gunship", "raider"}, base = {"sw-ambusher", "warship"}, tier_bonus = 1},
+    gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}, tier_bonus = 1},
+    fulgora  = {station = {"sw-inquisitor", "warship"}, base = {"sw-enforcer", "warship"}, tier_bonus = 2},
+    aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
     default  = {station = {"raider"}, base = {"warship"}}
   },
+  -- Hives, die Schiffe bauen, vom schwaechsten zum staerksten (tier_bonus in SITES: Stufen extra je Hive).
+  HIVE_ORDER = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 
@@ -212,6 +214,11 @@ if ok and type(sw) == "table" then
       }
     end
   end
+end
+
+-- Space-Warfare-Schiffe (nur lokal) verlaengern die Stufenleiter der Angriffe nach oben.
+for _, kind in pairs{"sw-gunship", "sw-ambusher", "sw-inquisitor", "sw-enforcer"} do
+  if config.SHIPS[kind] then config.TIERS[#config.TIERS + 1] = kind end
 end
 
 return config

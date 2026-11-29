@@ -130,6 +130,7 @@ remote.add_interface("nomad-hive", {
 
   -- Angriff wie nach Forschung 	ech fuer orce_name.
   trigger = function(force_name, tech) return threat.trigger(game.forces[force_name], tech) end,
+  pending = function(force_name) return threat.pending(game.forces[force_name]) end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
   unlock_hive = function(force, parent)

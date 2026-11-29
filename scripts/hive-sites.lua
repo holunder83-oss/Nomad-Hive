@@ -201,6 +201,13 @@ function sites.tick()
   end
 end
 
+-- Lebt der Hive dieses Planeten noch (auch wenn noch nicht aufgedeckt)? Kaputt ist kaputt.
+function sites.alive(parent)
+  if not prototypes.space_location[sites.location(parent)] then return false end
+  local site = data()[parent]
+  return not (site and site.destroyed)
+end
+
 -- Station dieses Orts noch da?
 function sites.station_alive(parent)
   local site = data()[parent]

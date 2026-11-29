@@ -13,6 +13,9 @@ Date: 2026-11-29
       a large area, locates that planet's Hive and lists Hive ships in the system. It fails after about 15 hours.
       Over a Hive location the station shoots it down while it stands.
     - Hive stations drop 30 Hive cores.
+    - Hives build the ships: every attack is produced by a specific Hive (the one of the planet your largest ship
+      is at, otherwise the weakest Hive left). Stronger Hives build stronger ships. Destroying a Hive cancels
+      everything it was building; with no Hive left, no more attacks come.
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-11-28

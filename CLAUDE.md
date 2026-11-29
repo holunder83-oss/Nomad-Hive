@@ -174,5 +174,12 @@
   (Ambusher-Basis 316 Gebäude, Sperrzone 72); Satellit über Vulkanus-Hive nach 2 min abgeschossen; Nauvis-Basis
   zerstört → 80 Beutehaufen, Ort gesperrt. **Headless kartiert gar nichts** (auch kein Vanilla-Radar,
   force.chart) → Live-Sicht nur im Spiel prüfbar.
-- Noch nicht: Raketensilo-Start, Basis baut Schiffe / Angriffe aus dem Hive des Planeten, Soldaten der Basis,
+- **Hives bauen die Schiffe** (User, 2026-11-29): threat.schedule wählt den Hersteller – Hive des Planeten, an dem
+  das größte Schiff der Force steht (auch am Hive-Ort selbst), sonst der schwächste lebende in config.HIVE_ORDER;
+  keiner mehr = kein Angriff (Meldung). Stufe + SITES[hive].tier_bonus (Nauvis 0, Vulkanus/Gleba 1, Fulgora 2,
+  Aquilo 3). SW-Schiffe verlängern config.TIERS (gunship … enforcer). Hive zerstört → laufende Fertigungen
+  abgebrochen (Meldung). Lebt = sites.alive (auch unentdeckt). Meldungen/Fenster nennen den Hive; Schiffsnamen
+  mit Rückfall auf den internen Namen (threat.ship_name). Headless: Mech-Rüstung bei Vulkanus → breaker vom
+  Vulkanus-Hive; Basis zerstört → beide Fertigungen weg; Fusion danach → warship vom Nauvis-Hive, kam an.
+- Noch nicht: Raketensilo-Start, Soldaten der Basis,
   Haupt-Hive nach Aquilo, Ausbau-KI.
