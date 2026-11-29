@@ -213,7 +213,7 @@ local function check_destroyed(parent, site)
   local surface = site.surface
   if not (surface and surface.valid) then return end
   local left = surface.count_entities_filtered{type = DEFENDER_TYPES, force = config.FORCE}
-    + surface.count_entities_filtered{name = {"nh-barracks", "nh-hangar"}, force = config.FORCE}
+    + surface.count_entities_filtered{name = {"nh-barracks", "nh-hangar", "nh-vehicle-depot"}, force = config.FORCE}
   if left > 0 then return end
   site.destroyed = true
   site.lock_pending = true
@@ -377,6 +377,10 @@ function sites.tick()
     guard_landing(parent, site)
     defend(parent, site)
     if site.surface and site.surface.valid then growth.tick(site.surface, site) end
+    if site.surface and site.surface.valid and site.base_built and not site.destroyed then
+      veh.depot_tick(site.surface, def_of(parent).tier_bonus or 0, site.base_at,
+        (site.no_land or 60) + config.DEFENCE.watch)
+    end
     check_destroyed(parent, site)
     try_lock(parent, site)
     local surface = site.surface

@@ -469,7 +469,7 @@ function inv.tick()
         end
       else
         local left = surface.count_entities_filtered{area = area, force = config.FORCE, type = DEFENDERS}
-          + surface.count_entities_filtered{area = area, force = config.FORCE, name = "nh-barracks"}
+          + surface.count_entities_filtered{area = area, force = config.FORCE, name = {"nh-barracks", "nh-vehicle-depot"}}
         if left == 0 then
           for _, item in pairs(o.crash and cfg.crash_loot or cfg.landing_loot) do
             surface.spill_item_stack{position = o.at, stack = item, enable_looted = true, allow_belts = false}
@@ -483,6 +483,9 @@ function inv.tick()
             local ammo = categories and config.HIVE_AMMO[categories[1]]
             if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
           end
+          local bonus_d = (config.SITES[o.hive] or {}).tier_bonus or 0
+          local fresh = veh.depot_tick(surface, bonus_d)
+          if #fresh > 0 then attack(surface, track(fresh), o.at) end
           if game.tick >= o.next_wave then
             local bonus = (config.SITES[o.hive] or {}).tier_bonus or 0
             o.next_wave = game.tick + cfg.wave_every

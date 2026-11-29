@@ -221,7 +221,8 @@ local config = {
     bands = {[0] = {0, 0.4}, [1] = {0, 0.6}, [2] = {0.2, 0.85}, [3] = {0.4, 1}, [4] = {0.6, 1}},
     spider_min_bonus = 2,
     pod_chance = {[0] = 0.1, [1] = 0.2, [2] = 0.3, [3] = 0.4, [4] = 0.5},
-    outpost = 1, wave_chance = 0.35, garrison = 2, spider_keep = 14
+    outpost = 1, wave_chance = 0.35, garrison = 2, spider_keep = 14,
+    depot_every = 3 * 3600, depot_max = 3  -- Depot: alle 3 min ein Fahrzeug (Zeitraffer), höchstens 3 (+ Bonus/2) je Depot
   },
   -- Wachstum der Hive-Basen (scripts/hive-growth.lua), Minuten mit Zeitraffer: erstes Bauteil nach `first`, dann
   -- alle `every` (−10 % je tier_bonus); höchstens max + max_per_tier × tier_bonus Bauteile; Ring `step` weiter

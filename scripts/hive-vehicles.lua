@@ -136,6 +136,48 @@ function veh.tick(find)
   end
 end
 
+-- Fahrzeug-Depots (nh-vehicle-depot): je Depot in Abständen ein Fahrzeug, solange es Strom hat und weniger als
+-- `depot_max` (+ Bonus/2) seiner Fahrzeuge leben. `home`/`leash` wie bei Wachen; gibt neue Einheiten zurück.
+local function depots_state()
+  storage.nh_depots = storage.nh_depots or {}
+  return storage.nh_depots
+end
+
+function veh.depot_tick(surface, bonus, home, leash)
+  local cfg = config.VEHICLES
+  local out = {}
+  local st = depots_state()
+  for _, d in pairs(surface.find_entities_filtered{name = "nh-vehicle-depot", force = config.FORCE}) do
+    local id = d.unit_number
+    local ds = st[id]
+    if not ds then
+      ds = {next_at = game.tick + config.ticks(cfg.depot_every), spawned = {}}
+      st[id] = ds
+    end
+    if game.tick >= ds.next_at then
+      ds.next_at = game.tick + config.ticks(cfg.depot_every)
+      local alive = {}
+      for _, e in pairs(ds.spawned) do if e.valid then alive[#alive + 1] = e end end
+      ds.spawned = alive
+      local powered = d.energy >= d.electric_buffer_size * 0.5
+      if powered and #alive < cfg.depot_max + math.floor(bonus / 2) then
+        local e, is_unit = veh.spawn(surface, {x = d.position.x, y = d.position.y + 5}, veh.pick(bonus), home, leash)
+        if e then
+          alive[#alive + 1] = e
+          if is_unit then out[#out + 1] = e end
+        end
+      end
+    end
+  end
+  -- Einträge zerstörter Depots aufräumen (gelegentlich).
+  if game.tick % 18000 < 300 then
+    for id, _ in pairs(st) do
+      if not game.get_entity_by_unit_number(id) then st[id] = nil end
+    end
+  end
+  return out
+end
+
 -- Zum Test.
 function veh.status()
   local out = {}
