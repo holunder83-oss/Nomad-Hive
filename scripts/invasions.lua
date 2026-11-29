@@ -88,7 +88,8 @@ local function nearest_structure(surface, from, radius, taken)
   local best, bd
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = force}) do
+      -- höchstens 400 je Suchring (große Basen): nicht exakt das nächste, aber nah genug und billig
+      for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = force, limit = 400}) do
         if e.valid and e.destructible and not MOBILE[e.type] and not (taken and e.unit_number and taken[e.unit_number]) then
           local dx, dy = e.position.x - from.x, e.position.y - from.y
           local d = dx * dx + dy * dy

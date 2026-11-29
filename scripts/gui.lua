@@ -44,11 +44,19 @@ function gui.build(player)
     inner.add{type = "label", caption = {"nomad-hive.gui-shield-gens", st.active, st.failed,
       math.floor(st.buf / config.SHIELD_JOULES)}}
   end
-  for _, t in pairs(threat.pending(player.force)) do
+  local pending = threat.pending(player.force)
+  if #pending > 0 then
+    inner.add{type = "label", caption = {"nomad-hive.gui-head-production"}, style = "caption_label"}
+  end
+  for _, t in pairs(pending) do
     inner.add{type = "label", caption = {"nomad-hive.gui-threat", threat.ship_name(t.kind),
       tostring(math.ceil(t.rest / 3600)), t.hive and {"space-location-name.nh-hive-" .. t.hive} or "?"}}
   end
-  for _, r in pairs(sats.report(player.force)) do
+  local report = sats.report(player.force)
+  if #report > 0 then
+    inner.add{type = "label", caption = {"nomad-hive.gui-head-satellites"}, style = "caption_label"}
+  end
+  for _, r in pairs(report) do
     local text = r.scanning and {"nomad-hive.gui-sat-scanning", {"space-location-name." .. r.location}}
       or {"nomad-hive.gui-sat", {"space-location-name." .. r.location}, string.format("%.1f", r.hours)}
     local row = inner.add{type = "flow", direction = "horizontal"}
@@ -64,6 +72,8 @@ function gui.build(player)
     end
   end
   local list = enemies_here(platform)
+  inner.add{type = "label", caption = {"nomad-hive.gui-head-enemies"}, style = "caption_label"}
+
   if #list == 0 then
     inner.add{type = "label", caption = {"nomad-hive.gui-none"}}
     return

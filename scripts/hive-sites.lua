@@ -307,7 +307,7 @@ local function defend(parent, site)
   local target, best
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      for _, e in pairs(surface.find_entities_filtered{area = area, force = force}) do
+      for _, e in pairs(surface.find_entities_filtered{area = area, force = force, limit = 300}) do
         if e.valid and e.prototype.is_military_target ~= false and e.type ~= "electric-pole" then
           local dx, dy = e.position.x - at.x, e.position.y - at.y
           local d = dx * dx + dy * dy
