@@ -37,6 +37,29 @@ function gui.build(player)
   local inner = frame.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
   local st = shields.status(platform)
   if st then
+    -- Zweite Stromübersicht nur für die Schilde (Wunsch des Users): Speicher, Laden, Verbrauch, Restzeit.
+    inner.add{type = "label", caption = {"nomad-hive.gui-head-shield"}, style = "caption_label"}
+    local mw = function(w) return string.format("%.2f", w / 1e6) end
+    local net = st.charge - st.hits
+    local bat = inner.add{type = "progressbar", value = st.battery_max > 0 and st.battery / st.battery_max or 0,
+      caption = {"nomad-hive.gui-shield-store", math.floor(st.battery / 1e6), math.floor(st.battery_max / 1e6)}}
+    bat.style.horizontally_stretchable = true
+    bat.style.color = {r = 0.2, g = 0.8, b = 0.7}
+    inner.add{type = "label", caption = {"nomad-hive.gui-shield-in", mw(st.charge)}}
+    inner.add{type = "label", caption = {"nomad-hive.gui-shield-feed", mw(st.feed)}}
+    inner.add{type = "label", caption = {"nomad-hive.gui-shield-hits", mw(st.hits)}}
+    local missing = st.battery_max - st.battery
+    if missing > 1e5 and st.charge > 1000 then
+      inner.add{type = "label", caption = {"nomad-hive.gui-shield-full-in", tostring(math.ceil(missing / st.charge / 60))}}
+    elseif st.hits > st.charge + 1000 and st.battery > 0 then
+      local l = inner.add{type = "label", caption = {"nomad-hive.gui-shield-empty-in",
+        tostring(math.ceil(st.battery / (st.hits - st.charge)))}}
+      l.style.font_color = {r = 1, g = 0.45, b = 0.3}
+    end
+    if st.charge < 1000 and missing > 1e5 then
+      local l = inner.add{type = "label", caption = {"nomad-hive.gui-shield-no-surplus"}}
+      l.style.font_color = {r = 1, g = 0.75, b = 0.3}
+    end
     inner.add{type = "label", caption = {"nomad-hive.gui-shield-battery", math.floor(st.battery / 1e6),
       math.floor(st.battery_max / 1e6)}}
     local bar = inner.add{type = "progressbar", value = st.buf_max > 0 and st.buf / st.buf_max or 0}

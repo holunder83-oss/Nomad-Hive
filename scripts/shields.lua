@@ -16,6 +16,19 @@ local function data()
   return storage.shield_gens
 end
 
+-- Schild-Statistik je Schiff für die „Schildladung“-Übersicht (gleitende Mittel über ~10 s):
+-- charge = Laden der Schild-Akkus aus dem Überschuss, feed = an die Generatoren, hits = von Treffern verbraucht.
+local function stats(surface)
+  storage.nh_shield_stats = storage.nh_shield_stats or {}
+  local s = storage.nh_shield_stats[surface.index]
+  if not s then
+    s = {charge = 0, feed = 0, hits = 0, hit_acc = 0, last = nil}
+    storage.nh_shield_stats[surface.index] = s
+  end
+  return s
+end
+local function smooth(old, new) return old * 0.9 + new * 0.1 end
+
 local function levels(force, prefix)
   local n = 0
   for i = 1, 3 do
@@ -69,6 +82,13 @@ function shields.charge(platform)
   local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
   local available = 0
   for _, b in pairs(batteries) do available = available + b.energy end
+  -- Messen (je Aufruf = 1 s): was seit dem letzten Mal in die Akkus kam, was Treffer verbraucht haben.
+  local st = stats(surface)
+  local dt = math.max(1, (game.tick - (st.tick or game.tick - config.FIRE_TICKS)) / 60)
+  if st.last then st.charge = smooth(st.charge, math.max(0, available - st.last) / dt) end
+  st.hits = smooth(st.hits, st.hit_acc / dt)
+  st.hit_acc = 0
+  st.tick = game.tick
   -- Faire Aufteilung: jeder bekommt hoechstens available / Anzahl der Bedurftigen.
   local needy = {}
   for _, g in pairs(gens) do
@@ -92,6 +112,8 @@ function shields.charge(platform)
     local f = given / available
     for _, b in pairs(batteries) do b.energy = b.energy * (1 - f) end
   end
+  st.feed = smooth(st.feed, given / dt)
+  st.last = available - given
   for _, g in pairs(gens) do
     if g.failed and g.buf >= cap * config.SHIELD_RESTART then g.failed = false end
     if g.buf > cap then g.buf = cap end
@@ -118,6 +140,8 @@ local function take(surface, force, position, amount)
   if not g then return amount end
   local absorb = math.min(amount, g.buf / config.SHIELD_JOULES)
   g.buf = g.buf - absorb * config.SHIELD_JOULES
+  local st = stats(surface)
+  st.hit_acc = st.hit_acc + absorb * config.SHIELD_JOULES
   surface.create_entity{name = "nh-shield-hit", position = position}
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
@@ -170,8 +194,9 @@ function shields.status(platform)
     buf = buf + g.buf
     if g.failed or not powered(g) then failed = failed + 1 else active = active + 1 end
   end
+  local st = stats(surface)
   return {battery = stored, battery_max = cap_total, buf = buf, buf_max = #gens * shields.capacity(platform.force),
-    active = active, failed = failed}
+    active = active, failed = failed, charge = st.charge, feed = st.feed, hits = st.hits}
 end
 
 -- Kreise der Schilde im Gefecht zeigen (blau aktiv, rot ausgefallen), alle FIRE_TICKS neu gezeichnet.

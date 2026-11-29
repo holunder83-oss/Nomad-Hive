@@ -49,10 +49,10 @@ local function deploy(force, platform, location)
   if not planet then return false end
   local surface = planet.surface or planet.create_surface()
   local parent = sites.parent_of(location)
-  -- Auge: auf Planeten bei (0, 0), über einem Hive-Ort neben der Sperrzone (sonst schießt die Basis darauf).
+  -- Auge: auf Planeten bei (0, 0), über einem Hive-Ort genau über der Basis (unzerstörbar, kein militärisches Ziel).
   local pos = {x = 0, y = 0}
   local site = parent and sites.get(parent)
-  if site and site.base_at then pos = {x = site.base_at.x + (site.no_land or 60) + 20, y = site.base_at.y} end
+  if site and site.base_at then pos = {x = site.base_at.x, y = site.base_at.y} end
   surface.request_to_generate_chunks(pos, 4)
   local eye = surface.create_entity{name = eye_name(force), position = pos, force = force}
   if not eye then return false end
@@ -64,6 +64,8 @@ local function deploy(force, platform, location)
     shoot_at = parent and sites.station_alive(parent) and game.tick + config.SAT_SHOT_DOWN or nil
   }
   data()[key(force, location)] = s
+  -- Sofort aufdecken (das Radar allein deckt nur fertig erzeugte Chunks und erst nach und nach auf).
+  force.chart(surface, {{pos.x - 160, pos.y - 160}, {pos.x + 160, pos.y + 160}})
   force.print({"nomad-hive.sat-launched", platform.name, loc_name(location)})
   if s.shoot_at then force.print({"nomad-hive.sat-in-danger", loc_name(location), tostring(config.SAT_SHOT_DOWN / 3600)}) end
   return true
@@ -173,6 +175,12 @@ function sats.tick()
     else
       local want = eye_name(force)
       if s.eye.name ~= want then place_eye(s, s.eye.position, want) end
+      -- Live-Radius aus der Optik-Stufe im Namen (nh-satellite-eye-<optik>-<scan>, prototypes/satellite.lua).
+      local optic = tonumber(s.eye.name:match("^nh%-satellite%-eye%-(%d)")) or 1
+      local live = 32 * ({3, 4, 6, 8})[optic] + 16
+      local p = s.eye.position
+      s.eye.surface.request_to_generate_chunks(p, math.ceil(live / 32))
+      force.chart(s.eye.surface, {{p.x - live, p.y - live}, {p.x + live, p.y + live}})
       if not s.warned and game.tick >= s.ends_at - config.SAT_WARN then
         s.warned = true
         force.print({"nomad-hive.sat-failing", loc_name(s.location), tostring(math.ceil(config.SAT_WARN / 3600))})
