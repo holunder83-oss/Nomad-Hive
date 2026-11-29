@@ -33,10 +33,10 @@ function inv.ground_count(force, planet)
 end
 
 -- Zielplanet einer Invasion: der Planet mit den meisten Gebäuden der Force, dessen Hive noch lebt.
-function inv.target_planet(force, alive)
+function inv.target_planet(force)
   local best, n = nil, 0
   for _, parent in ipairs(config.HIVE_ORDER) do
-    if game.planets[parent] and alive(parent) then
+    if game.planets[parent] then
       local c = inv.ground_count(force, parent)
       if c > n then best, n = parent, c end
     end

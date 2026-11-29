@@ -167,10 +167,12 @@ local config = {
   SITES = {
     nauvis   = {station = {"sw-drone", "scout"}, base = {"sw-gunship", "raider"}, tier_bonus = 0},
     vulcanus = {station = {"sw-gunship", "raider"}, base = {"sw-ambusher", "warship"}, tier_bonus = 1},
-    gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}, tier_bonus = 1},
+    gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}, tier_bonus = 1,
+                prod_bonus = 0},
     fulgora  = {station = {"sw-inquisitor", "warship"}, base = {"sw-enforcer", "warship"}, tier_bonus = 2},
     aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
-    prime    = {station = {"sw-catastrophe", "warship"}, base = {"sw-catastrophe", "warship"}, tier_bonus = 4},
+    prime    = {station = {"sw-catastrophe", "warship"}, base = {"sw-catastrophe", "warship"}, tier_bonus = 4,
+                prod_bonus = 3},
     default  = {station = {"raider"}, base = {"warship"}}
   },
   -- Hives, die Schiffe bauen, vom schwaechsten zum staerksten (tier_bonus in SITES: Stufen extra je Hive).
@@ -212,6 +214,16 @@ local config = {
   -- außen, wenn kein Platz; Bauteil nach `give_up` Ticks aufgeben; Drohnen im ersten Roboport.
   GROWTH = {first = 3 * 3600, every = 6 * 3600, max = 4, max_per_tier = 3, step = 8, give_up = 10 * 3600, bots = 20,
     assist = 90 * 60},
+  -- Mutter-Hives (User, 2026-11-29): nur diese beiden gibt es fest. Sie gründen Kolonien auf den übrigen
+  -- Hive-Orten (nh-hive-<planet>, auch Nauvis). prod_bonus: Stufen extra für ihre Schiffe (sonst tier_bonus).
+  MOTHERS = {"gleba", "prime"},
+  -- Kolonien: erste 2–3 h nach dem Auftauchen der Mutter, danach 4–6 h Pause (Minuten, Zeitraffer gilt),
+  -- Kolonieschiff steht `travel` im Orbit des Ziels (abfangbar), zerstörte Kolonie-Plätze sind `cooldown` gesperrt.
+  -- Start klein (seed/station), wachsen mit den Baudrohnen. Entdecken: alle `scan_every` je versteckter Kolonie
+  -- base_chance + per_radar × Radare der Force auf dem Planeten (höchstens max_chance); Satellit dort = sicher.
+  COLONY = {first = {120, 180}, again = {240, 360}, travel = 10 * 3600, cooldown = 6 * 60 * 3600,
+    seed = {"scout"}, station = {"sw-drone", "scout"}, ship = {"raider"},
+    scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 

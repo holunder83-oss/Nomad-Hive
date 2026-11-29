@@ -275,3 +275,24 @@
   Geschütz wieder aufgebaut; Aquilo-Hive legt Fundament-Brücken (128 Felder) und Roboports übers Wasser.
 - Missions-Planeten (User: „dazu wären super cool“) – geplant, noch nicht gebaut: vorab 6–8 versteckte Plätze,
   Signal → Platz erscheint mit frischer Oberfläche und Aufgabe, gewonnen → Beute, Platz weg, Oberfläche gelöscht.
+
+## Zwei Mütter, Kolonien (User, 2026-11-29 – ersetzt „jeder Planet hat einen festen Hive“)
+- Nur zwei feste Hives (config.MOTHERS): **Gleba-Hive** (nh-hive-gleba, Mini-Boss) und **Haupt-Hive** (prime).
+  Aufgedeckt, wenn die Entdeckung von Gleba/Aquilo erforscht ist; mit Nomad (dort schon zu Beginn erforscht)
+  erst, wenn ein Schiff der Force einmal an Gleba/Aquilo war (mother_reveal_tick, alle 30 s). Zerstört = für
+  immer; beide zerstört = Sieg. Gleba-Hive prod_bonus 0 (milde Angriffe), Haupt-Hive 3.
+- **Kolonien** (User: „unlimitiert, aber es passiert nicht so viel“; Nauvis darf kolonisiert werden): die übrigen
+  Hive-Orte (Nauvis, Vulkanus, Fulgora, Aquilo) sind Kolonie-Plätze. Wache Mutter schickt erst nach 2–3 h, dann
+  alle 4–6 h ein Kolonieschiff (config.COLONY, Zeitraffer gilt) an einen freien Platz; es steht 10 min im Orbit
+  des Zielplaneten (invader, abfangbar → keine Kolonie, Meldung), dann gründet es: kleine Basis (seed „scout“,
+  Station Drone/scout), wächst mit den Baudrohnen. Kolonien bauen Schiffe/Invasionen (tier_bonus ihres Planeten).
+- **Versteckt**: Kolonien und Kolonieschiffe sieht man erst, wenn man sie entdeckt (User: „Radare bekommen eine
+  Suchfunktion“): alle 5 min je Force base_chance 2 % + 3 % je Radar der Force auf dem Planeten (max 60 %);
+  Satellit über dem Planeten = sicher. Entdeckt → Ort auf der Sternenkarte bzw. Meldung zum Kolonieschiff.
+- Zerstörte Kolonie: Beute, Ort weg (wie bisher), nach 6 h Sperrzeit Oberfläche gelöscht, Platz wieder frei.
+- Angriffe: Hersteller wie bisher (Kolonie am Planeten des Schiffs, sonst schwächster lebender Hive – ohne
+  Kolonien die Gleba-Mutter). Invasionen treffen den Planeten mit den meisten Gebäuden; Hersteller ist die
+  Kolonie dort, sonst die erste lebende Mutter. sites.on_won deckt nichts mehr auf.
+- Headless (Nomad, Zeitraffer 60, 10 Radare auf Nauvis): Gleba-Hive nach Besuch aufgedeckt, Kolonien nach 3, 10,
+  15, 20 min (Vulkanus, Nauvis, Aquilo, Fulgora), Kolonieschiff sichtbar, Nauvis-Kolonie per Radar entdeckt,
+  Kolonien wachsen (z. B. Aquilo 90 → 452 Gebäude).

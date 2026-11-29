@@ -1,8 +1,9 @@
 -- Hive-Orte (nh-hive-<planet>): oben eine Wachstation (Hive-Plattform, greift Ankömmlinge an, bleibt bis besiegt),
 -- unten die Hive-Basis auf dem Boden (Produktionsort). Aufbau aus config.SITES.
--- Aufgedeckt: Nauvis-Hive nach dem ersten gewonnenen Weltraumkampf, die anderen per Aufklärungssatellit.
--- Zerstört ist zerstört: Basis ohne Geschütze und Spawner = zerstört, Beute, und sobald niemand der Force mehr
--- dort ist, verschwindet der Ort von der Sternenkarte.
+-- Zwei Mütter (config.MOTHERS: Gleba-Hive, Haupt-Hive), aufgedeckt mit der Entdeckung von Gleba bzw. Aquilo;
+-- zerstört = für immer. Die Mütter gründen Kolonien auf den übrigen Orten (Kolonieschiff, abfangbar), die klein
+-- anfangen, wachsen und versteckt sind (Radar/Satellit finden sie). Zerstörte Kolonie: Beute, Ort weg, nach
+-- einer Sperrzeit kann dort wieder eine entstehen. Beide Mütter zerstört = Sieg.
 
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
@@ -32,9 +33,14 @@ local function def_of(parent)
   return config.SITES[parent] or config.SITES.default
 end
 
+function sites.is_mother(parent)
+  for _, m in pairs(config.MOTHERS) do if m == parent then return true end end
+  return false
+end
+
 local function build_station(parent, site)
   if site.station_spawned then return end  -- besiegt ist besiegt, nicht neu bauen
-  local kind = pick(def_of(parent).station)
+  local kind = pick(sites.is_mother(parent) and def_of(parent).station or config.COLONY.station)
   if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
   site.station = ships.spawn(kind, sites.location(parent), nil,
     {station = true, name = "Hive-Station " .. parent, loot = config.STATION_LOOT})
@@ -45,7 +51,7 @@ local function build_base(parent, site)
   if site.base_built then return end
   local planet = game.planets[sites.location(parent)]
   if not planet then return end
-  local kind = pick(def_of(parent).base)
+  local kind = pick(sites.is_mother(parent) and def_of(parent).base or config.COLONY.seed)
   local def = kind and config.SHIPS[kind]
   if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
   local surface = planet.surface or planet.create_surface()
@@ -99,6 +105,8 @@ function sites.ensure(parent)
   local site = data()[parent] or {}
   data()[parent] = site
   if site.destroyed then return end
+  site.founded = true
+  site.founded_at = site.founded_at or game.tick
   build_station(parent, site)
   build_base(parent, site)
   return site
@@ -110,6 +118,8 @@ function sites.reveal(force, parent)
   if not prototypes.space_location[location] then return false end
   local site = data()[parent]
   if site and site.destroyed then return false end
+  -- Kolonien gibt es nur, wo eine gegründet wurde.
+  if not sites.is_mother(parent) and not (site and site.founded) then return false end
   if force.is_space_location_unlocked(location) then return false end
   force.unlock_space_location(location)
   sites.ensure(parent)
@@ -118,14 +128,8 @@ function sites.reveal(force, parent)
   return true
 end
 
--- Erster gewonnener Weltraumkampf deckt den Nauvis-Hive auf.
-function sites.on_won(force)
-  if not ships.is_target_force(force) then return end
-  storage.nh_first_win = storage.nh_first_win or {}
-  if storage.nh_first_win[force.index] then return end
-  storage.nh_first_win[force.index] = true
-  sites.reveal(force, "nauvis")
-end
+-- Früher: erster Sieg deckt den Nauvis-Hive auf. Jetzt gibt es dort nur noch Kolonien (Radar/Satellit).
+function sites.on_won(force) end
 
 -- Weiche Landungen: Landeplatz in der Sperrzone auf ihren Rand schieben (Notlandungen dürfen überall hin,
 -- sie kosten ja die Triebwerke).
@@ -178,7 +182,16 @@ local function check_destroyed(parent, site)
       force.play_sound{path = "utility/game_won"}
     end
   end
-  if parent == "prime" then sites.victory() end
+  if sites.is_mother(parent) then
+    local all = true
+    for _, m in pairs(config.MOTHERS) do
+      local s = data()[m]
+      if not (s and s.destroyed) then all = false end
+    end
+    if all then sites.victory() end
+  else
+    site.free_at = game.tick + config.ticks(config.COLONY.cooldown)
+  end
 end
 
 -- Haupt-Hive zerstört: Sieg (weiterspielen geht).
@@ -193,6 +206,9 @@ end
 -- Entdeckung von Aquilo deckt den Haupt-Hive auf.
 function sites.on_research_finished(event)
   local tech = event.research
+  if tech and tech.name == "planet-discovery-gleba" and ships.is_target_force(tech.force) then
+    sites.reveal(tech.force, "gleba")
+  end
   if tech and tech.name == "planet-discovery-aquilo" and ships.is_target_force(tech.force) then
     sites.reveal(tech.force, "prime")
   end
@@ -284,8 +300,9 @@ local function defend(parent, site)
   group.start_moving()
 end
 
--- Alle 5 s: Landeplätze, Abwehr, Munition der Basis, Zerstörung, Sperren.
+-- Alle 5 s: Landeplätze, Abwehr, Munition der Basis, Zerstörung, Sperren, Kolonien.
 function sites.tick()
+  sites.colony_tick()
   for parent, site in pairs(data()) do
     guard_landing(parent, site)
     defend(parent, site)
@@ -303,11 +320,194 @@ function sites.tick()
   end
 end
 
--- Lebt der Hive dieses Planeten noch (auch wenn noch nicht aufgedeckt)? Kaputt ist kaputt.
+-- Lebt der Hive dieses Orts (auch unentdeckt)? Mütter von Anfang an bis zur Zerstörung, Kolonien ab Gründung.
 function sites.alive(parent)
   if not prototypes.space_location[sites.location(parent)] then return false end
   local site = data()[parent]
-  return not (site and site.destroyed)
+  if sites.is_mother(parent) then return not (site and site.destroyed) end
+  return site ~= nil and site.founded == true and not site.destroyed
+end
+
+-- Lebende Mütter.
+function sites.mothers()
+  local out = {}
+  for _, m in pairs(config.MOTHERS) do if sites.alive(m) then out[#out + 1] = m end end
+  return out
+end
+
+---------------------------------------------------------------------------------------------------------------
+-- Kolonien
+
+local function colony_state()
+  storage.nh_colony = storage.nh_colony or {mothers = {}, ships = {}, seen = {}}
+  return storage.nh_colony
+end
+
+local function rand_minutes(range) return config.ticks(math.random(range[1], range[2]) * 3600) end
+
+-- Freie Kolonie-Plätze: Hive-Orte, die keine Mutter sind, keine lebende Kolonie haben und nicht gesperrt sind.
+local function free_slots()
+  local out = {}
+  for _, parent in ipairs(config.HIVE_ORDER) do
+    if not sites.is_mother(parent) and prototypes.space_location[sites.location(parent)] and game.planets[parent] then
+      local site = data()[parent]
+      local busy = false
+      for _, cs in pairs(colony_state().ships) do if cs.parent == parent then busy = true end end
+      if not busy and not (site and (site.founded and not site.destroyed)) and not (site and site.free_at
+        and game.tick < site.free_at) then
+        out[#out + 1] = parent
+      end
+    end
+  end
+  return out
+end
+
+-- Gesperrter, zerstörter Kolonie-Platz nach der Sperrzeit wieder frei: alte Oberfläche weg, Eintrag weg.
+local function recycle(parent, site)
+  if site.lock_pending or not site.free_at or game.tick < site.free_at then return end
+  local planet = game.planets[sites.location(parent)]
+  if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+  data()[parent] = nil
+end
+
+local function found(parent, mother)
+  local site = sites.ensure(parent)
+  if site then site.mother = mother end
+  return site
+end
+
+local function forces()
+  local out = {}
+  for _, f in pairs(game.forces) do if ships.is_target_force(f) then out[#out + 1] = f end end
+  return out
+end
+
+-- Satellit der Force über dem Planeten? (storage von scripts/satellites.lua)
+local function has_satellite(force, planet)
+  local s = storage.nh_sats and storage.nh_sats[force.index .. "|" .. planet]
+  return s and s.eye and s.eye.valid
+end
+
+local function radar_chance(force, planet)
+  local cfg = config.COLONY
+  local surface = game.surfaces[planet]
+  local radars = surface and surface.valid and surface.count_entities_filtered{type = "radar", force = force} or 0
+  return math.min(cfg.max_chance, cfg.base_chance + radars * cfg.per_radar)
+end
+
+-- Entdeckt die Force etwas am Planeten? Satellit sicher, sonst Radar-Würfel.
+local function spots(force, planet)
+  if has_satellite(force, planet) then return true end
+  return math.random() < radar_chance(force, planet)
+end
+
+local function colonize_tick()
+  local st = colony_state()
+  local cfg = config.COLONY
+  -- Mütter: wach, sobald eine Force sie kennt; dann Kolonieschiffe in Abständen.
+  for _, m in pairs(sites.mothers()) do
+    local ms = st.mothers[m]
+    if not ms then
+      for _, f in pairs(forces()) do
+        if f.is_space_location_unlocked(sites.location(m)) then
+          ms = {next_at = game.tick + rand_minutes(cfg.first)}
+          st.mothers[m] = ms
+          break
+        end
+      end
+    end
+    if ms and game.tick >= ms.next_at then
+      ms.next_at = game.tick + rand_minutes(cfg.again)
+      local slots = free_slots()
+      if #slots > 0 then
+        local parent = slots[math.random(#slots)]
+        local kind = pick(cfg.ship)
+        local p = kind and ships.spawn(kind, parent, nil, {invader = true, name = "Hive-Kolonieschiff " .. m})
+        if p then
+          st.ships[p.index] = {platform = p, parent = parent, mother = m, land_at = game.tick + config.ticks(cfg.travel),
+            told = {}}
+        end
+      end
+    end
+  end
+  -- Kolonieschiffe: abgefangen → keine Kolonie; Zeit um → Kolonie gründen.
+  for index, cs in pairs(st.ships) do
+    if not (cs.platform and cs.platform.valid) then
+      st.ships[index] = nil
+      for _, f in pairs(forces()) do
+        if cs.told[f.index] then f.print({"nomad-hive.colony-ship-stopped", {"space-location-name." .. cs.parent}}) end
+      end
+    elseif game.tick >= cs.land_at then
+      st.ships[index] = nil
+      ships.remove(cs.platform)
+      found(cs.parent, cs.mother)
+    end
+  end
+end
+
+-- Alle scan_every: Radare/Satelliten suchen versteckte Kolonien und Kolonieschiffe.
+local function scan_tick()
+  local st = colony_state()
+  for _, f in pairs(forces()) do
+    for _, parent in ipairs(config.HIVE_ORDER) do
+      if not sites.is_mother(parent) and sites.alive(parent)
+        and not f.is_space_location_unlocked(sites.location(parent)) and spots(f, parent) then
+        sites.reveal(f, parent)
+      end
+    end
+    for _, cs in pairs(st.ships) do
+      if not cs.told[f.index] and spots(f, cs.parent) then
+        cs.told[f.index] = true
+        f.print({"nomad-hive.colony-ship-spotted", {"space-location-name." .. cs.parent},
+          tostring(math.max(1, math.ceil((cs.land_at - game.tick) / 3600)))})
+        f.play_sound{path = "utility/alert_destroyed"}
+      end
+    end
+  end
+end
+
+-- Mütter aufdecken: Entdeckung des Planeten erforscht (Gleba bzw. Aquilo). Mit Nomad sind die schon zu Beginn
+-- erforscht – dann erst, wenn ein Schiff der Force einmal an dem Planeten war.
+local MOTHER_TRIGGER = {gleba = {tech = "planet-discovery-gleba", planet = "gleba"},
+  prime = {tech = "planet-discovery-aquilo", planet = "aquilo"}}
+local function mother_reveal_tick()
+  storage.nh_visited = storage.nh_visited or {}
+  for _, f in pairs(forces()) do
+    local visited = storage.nh_visited[f.index] or {}
+    storage.nh_visited[f.index] = visited
+    for m, trig in pairs(MOTHER_TRIGGER) do
+      if not visited[trig.planet] and #f.get_space_platforms(trig.planet) > 0 then visited[trig.planet] = true end
+      local tech = f.technologies[trig.tech]
+      if tech and tech.researched and (visited[trig.planet] or not script.active_mods["nomad"])
+        and not f.is_space_location_unlocked(sites.location(m)) then
+        sites.reveal(f, m)
+      end
+    end
+  end
+end
+
+function sites.colony_tick()
+  if game.tick % 1800 < 300 then mother_reveal_tick() end
+  colonize_tick()
+  for parent, site in pairs(data()) do
+    if site.destroyed and not sites.is_mother(parent) then recycle(parent, site) end
+  end
+  local st = colony_state()
+  st.next_scan = st.next_scan or (game.tick + config.COLONY.scan_every)
+  if game.tick >= st.next_scan then
+    st.next_scan = game.tick + config.COLONY.scan_every
+    scan_tick()
+  end
+end
+
+-- Test: Kolonie sofort gründen lassen (Kolonieschiff überspringen).
+function sites.found_colony(parent, mother) return found(parent, mother or "gleba") ~= nil end
+function sites.colony_status()
+  local st = colony_state()
+  local out = {mothers = {}, ships = {}}
+  for m, ms in pairs(st.mothers) do out.mothers[m] = math.max(0, ms.next_at - game.tick) end
+  for _, cs in pairs(st.ships) do out.ships[#out.ships + 1] = {parent = cs.parent, rest = cs.land_at - game.tick} end
+  return out
 end
 
 -- Station dieses Orts noch da?

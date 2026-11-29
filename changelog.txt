@@ -28,6 +28,10 @@ Date: 2026-11-29
       are unloaded by outposts and guard Hive bases.
     - Biters and the Hive fight each other; biters near a nest charge Hive squads that come close.
     - Recommended (optional) mods: AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Modular Turrets.
+    - Two mother Hives only: the Gleba Hive and the main Hive. They send colony ships that found hidden colonies on
+      the other Hive locations (Nauvis too). Intercept the ship in orbit, or find and destroy the colony before
+      it grows. Radars on a planet raise the chance to discover colonies there, a satellite finds them for sure.
+      Destroy both mothers to win.
     - Hive bases grow: red construction drones slowly build new turret nests, mortars, rockets, barracks and
       roboports at the edge, foundation over water first, and rebuild what you destroy. Take out the roboports.
     - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
