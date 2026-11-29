@@ -363,3 +363,13 @@
   „module-test-flak“ samt Fundament übers Wasser.
 - Schiffskampf: Munition anderer Mods schießt jetzt nach Kategorie (config.AMMO_BY_CATEGORY: bullet, shotgun-shell,
   rocket, cannon-shell, railgun, default) – ungetestet mangels Mod-Munition im Test.
+
+## Spielstart mit/ohne Nomad (headless simuliert 2026-11-29, Zeitraffer 60)
+- Ohne Nomad: nichts, bis ein Schiff wirklich losfliegt (on_the_path → entdeckt; per Skript versetzen zählt nicht).
+  Danach Startkampf (Späher), Forschungs-Angriffe (vorher erforschte werden nachgeholt). Gleba-Hive erscheint mit
+  der Gleba-Forschung, Kolonien dann ca. alle 4–6 h (Test: 4 Kolonien in ~18 Spielstunden).
+- Mit Nomad: sofort „entdeckt“, Startkampf nach 3 h im Orbit (headless zwischen den Log-Stichproben besiegt).
+  Gleba-Hive erst nach dem ersten Besuch an Gleba, erste Kolonie 2–3 h danach. Eigene Fertigung des Gleba-Hives
+  zielt auf Schiffe an Gleba; im Zeitraffer stapeln sich Schiffe (Verweildauer ungeteilt) – im Spiel nicht.
+- Gefunden und behoben: Missionen wären schon 1–1,5 h nach Spielstart gekommen → jetzt erst, wenn eine Mutter wach ist.
+- Per Skript erforschte Techniken (research_recursive, Nomad-Startforschung) lösen keine Angriffe aus (gewollt).
