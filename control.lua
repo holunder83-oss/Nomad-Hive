@@ -12,6 +12,7 @@ local threat = require("scripts.threat")
 local sites = require("scripts.hive-sites")
 local sats = require("scripts.satellites")
 local invasions = require("scripts.invasions")
+local windows = require("scripts.windows")
 local power = require("scripts.hive-power")
 combat.on_won = function(force) sites.on_won(force) end
 
@@ -36,6 +37,7 @@ script.on_configuration_changed(hive_force)
 script.on_nth_tick(config.FIRE_TICKS, function(event)
   combat.tick()
   sats.move()
+  windows.tick()
   if event.tick % 300 == 0 then invasions.regroup() end
   threat.tick()
   if event.tick % 300 == 0 then
@@ -53,7 +55,10 @@ script.on_event(defines.events.on_script_trigger_effect, function(event)
 end)
 script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
-script.on_event(defines.events.on_gui_click, gui.on_click)
+script.on_event(defines.events.on_gui_click, function(event)
+  if windows.on_click(event) then return end
+  gui.on_click(event)
+end)
 script.on_event(defines.events.on_research_finished, function(event)
   threat.on_research_finished(event)
   sites.on_research_finished(event)

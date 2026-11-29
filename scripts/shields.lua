@@ -114,6 +114,10 @@ function shields.charge(platform)
   end
   st.feed = smooth(st.feed, given / dt)
   st.last = available - given
+  -- Verlauf für die Schild-Netz-Übersicht (1 Wert je Sekunde, höchstens 1 h).
+  st.hist = st.hist or {}
+  st.hist[#st.hist + 1] = {c = st.charge, u = st.feed + st.hits, s = available - given}
+  if #st.hist > 3600 then table.remove(st.hist, 1) end
   for _, g in pairs(gens) do
     if g.failed and g.buf >= cap * config.SHIELD_RESTART then g.failed = false end
     if g.buf > cap then g.buf = cap end
@@ -179,6 +183,10 @@ function shields.on_damaged(event, in_fight)
 end
 
 -- Zustand fuer das Kampf-Fenster: Schiffsakku (J), Speicher aller Generatoren, aktive/ausgefallene.
+function shields.history(surface)
+  return stats(surface).hist or {}
+end
+
 function shields.status(platform)
   if not (platform and platform.valid) then return end
   local surface = platform.surface
