@@ -45,9 +45,24 @@ end
 
 -- Freier Platz in `dist` Feldern um ein zufälliges Gebäude der Force: kein Gebäude der Force im Radius `radius`,
 -- kein Wasser/Lava.
+local MOBILE = {character = true, car = true, ["spider-vehicle"] = true, locomotive = true, ["cargo-wagon"] = true,
+  ["fluid-wagon"] = true, ["artillery-wagon"] = true, unit = true, ["combat-robot"] = true, ["construction-robot"] = true,
+  ["logistic-robot"] = true, ["entity-ghost"] = true, ["tile-ghost"] = true}
+
+-- Anker: Gebäude der Force, sonst irgendein festes Bauwerk von ihr (Kiste, Band, Mast ...).
+local function anchors_of(force, surface)
+  local list = surface.find_entities_filtered{force = force, type = BUILDINGS}
+  if #list > 0 then return list end
+  list = {}
+  for _, e in pairs(surface.find_entities_filtered{force = force, limit = 5000}) do
+    if not MOBILE[e.type] then list[#list + 1] = e end
+  end
+  return list
+end
+
 local function landing_site(force, surface, radius, dist)
-  local anchors = surface.find_entities_filtered{force = force, type = BUILDINGS}
-  if #anchors == 0 then return nil end
+  local anchors = anchors_of(force, surface)
+  if #anchors == 0 then return nil, "no-buildings" end
   for _ = 1, 30 do
     local anchor = anchors[math.random(#anchors)]
     local a = math.random() * 2 * math.pi
@@ -58,9 +73,10 @@ local function landing_site(force, surface, radius, dist)
     surface.force_generate_chunk_requests()
     if surface.count_entities_filtered{area = area, force = force} == 0
       and surface.count_tiles_filtered{area = area, collision_mask = "water_tile"} == 0 then
-      return {x = 2 * math.floor(pos.x / 2 + 0.5), y = 2 * math.floor(pos.y / 2 + 0.5)}, anchor
+      return {x = 2 * math.floor(pos.x / 2 + 0.5), y = 2 * math.floor(pos.y / 2 + 0.5)}
     end
   end
+  return nil, "no-site"
 end
 
 -- Nächstes Ziel: militärisch zuerst (Geschütze, Figuren), sonst das nächste Gebäude einer Gegner-Force.
@@ -131,17 +147,17 @@ function inv.on_trigger(event)
 end
 
 -- Invasion ausführen. `t`: Eintrag aus threat (force, kind, hive, invasion, planet, tier). Gibt true zurück,
--- wenn sie begonnen hat; sonst (kein Ziel, Landung abgelehnt) false.
+-- wenn sie begonnen hat; sonst false und einen Grund (Locale-Schlüssel nomad-hive.invasion-fail-<grund>).
 function inv.start(force, t)
   local cfg = config.INVASION
   local surface = game.surfaces[t.planet]
-  if not (surface and surface.valid) then return false end
+  if not (surface and surface.valid and not surface.platform) then return false, "no-surface" end
   local bonus = (config.SITES[t.hive] or {}).tier_bonus or 0
   local name = {"space-location-name." .. t.planet}
 
   if t.invasion == "pods" then
-    local site = landing_site(force, surface, 12, cfg.pod_distance)
-    if not site then return false end
+    local site, why = landing_site(force, surface, 12, cfg.pod_distance)
+    if not site then return false, why end
     local count = cfg.pods + bonus * cfg.pods_per_tier
     drop_pods(surface, site, count)
     force.print({"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
@@ -151,12 +167,13 @@ function inv.start(force, t)
 
   -- Schiff landet (weich) oder stürzt ab.
   local def = config.SHIPS[t.kind]
-  if not (def and remote.interfaces["thud"]) then return false end
+  if not def then return false, "no-ship" end
+  if not remote.interfaces["thud"] then return false, "no-thud" end
   local radius = ships.extent(def) + 4
-  local site = landing_site(force, surface, radius, {radius + cfg.ship_distance[1], radius + cfg.ship_distance[2]})
-  if not site then return false end
+  local site, why = landing_site(force, surface, radius, {radius + cfg.ship_distance[1], radius + cfg.ship_distance[2]})
+  if not site then return false, why end
   local platform = ships.spawn(t.kind, t.planet, nil, {invader = true, name = "Hive " .. t.hive .. " Invasion"})
-  if not platform then return false end
+  if not platform then return false, "no-ship" end
   local ok, why
   if t.invasion == "landing" then
     pcall(remote.call, "thud", "set_charge", platform, 1e18)

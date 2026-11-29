@@ -141,8 +141,16 @@ remote.add_interface("nomad-hive", {
   pending = function(force_name) return threat.pending(game.forces[force_name]) end,
   -- Invasion sofort: art = "pods" | "crash" | "landing", auf `planet` (Hive dieses Planeten), Schiff `kind`.
   invade = function(force_name, art, planet, kind)
-    return invasions.start(game.forces[force_name], {invasion = art, planet = planet, hive = planet,
+    local force = game.forces[force_name or "player"]
+    if not force then error("Unbekannte Force " .. tostring(force_name)) end
+    if art ~= "pods" and art ~= "crash" and art ~= "landing" then
+      force.print({"nomad-hive.invasion-fail-kind"})
+      return false
+    end
+    local ok, why = invasions.start(force, {invasion = art, planet = planet or "nauvis", hive = planet or "nauvis",
       kind = kind or "raider"})
+    if not ok then force.print({"nomad-hive.invasion-fail-" .. (why or "no-site"), planet or "nauvis", kind or "raider"}) end
+    return ok
   end,
   outposts = function() return invasions.status() end,
   skip = function() threat.skip() end,
