@@ -507,3 +507,13 @@
   Mutter; idle über sites.producers(); Meldungen „Hive (Nauvis 2)“. Satellit über dem Planeten deckt dessen Kolonien
   auf (sites.reveal_planet). migrate löscht Einträge alter Orte. Neues Spiel empfohlen.
 - Headless: 17 Hive-Orte, Plätze sichtbar und verbunden, Missionen auf fulgora-2 und nauvis-2.
+
+## Hive-Fenster mit Reitern (2026-11-29, im Spiel noch ungetestet)
+- scripts/windows.lua: Knopf oben links (Hive-Kern-Icon) → Fenster „Nomad Hive“ mit Reitern Missionen / Schilde /
+  Satelliten; Schilde jede Sekunde, sonst alle 5 s neu gefüllt (nur der gewählte Reiter). Fehler beim Füllen werden
+  per pcall als Text im Fenster gezeigt (headless ohne Spieler nicht prüfbar).
+- Missionen: Karten je Mission/Kolonie/Mutter (sites.status: Gebäude, Station, Ausbau, Sperrzone, seit, Belohnung),
+  „Ansehen“ (Fernansicht), gesichtete Kolonieschiffe (sites.spotted_ships), Fertigung (threat.pending).
+- Schilde: 3 Karten (Laden/Verbrauch/Ladung), Zeitraum 5s/1m/10m/1h, 3 Graphen mit Achse aus nh_bar_*-Säulen
+  (prototypes/gui-styles.lua), jeder Generator einzeln (shields.generator_list), Akkus/Kondensatoren.
+- Kampf-Fenster: Knöpfe öffnen den passenden Reiter. Nächstes Mal: Screenshots vom User ansehen, Fenster nachbessern.
