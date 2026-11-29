@@ -120,6 +120,19 @@ end
 
 -- Eine Salve aller Munitions-Geschuetze von `shooter` auf `target`.
 local laser_volley
+-- Munition, die nicht in config.AMMO_SHOTS steht (andere Mods), nach ihrer Kategorie behandeln.
+local guessed = {}
+local function shot_of(name)
+  local known = config.AMMO_SHOTS[name]
+  if known then return known end
+  if guessed[name] ~= nil then return guessed[name] or nil end
+  local item = prototypes.item[name]
+  local cat = item and item.ammo_category and item.ammo_category.name
+  local shot = cat and config.AMMO_BY_CATEGORY[cat] or (cat and config.AMMO_BY_CATEGORY.default) or false
+  guessed[name] = shot
+  return shot or nil
+end
+
 local function volley(f, shooter, target)
   local list = targets(f, target)
   if #list == 0 then return end
@@ -130,7 +143,7 @@ local function volley(f, shooter, target)
   for _, turret in pairs(shooter.surface.find_entities_filtered{type = "ammo-turret", force = shooter.force}) do
     local inventory = turret.get_inventory(defines.inventory.turret_ammo)
     local stack = inventory and inventory[1]
-    local shot = stack and stack.valid_for_read and config.AMMO_SHOTS[stack.name]
+    local shot = stack and stack.valid_for_read and shot_of(stack.name)
     -- Moerser und Railguns feuern seltener.
     if shot and shot.mortar and game.tick % config.MORTAR_EVERY >= config.FIRE_TICKS then shot = nil end
     if shot and shot.rail and game.tick % config.RAIL_EVERY >= config.FIRE_TICKS then shot = nil end

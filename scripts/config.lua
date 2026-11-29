@@ -115,6 +115,15 @@ local config = {
     ["nh-breaker-shell"] = {projectile = "nh-mortar-shell", count = 1, mortar = true},
     ["railgun-ammo"] = {count = 1, rail = true}
   },
+  -- Munition anderer Mods nach Kategorie (sonst default): so schießen auch fremde Geschütze im Schiffskampf.
+  AMMO_BY_CATEGORY = {
+    bullet = {projectile = "nh-shot-piercing", count = 10, spray = true},
+    ["shotgun-shell"] = {projectile = "nh-shot-piercing", count = 6, spray = true},
+    rocket = {projectile = "rocket", count = 1},
+    ["cannon-shell"] = {projectile = "explosive-rocket", count = 1},
+    railgun = {count = 1, rail = true},
+    default = {projectile = "nh-shot-piercing", count = 5, spray = true}
+  },
   -- Railgun: alle RAIL_EVERY Ticks ein Schuss (1 Munition), RAIL_DAMAGE an allem auf der Linie, zielt auf Markierung.
   RAIL_EVERY = 300,
   RAIL_DAMAGE = 1200,
@@ -228,6 +237,9 @@ local config = {
   -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
   -- Zerstört → Beute (BASE_LOOT + loot), Ort weg, nach `cooldown` wieder frei. Höchstens `max_open` gleichzeitig.
   MISSIONS = {"mission-1", "mission-2", "mission-3", "mission-4", "mission-5", "mission-6"},
+  -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
+  LOOK = {["mission-1"] = "nauvis", ["mission-2"] = "vulcanus", ["mission-3"] = "gleba", ["mission-4"] = "fulgora",
+    ["mission-5"] = "aquilo", ["mission-6"] = "nauvis", prime = "vulcanus"},
   MISSION = {first = {60, 90}, every = {120, 180}, max_open = 2, cooldown = 2 * 60 * 3600,
     seed = {"breaker", "raider"}, station = {"scout"}, loot = {{name = "nh-hive-data", count = 30}}},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
@@ -253,6 +265,14 @@ end
 local ok_designs, designs = pcall(require, "scripts.ship-designs")
 if ok_designs and type(designs) == "table" then
   for name, def in pairs(designs) do config.SHIPS[name] = def end
+end
+
+-- Basen und Wachstums-Bauteile aus dem Generator (tools/shipgen, andere Sitzung), Datei scripts/base-designs.lua:
+-- class = "base" (planet, role = "mother" | "colony" | "mission") oder class = "module" (weight, size).
+-- Fehlt die Datei, gibt es nur die festen Entwürfe.
+local ok_bases, bases = pcall(require, "scripts.base-designs")
+if ok_bases and type(bases) == "table" then
+  for name, def in pairs(bases) do config.SHIPS[name] = def end
 end
 
 -- Nur lokal zum Testen: Schiffe aus Space Warfare (ohne Lizenz, nie veroeffentlichen).

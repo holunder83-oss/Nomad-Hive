@@ -344,3 +344,22 @@
   die Karte setzt das Ziel, sats.move (jede Sekunde, aus control.lua) setzt das Auge schrittweise neu.
   In control.lua zwei eigene Zeilen (selected_area → sats.on_selected, FIRE_TICKS → sats.move), per
   hash-object gestagt. Steuern headless nicht testbar (keine Auswahl-Ereignisse) – im Spiel prüfen.
+
+## Schnittstelle für den Generator: Basen und Wachstums-Bauteile (2026-11-29, Mod-Seite fertig)
+- Datei `scripts/base-designs.lua` (vom Generator erzeugt, optional; config.lua lädt sie per pcall in config.SHIPS),
+  `return { [name] = def, ... }`, gleiches Format wie ship-designs (tile_rows {u0, v0, rows}, entities {{name, u, v,
+  direction}}, loot, boarding …), zusätzlich:
+  - **Basis**: `class = "base"`, `role = "mother" | "colony" | "mission"`, `planet = "nauvis" | "vulcanus" | "gleba"
+    | "fulgora" | "aquilo"` (weglassen = überall). Haupt-Hive zählt als „vulcanus“, Missionen nach config.LOOK.
+    sites wählt zufällig eine passende Basis vor den festen Listen (SITES/COLONY.seed/MISSION.seed). Am Boden kein
+    Hub, tile_rows werden nur dort zu `foundation`, wo der Boden nicht trägt (Wasser/Ozean/Lava); Kasernen, Wachen,
+    Roboport, Lager und Sperrzone setzt die Mod selbst dazu.
+  - **Wachstums-Bauteil**: `class = "module"`, `entities` relativ zur Mitte, `weight` (Häufigkeit, Standard 20),
+    `size` (halbe Kantenlänge, sonst aus den Gebäuden), optional `extra = "nh-barracks"` (setzt das Skript nach
+    Fertigstellung). Die Drohnen bauen es (Wasser vorher Fundament); Name in growth: `gen:<name>`.
+- Gebäude für Basen: nh-barracks (Kaserne, nur per Skript/extra), nh-hangar, nh-breaker-mortar, gun-/rocket-/laser-
+  turret, Schild-Teile, Kraftwerks-Module (andere Sitzung). Strom am Boden je Planet ist Sache des Generators.
+- Headless geprüft mit einer Test-Datei (danach gelöscht): Aquilo-Kolonie aus „base-test-colony“, Drohnen bauen
+  „module-test-flak“ samt Fundament übers Wasser.
+- Schiffskampf: Munition anderer Mods schießt jetzt nach Kategorie (config.AMMO_BY_CATEGORY: bullet, shotgun-shell,
+  rocket, cannon-shell, railgun, default) – ungetestet mangels Mod-Munition im Test.

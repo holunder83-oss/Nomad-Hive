@@ -24,6 +24,24 @@ local MODULES = {
 
 local function hive() return game.forces[config.FORCE] end
 
+-- Bauteile aus dem Generator (class = "module": entities {{name, u, v, direction}}, size, weight) dazunehmen.
+local loaded = false
+local function load_generated()
+  if loaded then return end
+  loaded = true
+  for name, def in pairs(config.SHIPS) do
+    if def.class == "module" and def.entities then
+      local parts, r = {}, 0
+      for _, e in pairs(def.entities) do
+        parts[#parts + 1] = {e.name or e[1], e.u or e[2], e.v or e[3], e.direction or e[4]}
+        r = math.max(r, math.abs(e.u or e[2]) + 1, math.abs(e.v or e[3]) + 1)
+      end
+      MODULES["gen:" .. name] = {weight = def.weight or 20, size = def.size or math.ceil(r), parts = parts,
+        extra = def.extra}
+    end
+  end
+end
+
 local function usable(mod)
   for _, p in pairs(mod.parts) do
     if not prototypes.entity[p[1]] then return false end
@@ -32,6 +50,7 @@ local function usable(mod)
 end
 
 local function pick_module()
+  load_generated()
   local total, list = 0, {}
   for name, m in pairs(MODULES) do
     if m.weight > 0 and usable(m) then total = total + m.weight; list[#list + 1] = {name, m.weight} end
@@ -110,7 +129,7 @@ end
 local function parts_of(mod, pos)
   local out = {}
   for _, p in pairs(mod.parts) do
-    out[#out + 1] = {name = p[1], position = {x = pos.x + p[2], y = pos.y + p[3]}}
+    out[#out + 1] = {name = p[1], position = {x = pos.x + p[2], y = pos.y + p[3]}, direction = p[4]}
   end
   if mod.wall and prototypes.entity["stone-wall"] then
     local w = mod.wall
@@ -193,8 +212,10 @@ local function place_parts(surface, site)
   local mod = MODULES[c.name]
   local need = {}
   for _, p in pairs(parts_of(mod, c.pos)) do
-    if surface.can_place_entity{name = p.name, position = p.position, force = config.FORCE, build_check_type = defines.build_check_type.ghost_revive} then
-      surface.create_entity{name = "entity-ghost", inner_name = p.name, position = p.position, force = config.FORCE}
+    if surface.can_place_entity{name = p.name, position = p.position, direction = p.direction, force = config.FORCE,
+      build_check_type = defines.build_check_type.ghost_revive} then
+      surface.create_entity{name = "entity-ghost", inner_name = p.name, position = p.position, direction = p.direction,
+        force = config.FORCE}
       local it = item_for(prototypes.entity[p.name])
       if it then need[it] = (need[it] or 0) + 1 end
     end

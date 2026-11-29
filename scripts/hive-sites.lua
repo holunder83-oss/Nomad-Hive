@@ -43,8 +43,26 @@ function sites.is_mission(parent)
   return false
 end
 
+-- Generierte Basis passend zu Rolle und Gelände (class = "base"), zufällig; nil, wenn es keine gibt.
+local function generated(parent)
+  local role = sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony")
+  local look = config.LOOK[parent] or parent
+  local hits = {}
+  for name, def in pairs(config.SHIPS) do
+    if def.class == "base" and (def.role or "colony") == role and (not def.planet or def.planet == look) then
+      hits[#hits + 1] = name
+    end
+  end
+  table.sort(hits)
+  if #hits > 0 then return hits[math.random(#hits)] end
+end
+
 -- Start-Aufbau: Mütter groß (SITES), Missionen und Kolonien klein (wachsen mit den Drohnen).
 local function seed_of(parent, what)
+  if what == "base" then
+    local g = generated(parent)
+    if g then return {g} end
+  end
   if sites.is_mother(parent) then return def_of(parent)[what] end
   if sites.is_mission(parent) then return config.MISSION[what == "base" and "seed" or "station"] end
   return config.COLONY[what == "base" and "seed" or "station"]
@@ -78,7 +96,29 @@ local function build_base(parent, site)
   for _, e in pairs(surface.find_entities_filtered{area = area, type = "cliff"}) do
     if e.valid then e.destroy() end
   end
-  ships.build(surface, def, at)
+  if def.class == "base" then
+    -- Generierte Basis am Boden: Fundament nur, wo der Boden nicht trägt (Wasser, Lava, Ozean).
+    local tiles = {}
+    local rows = def.tile_rows
+    if rows and prototypes.tile["foundation"] then
+      for r, text in ipairs(rows.rows or {}) do
+        for col = 1, #text do
+          if text:sub(col, col) == "#" then
+            local x, y = at.x + (rows.u0 or 0) + col - 1, at.y + (rows.v0 or 0) + r - 1
+            local t = surface.get_tile(x, y)
+            if t.valid and t.collides_with("water_tile") then tiles[#tiles + 1] = {name = "foundation", position = {x, y}} end
+          end
+        end
+      end
+    end
+    if #tiles > 0 then surface.set_tiles(tiles, true, false, true, false) end
+    local copy = {}
+    for k, v in pairs(def) do copy[k] = v end
+    copy.tile_rows, copy.tiles, copy.tile_list = nil, nil, nil
+    ships.build(surface, copy, at)
+  else
+    ships.build(surface, def, at)
+  end
   -- Kasernen im Ring um die Basis (Soldaten und Drohnen gegen Landungen): 2 + tier_bonus.
   local bonus = def_of(parent).tier_bonus or 0
   local count = 2 + bonus
