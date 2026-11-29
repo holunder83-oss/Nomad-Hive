@@ -12,6 +12,7 @@ local threat = require("scripts.threat")
 local sites = require("scripts.hive-sites")
 local sats = require("scripts.satellites")
 local invasions = require("scripts.invasions")
+local power = require("scripts.hive-power")
 combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
@@ -58,6 +59,10 @@ script.on_event(defines.events.on_research_finished, function(event)
   sites.on_research_finished(event)
 end)
 script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
+local died_filter = {}
+for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
+script.on_event(defines.events.on_entity_died, power.on_died, died_filter)
+script.on_event(defines.events.on_robot_built_entity, power.on_robot_built, died_filter)
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
 local function on_aim(event, clear)

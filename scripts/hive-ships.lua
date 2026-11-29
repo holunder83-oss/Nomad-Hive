@@ -1,6 +1,7 @@
 -- Hive-Schiffe: eigene Plattformen der Hive-Force, gebaut aus Platzhalter-Aufbau oder Blaupause.
 
 local config = require("scripts.config")
+local power = require("scripts.hive-power")
 
 local ships = {}
 
@@ -101,17 +102,23 @@ function ships.build(surface, def, offset)
     for _, list in pairs{def.entities or {}, def.turrets or {}, def.hangars or {}} do
       for _, p in pairs(list) do
         if p.name ~= "space-platform-hub" then
-          parts[#parts + 1] = {name = p.name, position = {p.u, p.v}, direction = p.direction, quality = p.quality}
+          -- Gebaeude einer optionalen Mod (Heavy Gun, Scattergun, Repair Turret, Shield Generators) fehlt →
+          -- Ersatz aus dem Grundspiel/der Hive (`alt`); ohne Ersatz entfaellt es (create_entity scheitert im pcall).
+          local name = p.name
+          if not prototypes.entity[name] and p.alt then name = p.alt end
+          parts[#parts + 1] = {name = name, position = {(p.u or 0) + ox, (p.v or 0) + oy}, direction = p.direction,
+            quality = p.quality, mod = p.mod and name == p.name}
         end
       end
     end
   end
   surface.set_tiles(tiles, true, false, true, false)
-  local poles = {}
+  local poles, modded = {}, {}
   for _, p in pairs(parts) do
     local ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = p.direction,
       quality = p.quality, force = force, raise_built = false})
     if ok and e and e.type == "electric-pole" then poles[#poles + 1] = e end
+    if ok and e and p.mod then modded[#modded + 1] = e end
   end
   -- Strommasten verbinden (create_entity verkabelt nicht von selbst): jeder mit allen in Reichweite.
   for i, a in pairs(poles) do
@@ -143,11 +150,32 @@ function ships.build(surface, def, offset)
     local ammo = categories and config.HIVE_AMMO[categories[1]]
     if ammo then t.insert{name = ammo, count = 10} end
   end
+  -- Kraftwerke: Strom per Skript (Kern je Turbine/Generator), faellt mit dem Modul aus.
+  power.setup(surface, force)
+  -- Gebaeude optionaler Mods erst jetzt (Masten verbunden) als gebaut melden, damit deren Skripte sie kennen
+  -- (Shield Generators, Repair Turret …); Reparaturtuerme bekommen Reparaturpakete.
+  for _, e in pairs(modded) do
+    if e.valid then
+      pcall(script.raise_script_built, {entity = e})
+      if e.valid and e.type == "roboport" and prototypes.item["repair-pack"] then
+        pcall(e.insert, {name = "repair-pack", count = 50})
+      end
+    end
+  end
 end
 
--- Größte Entfernung eines Feldes/Gebäudes vom Mittelpunkt (für Blaupausen; sonst grob 30).
+-- Größte Entfernung eines Feldes/Gebäudes vom Mittelpunkt (Blaupause oder Generator-Entwurf; sonst grob 30).
 function ships.extent(def)
-  if not def.blueprint then return 30 end
+  if not def.blueprint then
+    local r = 0
+    for _, p in pairs(def.entities or {}) do r = math.max(r, math.abs(p.u or 0), math.abs(p.v or 0)) end
+    local t = def.tile_rows
+    if t and t.rows then
+      r = math.max(r, math.abs(t.u0 or 0), math.abs(t.v0 or 0), math.abs((t.u0 or 0) + #(t.rows[1] or "")),
+        math.abs((t.v0 or 0) + #t.rows))
+    end
+    return r > 0 and math.ceil(r) + 2 or 30
+  end
   local bp = ships.blueprint_parts(def.blueprint)
   local r = 0
   for _, list in pairs{bp.tiles, bp.entities} do

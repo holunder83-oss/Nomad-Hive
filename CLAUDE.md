@@ -238,6 +238,19 @@
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.
 
+## Kraftwerke auf Hive-Schiffen (2026-11-29)
+- User-Entscheidung: Kraftwerke müssen nicht wirklich laufen, aber sinnvoll angeordnet sein (Rohre, Wärme, Dampf)
+  und beim Zerstören muss der Strom weg. Lieber **mehrere kleine Module** als ein großes Kraftwerk.
+- Generator (`tools/shipgen/shipgen.py`, `power_module`/`place_power`): Späher/Korvette Solar + Akkus;
+  Fregatte 1 Paar Kernkraft-Module, Zerstörer bis 2 Paare, Kreuzer 2 Paare Fusion. Modul Kernkraft (7x12):
+  Reaktor → Wärmetauscher → Dampfturbine, Wasser aus Tank über Rohre. Modul Fusion (7x18): heißer Tank + Rohr,
+  2 Fusionsgeneratoren, Fusionsreaktor, Kühlmittel-Rohre zum kalten Tank. Gespiegelt; Rand ohne Gebäude mit Rohranschluss.
+- Mod: `prototypes/power-core.lua` (unsichtbare EEI `nh-hive-power-core`), `scripts/hive-power.lua`: je Turbine
+  5,8 MW / Generator 50 MW ein Kern, gekoppelt an nächsten Reaktor (+ Wärmetauscher). Turbine/Tauscher/Reaktor
+  stirbt → Kern weg; letzter Kern weg → Meldung `nomad-hive.power-lost` an den Gegner. Aufruf am Ende von ships.build.
+- Headless geprüft: alle Anschlüsse verbunden, Wärme kommt an, Laser haben Strom, Teil-/Totalausfall wirkt
+  (Akkus nach 2 min leer). Achtung 2.1-API: `entity.fluidbox_neighbours` / `fluids_count` statt `entity.fluidbox`.
+
 ## Hive-Fahrzeuge (User, 2026-11-29: „Fahrzeuge aller Mods auch für die Hive“)
 - data-final-fixes.lua → prototypes/hive-vehicles.lua: jedes `car` (aller Mods, auch Vanilla Auto/Panzer) wird
   Einheit `nh-v-<name>` (Vorlage nh-soldier, Wanne + Turm als Ebenen rot getönt, Turm-Einzelbilder per
@@ -412,3 +425,50 @@
 - Vom Generator (andere Sitzung, per SendMessage angefragt): Basen (mother gleba/vulcanus, colony je Planet, mission),
   5–10 Wachstums-Bauteile, locale/de|en/ship-designs.cfg, keine SW-Inhalte.
 - Danach: Zip ohne test-ships/, tools/, .git (Build-Skript fehlt noch), info.json-Beschreibung, Bild, Mod-Portal.
+
+## Generator: Basen, Bauteile, Namen (2026-11-29, Generator-Sitzung)
+- `python tools/shipgen/shipgen.py` erzeugt alles: `scripts/ship-designs.lua` (60 Schiffe), `scripts/base-designs.lua`
+  (22 Basen + 7 Bauteile, aus `tools/shipgen/basegen.py`), `locale/{de,en}/ship-designs.cfg` ([nomad-hive-ship]),
+  `out/designs.json`, `out/blaupausen.txt`; danach `python tools/shipgen/preview.py` für die Vorschau
+  (veröffentlicht als Artifact „Hive-Werft“ https://claude.ai/artifact/VH4BmgVnfHKDZoqJCwi4Q6).
+- Basen: organischer Grundriss (Kreis + Ausbuchtungen, gespiegelt), Mauerring (Mütter doppelt), Geschütze rundum innen,
+  Schildgeneratoren (Mission/Mutter), Hangars, Deko, Mitte 8x8 frei (Roboport/Lager der Mod). Strom je Planet
+  (basegen.POWER): Nauvis-Kolonie/Gleba-Mission Solar, Dampf (Kessel + 2 Dampfmaschinen) für Vulkanus-/Fulgora-Kolonie
+  und Nauvis-Mission, Kernkraft sonst, Fusion für Aquilo-Mission und Haupt-Hive (+ 2 Paare Kern).
+- Bauteile `module-*`: 12x12, Mauerring mit Lücke im Süden, nur Gebäude mit Item (kein nh-hangar).
+- Mod-Fixes dabei: ships.extent für Entwürfe ohne Blaupause echt berechnet (vorher 30 → Kasernen in der Basis),
+  Versatz bei entities in ships.build, Dampfmaschinen in hive-power, Drohnen-Wiederaufbau setzt Kerne neu
+  (on_robot_built_entity, nur wenn alle Quellen stehen).
+- Headless (unlock_hive für 11 Orte, 2 Läufe): alle Basen vollständig, Kerne = Generatoren, Elektro-Türme mit Strom,
+  keine Gebäude-Überlappung (an Mauern nur Einheiten/Spinnenbeine), Wachstum baut die Bauteile.
+
+## Generator: Mod-Geschütze und mehr Vielfalt (2026-11-29, Generator-Sitzung)
+- User: „die neuen Mods miteinbeziehen … viel mehr Variation“. Geschütze aus Heavy Gun Turret 0.2.1 und
+  Scattergun Turret 8.1.4 (Größen per headless-Dump): heavy-gun-turret, w93-scattergun (2x2), w93-gatling/hmg(2)/
+  lcannon(2)/hcannon/dcannon/rocket/plaser/tlaser/beam (3x3). Jedes Entwurfs-Gebäude hat `alt` (Grundspiel-Ersatz
+  im selben Platz: gun-/rocket-/laser-turret); ships.build nimmt alt, wenn der Prototyp fehlt. Blaupausen nutzen alt.
+  Bob's Warfare fehlt (braucht boblibrary, nicht vorhanden).
+- Waffen-Themen je Entwurf (shipgen.apply_theme): Grundspiel / „schwer“ (Heavy Gun + Scattergun) / „w93“
+  (W93-Familie nach Stufe). Neue Schiffsformen Sichel, Gabel, Kreuz; 80 Schiffe (12/14/18/18/18).
+  Basen-Grundrisse Kuppel/Zellen/Stern, 33 Basen (je 3), 13 Bauteile (neu: bunker, schwer-mg, schrot, kanonen,
+  w93-raketen, plasma; Mod-Bauteile überspringt growth ohne die Mod).
+- Fix: nh-hive-power-core hat jetzt die Größe 3x5 (vorher winzig → mit mittleren Masten oft in keinem Netz,
+  Laser in Vorposten ohne Strom). HIVE_AMMO cannon-shell/shotgun-shell von der Mod-Sitzung ergänzt.
+- Headless mit und ohne die Mods: 80 Schiffe ohne Fehler (218 Mod-Geschütze echt gebaut bzw. 0 + Ersatz), alle
+  11 Orte vollständig, alle Elektro-Türme mit Strom, alle Munitionstürme mit Munition.
+
+## Generator: Depots, Reparatur, Shield Generators (2026-11-29, Generator-Sitzung)
+- User: „alles soll vom Hive gebaut werden können“ + Fahrzeug-Spawner in Basen. nh-vehicle-depot (Mod-Sitzung,
+  6x6, 500 kW) in Basen: Vorposten 1, Mütter 2–4, Haupt-Hive 4, Kolonien wenn Platz (4/12); freie Ausfahrt nach
+  Süden bis zum Rand (Mauer dort offen, basegen.place_depots). Kein Depot-Bauteil (Strom am Rand unsicher).
+- Repair Turret 2.1.0 (repair-turret, roboport-Typ 2x2, Strom): Basen 2/4/8/12, Schiffe ab Stufe 3, Bauteil
+  module-werkstatt; ships.build legt 50 repair-pack hinein. Shield Generators 1.0.1 (shield-generators-generator
+  -advanced/-elite/-ultimate, 3x3, braucht migratus-orchestrus) je Stufe, alt = nh-shield-generator; Schiffe ab
+  Stufe 4 mit Schild + Schild-Akku. Einträge mit `mod = true` → ships.build ruft script.raise_script_built nach
+  dem Verkabeln (damit die Mods sie registrieren).
+- Nauvis-Kolonie und Gleba-Vorposten jetzt mit Dampf (Depot 500 kW passt nicht in Solar).
+- Mods beim User installiert (2026-11-29, mod-list.json): AAI x4, robotarmy, heavy_gun_turret, scattergun_turret,
+  Repair_Turret aktiv; bobwarfare und shield-generators deaktiviert, bis boblibrary/migratus-orchestrus da sind
+  (Download über das Portal mit Token wurde von der Claude-Code-Prüfung blockiert → User installiert im Spiel).
+- Headless (Heavy Gun, Scattergun, Repair Turret, robotarmy, AAI): 80 Schiffe ohne Fehler (104 Reparaturtürme mit
+  Paketen), 11 Orte vollständig, Depots/Elektro-Türme mit Strom, Munition überall, 15–51 Fahrzeuge/Einheiten je Ort.
