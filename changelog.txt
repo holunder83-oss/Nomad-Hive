@@ -22,6 +22,12 @@ Date: 2026-11-29
       (you can keep playing).
     - Invasions of your planets, with long warning: drop pods with soldiers and drones, Hive ships that crash on
       purpose, and Hive ships that land with T.H.U.D and become outposts sending waves until you destroy them.
+    - Hive vehicles: cars and tanks of every installed mod (and vanilla) become Hive units with the vehicle's
+      look, health and weapon; spidertrons of every mod become real Hive spiders on autopilot. Robot Army droids
+      join too. Weaker Hives get light vehicles, stronger ones tanks and spidertrons. They arrive in drop pods,
+      are unloaded by outposts and guard Hive bases.
+    - Biters and the Hive fight each other; biters near a nest charge Hive squads that come close.
+    - Recommended (optional) mods: AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Modular Turrets.
     - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
       yours nearby, bigger for stronger Hives and when you come close.
 ---------------------------------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
+local veh = require("scripts.hive-vehicles")
 
 local inv = {}
 
@@ -231,9 +232,12 @@ local function nest_alert()
   end
 end
 
+inv.nearest_target = function(surface, from) return (nearest_target(surface, from)) end
+
 function inv.regroup()
   relations()
   nest_alert()
+  veh.tick(inv.nearest_target)
   local by_surface = {}
   local checked = {}
   for _, surface in pairs(game.surfaces) do
@@ -303,7 +307,9 @@ local function spawn_units(surface, pos, count)
 end
 
 -- Landekapseln abwerfen: kommen schräg von oben, schlagen um `site` herum ein.
-local function drop_pods(surface, site, count)
+local function drop_pods(surface, site, count, bonus)
+  storage.nh_pod_bonus = storage.nh_pod_bonus or {}
+  storage.nh_pod_bonus[surface.index] = bonus or 0
   for i = 1, count do
     local target = {x = site.x + math.random(-14, 14), y = site.y + math.random(-14, 14)}
     local from = {x = target.x - 60 + math.random(-10, 10), y = target.y - 180}
@@ -324,7 +330,15 @@ function inv.on_trigger(event)
     if p then surface.create_entity{name = wreck, position = p, force = config.FORCE} end
   end
   local cfg = config.INVASION
-  attack(surface, track(spawn_units(surface, pos, math.random(cfg.pod_units[1], cfg.pod_units[2]))), pos)
+  local bonus = storage.nh_pod_bonus and storage.nh_pod_bonus[surface.index] or 0
+  local units
+  local chance = config.VEHICLES.pod_chance[math.min(bonus, #config.VEHICLES.pod_chance - 1)] or 0
+  if math.random() < chance then
+    units = veh.spawn_many(surface, pos, 1, bonus)  -- Fahrzeugkapsel
+  else
+    units = spawn_units(surface, pos, math.random(cfg.pod_units[1], cfg.pod_units[2]))
+  end
+  attack(surface, track(units), pos)
 end
 
 -- Invasion ausführen. `t`: Eintrag aus threat (force, kind, hive, invasion, planet, tier). Gibt true zurück,
@@ -340,7 +354,7 @@ function inv.start(force, t)
     local site, why = landing_site(force, surface, 12, cfg.pod_distance)
     if not site then return false, why end
     local count = cfg.pods + bonus * cfg.pods_per_tier
-    drop_pods(surface, site, count)
+    drop_pods(surface, site, count, bonus)
     force.print({"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
     force.play_sound{path = "utility/alert_destroyed"}
     return true
@@ -368,7 +382,7 @@ function inv.start(force, t)
     log("[nomad-hive] Invasion: Landung abgelehnt " .. serpent.line(why))
     ships.remove(platform)
     -- Statt des Schiffs kommen Kapseln.
-    drop_pods(surface, site, cfg.pods + bonus * cfg.pods_per_tier)
+    drop_pods(surface, site, cfg.pods + bonus * cfg.pods_per_tier, bonus)
     force.print({"nomad-hive.invasion-pods", name, tostring(cfg.pods), gps(site, surface)})
     return true
   end
@@ -408,6 +422,9 @@ function inv.tick()
           end
           local survivors = o.crash and (cfg.survivors + bonus * 2) or 0
           if survivors > 0 then attack(surface, track(spawn_units(surface, o.at, survivors)), o.at) end
+          -- Fahrzeuge ausladen (Landung mehr als Absturz).
+          local cars = (o.crash and 0 or 1) + math.floor(bonus / 2) + config.VEHICLES.outpost
+          attack(surface, veh.spawn_many(surface, o.at, cars, bonus), o.at)
           o.next_wave = game.tick + cfg.wave_every
         end
       else
@@ -435,6 +452,9 @@ function inv.tick()
               for _, b in pairs(surface.find_entities_filtered{area = area, name = "nh-barracks", force = config.FORCE}) do
                 for _, u in pairs(spawn_units(surface, b.position, cfg.wave + bonus)) do units[#units + 1] = u end
               end
+            end
+            if alive < cfg.max_units and math.random() < config.VEHICLES.wave_chance then
+              for _, u in pairs(veh.spawn_many(surface, o.at, 1, bonus)) do units[#units + 1] = u end
             end
             for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE, area = area}) do
               units[#units + 1] = u

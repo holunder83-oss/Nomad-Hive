@@ -5,5 +5,18 @@
   "author": "holunder",
   "factorio_version": "2.1",
   "description": "Hostile factory stations build enemy ships, drones and soldiers that hunt your platforms and invade your planets. Works with Nomad, also playable on its own.",
-  "dependencies": ["base >= 2.1", "space-age >= 2.1", "Thud", "? nomad"]
+  "dependencies": [
+    "base >= 2.1",
+    "space-age >= 2.1",
+    "Thud",
+    "? nomad",
+    "? aai-vehicles-chaingunner",
+    "? aai-vehicles-flame-tank",
+    "? aai-vehicles-flame-tumbler",
+    "? aai-vehicles-laser-tank",
+    "? bobwarfare",
+    "? robotarmy",
+    "? heavy_gun_turret",
+    "? scattergun_turret"
+  ]
 }

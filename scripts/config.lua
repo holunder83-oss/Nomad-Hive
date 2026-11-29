@@ -198,6 +198,15 @@ local config = {
     crash_loot = {{name = "nh-hive-core", count = 5}},
     landing_loot = {{name = "nh-hive-core", count = 12}}
   },
+  -- Hive-Fahrzeuge (scripts/hive-vehicles.lua): Stärke-Bänder je tier_bonus (Anteil der nach Stärke sortierten
+  -- Liste), Spinnen ab spider_min_bonus. Chance je Kapsel auf eine Fahrzeugkapsel, Fahrzeuge je Vorposten-Landung
+  -- (zusätzlich), Chance je Vorposten-Welle, Wachen je Basis (+ tier_bonus), Abstand der Spinnen zum Ziel.
+  VEHICLES = {
+    bands = {[0] = {0, 0.4}, [1] = {0, 0.6}, [2] = {0.2, 0.85}, [3] = {0.4, 1}, [4] = {0.6, 1}},
+    spider_min_bonus = 2,
+    pod_chance = {[0] = 0.1, [1] = 0.2, [2] = 0.3, [3] = 0.4, [4] = 0.5},
+    outpost = 1, wave_chance = 0.35, garrison = 2, spider_keep = 14
+  },
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 

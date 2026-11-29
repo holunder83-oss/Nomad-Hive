@@ -6,6 +6,7 @@
 
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
+local veh = require("scripts.hive-vehicles")
 
 local sites = {}
 
@@ -79,6 +80,13 @@ local function build_base(parent, site)
     reach = math.max(reach, math.sqrt(dx * dx + dy * dy))
   end
   site.no_land = math.ceil(reach + config.NO_LAND_MARGIN)
+  -- Fahrzeug-Wachen: Einheiten stehen um die Basis (gehen mit den Wellen mit), Spinnen an der Leine.
+  local vcfg = config.VEHICLES
+  for k = 1, vcfg.garrison + bonus do
+    local a = (k + 0.25) / (vcfg.garrison + bonus) * 2 * math.pi
+    veh.spawn(surface, {x = at.x + math.cos(a) * (ring + 8), y = at.y + math.sin(a) * (ring + 8)}, veh.pick(bonus),
+      at, site.no_land + config.DEFENCE.watch)
+  end
   site.zone = rendering.draw_circle{surface = surface, target = at, radius = site.no_land,
     color = {r = 0.8, g = 0.1, b = 0.1, a = 0.6}, width = 6, filled = false, draw_on_ground = true}
 end

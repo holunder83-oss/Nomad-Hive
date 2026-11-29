@@ -1,0 +1,146 @@
+-- Hive-Fahrzeuge zur Laufzeit (Liste aus prototypes/hive-vehicles.lua, mod-data "nh-vehicles", nach Stärke sortiert).
+-- Einheiten (aus Autos/Panzern aller Mods, Droiden) laufen mit der Gegner-KI und werden von invasions.regroup /
+-- sites.defend mitgeschickt. Spinnen sind echte Fahrzeuge der Hive: Autopilot zum nächsten Ziel, zielen selbst,
+-- Munition und Brennstoff füllt das Skript nach. Mit `home` bleiben sie an der Leine (Wachen einer Hive-Basis).
+
+local config = require("scripts.config")
+
+local veh = {}
+
+local function list()
+  local md = prototypes.mod_data["nh-vehicles"]
+  return md and md.data.list or {}
+end
+
+-- Ein Fahrzeug passend zur Stärke des Hives (tier_bonus): schwache Hives die schwächeren, starke die stärkeren.
+function veh.pick(bonus)
+  local all = list()
+  local cfg = config.VEHICLES
+  local pool = {}
+  for _, v in ipairs(all) do
+    if v.kind ~= "spider" or bonus >= cfg.spider_min_bonus then pool[#pool + 1] = v end
+  end
+  local n = #pool
+  if n == 0 then return nil end
+  local band = cfg.bands[math.min(bonus, #cfg.bands - 1)] or cfg.bands[#cfg.bands - 1]
+  local lo = math.max(1, math.ceil(n * band[1]))
+  local hi = math.max(lo, math.ceil(n * band[2]))
+  return pool[math.random(lo, hi)]
+end
+
+local function ammo_items(categories)
+  local out = {}
+  for _, cat in pairs(categories) do
+    for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "ammo"}}) do
+      if item.ammo_category and item.ammo_category.name == cat then out[#out + 1] = name break end
+    end
+  end
+  return out
+end
+
+local function refill(spider)
+  local inv = spider.get_inventory(defines.inventory.spider_ammo)
+  if inv then
+    for _, gun in pairs(spider.prototype.guns or {}) do
+      local ap = gun.attack_parameters
+      for _, ammo in pairs(ammo_items(ap and ap.ammo_categories or {})) do
+        if inv.get_item_count(ammo) < 20 and inv.can_insert{name = ammo, count = 20} then
+          inv.insert{name = ammo, count = 20}
+        end
+      end
+    end
+  end
+  local burner = spider.burner
+  if burner and burner.inventory and burner.inventory.is_empty() then
+    for _, fuel in pairs{"nuclear-fuel", "rocket-fuel", "solid-fuel", "coal"} do
+      if prototypes.item[fuel] and burner.inventory.can_insert{name = fuel, count = 5} then
+        burner.inventory.insert{name = fuel, count = 5}
+        break
+      end
+    end
+  end
+end
+
+local function spiders()
+  storage.nh_spiders = storage.nh_spiders or {}
+  return storage.nh_spiders
+end
+
+-- Fahrzeug `v` (aus pick) bei `pos` erzeugen. `home`/`leash`: Wache, die nicht weiter als `leash` weg jagt.
+-- Gibt die Entität und true zurück, wenn es eine Einheit ist (dann darf invasions sie in Trupps stecken).
+function veh.spawn(surface, pos, v, home, leash)
+  if not v then return nil end
+  local p = surface.find_non_colliding_position(v.name, pos, 20, 1)
+    or (home and surface.find_non_colliding_position(v.name, home, 80, 1))
+  if not p then return nil end
+  local e = surface.create_entity{name = v.name, position = p, force = config.FORCE}
+  if not e then return nil end
+  if v.kind == "spider" then
+    pcall(function()
+      e.vehicle_automatic_targeting_parameters = {auto_target_without_gunner = true, auto_target_with_gunner = true}
+    end)
+    refill(e)
+    spiders()[#spiders() + 1] = {entity = e, home = home, leash = leash}
+    return e, false
+  end
+  return e, true
+end
+
+-- Ein paar Fahrzeuge auf einmal (Wachen einer Basis, Ausladen am Vorposten). Gibt die Einheiten zurück.
+function veh.spawn_many(surface, pos, count, bonus, home, leash)
+  local units = {}
+  for _ = 1, count do
+    local e, is_unit = veh.spawn(surface, pos, veh.pick(bonus), home, leash)
+    if e and is_unit then units[#units + 1] = e end
+  end
+  return units
+end
+
+-- Alle 5 s: Spinnen nachfüllen und zum nächsten Ziel schicken. `find(surface, pos)` liefert ein Ziel.
+function veh.tick(find)
+  local list_ = spiders()
+  for i = #list_, 1, -1 do
+    local s = list_[i]
+    local e = s.entity
+    if not (e and e.valid) then
+      table.remove(list_, i)
+    else
+      refill(e)
+      local target = s.target
+      if not (target and target.valid) or not e.autopilot_destination then
+        target = find(e.surface, e.position)
+        if target and s.home then
+          local dx, dy = target.position.x - s.home.x, target.position.y - s.home.y
+          if dx * dx + dy * dy > s.leash * s.leash then target = nil end
+        end
+        s.target = target
+        if target then
+          -- Nicht auf das Ziel, sondern davor stehen bleiben (Waffenreichweite).
+          local dx, dy = e.position.x - target.position.x, e.position.y - target.position.y
+          local d = math.sqrt(dx * dx + dy * dy)
+          local keep = math.min(config.VEHICLES.spider_keep, d)
+          local dest = d > 0 and {x = target.position.x + dx / d * keep, y = target.position.y + dy / d * keep}
+            or target.position
+          e.autopilot_destination = dest
+        elseif s.home then
+          local dx, dy = e.position.x - s.home.x, e.position.y - s.home.y
+          if dx * dx + dy * dy > 400 then e.autopilot_destination = s.home end
+        end
+      end
+    end
+  end
+end
+
+-- Zum Test.
+function veh.status()
+  local out = {}
+  for _, s in pairs(spiders()) do
+    if s.entity.valid then
+      out[#out + 1] = {name = s.entity.name, pos = s.entity.position, dest = s.entity.autopilot_destination,
+        target = s.target and s.target.valid and s.target.name, health = s.entity.health}
+    end
+  end
+  return out
+end
+
+return veh

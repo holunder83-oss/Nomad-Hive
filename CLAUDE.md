@@ -237,3 +237,23 @@
   Headless: Trupp aus 9 Soldaten an einem Nest vorbei → Beißer dort greifen an und fallen, fernes Nest bleibt ruhig.
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.
+
+## Hive-Fahrzeuge (User, 2026-11-29: „Fahrzeuge aller Mods auch für die Hive“)
+- data-final-fixes.lua → prototypes/hive-vehicles.lua: jedes `car` (aller Mods, auch Vanilla Auto/Panzer) wird
+  Einheit `nh-v-<name>` (Vorlage nh-soldier, Wanne + Turm als Ebenen rot getönt, Turm-Einzelbilder per
+  repeat_count, max_advance angeglichen; Leben/Widerstände/Kollision vom Fahrzeug; Angriff = erste Bordwaffe mit
+  Munition der passenden Kategorie, Flammenwerfer-Ströme gehen; Tempo 0,2 → 0,07 je nach Leben). Turm dreht mit
+  der Wanne. `spider-vehicle` bleibt echt. Robot-Army-Droiden (droid-rifle/smg/rocket/flame, terminator) direkt.
+  Liste nach Stärke (score) als mod-data "nh-vehicles".
+- scripts/hive-vehicles.lua: veh.pick(tier_bonus) aus Stärke-Bändern (config.VEHICLES.bands), Spinnen ab
+  tier_bonus 2. Spinnen: vehicle_automatic_targeting_parameters, Munition/Brennstoff nachfüllen, Autopilot vor das
+  nächste Ziel (spider_keep 14), Wachen mit home/leash kehren heim. veh.tick läuft in invasions.regroup.
+- Einsatz: Kapseln mit pod_chance (10–50 % je Bonus) als Fahrzeugkapsel; Vorposten laden beim Landen Fahrzeuge
+  aus (Landung 1 + Bonus/2 + 1, Absturz Bonus/2 + 1), je Welle 35 % ein Fahrzeug; Hive-Basen 2 + tier_bonus Wachen.
+- Headless (AAI-Fahrzeuge + Robot Army): 12 Fahrzeuge in der Liste (Droiden → Chaingunner → Auto → Tumbler →
+  Flammenpanzer → Panzer/Laserpanzer → Spidertron). Auto, Panzer, Chaingunner, Flammen- und Laserpanzer fahren
+  und zerstören Öfen; Haupt-Hive: 4 Spidertrons + 2 Tumbler, Spinnen zerstören Geschütze am Rand und kehren heim.
+- Achtung Aquilo-Hive: Boden ist fast nur Ozean (Kopie von Aquilo) → Platz nur auf dem Fundament der Basis,
+  Landen dort schwierig. Offen.
+- Empfohlen (info.json, optional): AAI-Fahrzeuge, Bob's Warfare, Robot Army, Heavy Gun Turret, Modular Turrets.
+  Im Schiffskampf schießen fremde Munitionsgeschütze nur mit Munition aus config.AMMO_SHOTS.
