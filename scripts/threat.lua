@@ -93,8 +93,80 @@ function threat.on_research_finished(event)
   end
 end
 
+-- Schiff einer Force an diesem Planeten oder am Hive-Ort davor (fuer die eigene Fertigung eines Hives).
+local function platform_near(force, parent)
+  local best, size
+  for _, loc in pairs{parent, sites.location(parent)} do
+    if prototypes.space_location[loc] then
+      for _, p in pairs(force.get_space_platforms(loc)) do
+        if p.valid and p.hub then
+          local n = p.surface.count_entities_filtered{force = force}
+          if not best or n > size then best, size = p, n end
+        end
+      end
+    end
+  end
+  return best
+end
+
+local function rand_minutes(range) return math.random(range[1], range[2]) * 3600 end
+
+-- Eigene Fertigung (Wunsch des Users): Jeder lebende Hive baut von sich aus Schiffe, sobald er die Force kennt
+-- (entdeckt, Startkampf vorbei) und sie ihn aufgedeckt hat oder ein Schiff an seinem Planeten hat. Immer nur eins
+-- zur Zeit; nach der Ankunft eine Pause. Je laenger er aktiv ist, desto staerker die Schiffe.
+local function idle_tick()
+  storage.nh_idle = storage.nh_idle or {}
+  local cfg = config.IDLE
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) and ships.discovered(force) and storage.start_fight
+      and storage.start_fight[force.index] then
+      local per = storage.nh_idle[force.index] or {}
+      storage.nh_idle[force.index] = per
+      for _, parent in ipairs(config.HIVE_ORDER) do
+        if sites.alive(parent) then
+          local st = per[parent]
+          if not st then
+            local location = sites.location(parent)
+            if force.is_space_location_unlocked(location) or platform_near(force, parent) then
+              local bonus = (config.SITES[parent] or {}).tier_bonus or 0
+              st = {since = game.tick,
+                next_at = game.tick + math.floor(config.ticks(rand_minutes(cfg.first)) * (1 - cfg.faster * bonus))}
+              per[parent] = st
+            end
+          end
+          if st and not st.busy and game.tick >= st.next_at then
+            local bonus = (config.SITES[parent] or {}).tier_bonus or 0
+            local tier = 1 + bonus + math.floor((game.tick - st.since) / config.ticks(cfg.age_step))
+            tier = math.max(1, math.min(tier, #config.TIERS))
+            local kind = config.TIERS[tier]
+            local prep = config.ticks(rand_minutes(cfg.prep))
+            local s = data()
+            s.threats[#s.threats + 1] = {force = force.index, kind = kind, idle = true, hive = parent,
+              arrive = game.tick + prep, half = game.tick + math.floor(prep / 2), told_half = false,
+              told_minute = prep <= 3600}
+            st.busy = true
+            force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
+            force.play_sound{path = "utility/alert_destroyed"}
+          end
+        end
+      end
+    end
+  end
+end
+
+-- Eigene Fertigung fertig oder abgebrochen: Pause bis zur naechsten.
+local function idle_done(t)
+  local per = storage.nh_idle and storage.nh_idle[t.force]
+  local st = per and per[t.hive]
+  if not st then return end
+  st.busy = false
+  local bonus = (config.SITES[t.hive] or {}).tier_bonus or 0
+  st.next_at = game.tick + math.floor(config.ticks(rand_minutes(config.IDLE.pause)) * (1 - config.IDLE.faster * bonus))
+end
+
 -- Alle FIRE_TICKS: Erinnerungen, Ankunft, gemerkte Forschungen nach der Entdeckung.
 function threat.tick()
+  if game.tick % 600 == 0 then idle_tick() end
   local s = data()
   for index, list in pairs(s.threat_waiting) do
     local force = game.forces[index]
@@ -113,10 +185,11 @@ function threat.tick()
       force.print({"nomad-hive.threat-cancelled", ship_name(t.kind), hive_name(t.hive)})
       table.remove(s.threats, i)
     elseif game.tick >= t.arrive then
-      local p = target_platform(force)
+      local p = (t.idle and platform_near(force, t.hive)) or target_platform(force)
       if p then
         ships.spawn(t.kind, p.space_location.name, force, {name = "Hive " .. (t.hive or "") .. " " .. t.kind})
         table.remove(s.threats, i)
+        if t.idle then idle_done(t) end
       elseif not t.told_waiting then
         t.told_waiting = true
         force.print({"nomad-hive.threat-waiting", ship_name(t.kind)})
@@ -139,7 +212,7 @@ function threat.pending(force)
   local list = {}
   for _, t in pairs(data().threats) do
     if t.force == force.index then
-      list[#list + 1] = {kind = t.kind, hive = t.hive, rest = math.max(0, t.arrive - game.tick)}
+      list[#list + 1] = {kind = t.kind, hive = t.hive, idle = t.idle, rest = math.max(0, t.arrive - game.tick)}
     end
   end
   return list

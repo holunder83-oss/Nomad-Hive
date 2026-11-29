@@ -181,5 +181,13 @@
   abgebrochen (Meldung). Lebt = sites.alive (auch unentdeckt). Meldungen/Fenster nennen den Hive; Schiffsnamen
   mit Rückfall auf den internen Namen (threat.ship_name). Headless: Mech-Rüstung bei Vulkanus → breaker vom
   Vulkanus-Hive; Basis zerstört → beide Fertigungen weg; Fusion danach → warship vom Nauvis-Hive, kam an.
+- **Eigene Fertigung der Hives** (User: „Bauen braucht auch Zeit, nicht zu viel“): threat.idle_tick (alle 10 s).
+  Jeder lebende Hive baut von sich aus, sobald die Force entdeckt ist, der Startkampf vorbei ist und die Force
+  ihn aufgedeckt hat oder ein Schiff an seinem Planeten/Hive-Ort hat. Immer nur ein Schiff je Hive und Force:
+  erste Fertigung nach 20–40 min, Bauzeit 15–25 min, nach Ankunft Pause 25–40 min (config.IDLE, Zeitraffer gilt;
+  Pausen 10 % kürzer je tier_bonus). Stufe 1 + tier_bonus + 1 je 3 h aktiv. Ziel: Schiff am Planeten/Hive-Ort,
+  sonst das größte. Meldung threat-idle-started, sonst wie Forschungs-Angriffe (Erinnerungen, Abbruch).
+  Headless (Zeitraffer 60): Nauvis Späher → später Plünderer, Vulkanus Plünderer → Mauerbrecher, kommen
+  abwechselnd. Im Zeitraffer stapeln sich unbesiegte Schiffe (Verweildauer wird nicht geteilt), im Spiel nicht.
 - Noch nicht: Raketensilo-Start, Soldaten der Basis,
   Haupt-Hive nach Aquilo, Ausbau-KI.

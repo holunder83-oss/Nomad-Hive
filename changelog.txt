@@ -16,6 +16,8 @@ Date: 2026-11-29
     - Hives build the ships: every attack is produced by a specific Hive (the one of the planet your largest ship
       is at, otherwise the weakest Hive left). Stronger Hives build stronger ships. Destroying a Hive cancels
       everything it was building; with no Hive left, no more attacks come.
+    - Hives also build ships on their own once they know you: one at a time per Hive, with build time and a pause
+      in between, getting stronger the longer the Hive lives. Only destroying it stops this.
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-11-28

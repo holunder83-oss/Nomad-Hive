@@ -174,6 +174,9 @@ local config = {
   },
   -- Hives, die Schiffe bauen, vom schwaechsten zum staerksten (tier_bonus in SITES: Stufen extra je Hive).
   HIVE_ORDER = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"},
+  -- Eigene Fertigung der Hives (Minuten, Zeitraffer gilt): erste nach `first`, Bauzeit `prep`, danach Pause `pause`.
+  -- `faster`: je Stufe tier_bonus des Hives 10 % kuerzere Pausen. `age_step`: alle 3 h aktiv +1 Stufe.
+  IDLE = {first = {20, 40}, prep = {15, 25}, pause = {25, 40}, faster = 0.1, age_step = 3 * 60 * 60 * 60},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 
