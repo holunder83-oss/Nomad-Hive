@@ -27,7 +27,7 @@ SPEC = {
     "colony":  dict(depots=(1, 1), repair=2, R=(10, 12), lobes=(0, 1), gun=(4, 6), rocket=(0, 2), laser=(0, 0), mortar=(0, 2), rail=0,
                     tesla=0, shields=0, hangars=1, walls=1, deco=0.15, tier=1, pole="medium-electric-pole"),
     "mission": dict(depots=(1, 1), repair=4, R=(17, 20), lobes=(1, 2), gun=(8, 12), rocket=(2, 4), laser=(2, 4), mortar=(2, 4), rail=0,
-                    tesla=0, shields=1, hangars=2, walls=1, deco=0.18, tier=3, pole="medium-electric-pole"),
+                    tesla=0, shields=1, hangars=4, walls=1, deco=0.18, tier=3, pole="medium-electric-pole"),
     "gleba":   dict(depots=(2, 3), repair=8, R=(28, 31), lobes=(2, 3), gun=(16, 22), rocket=(6, 8), laser=(6, 10), mortar=(4, 8), rail=2,
                     tesla=2, shields=2, hangars=4, walls=2, deco=0.2, tier=4, pole="substation"),
     "prime":   dict(depots=(4, 4), repair=12, R=(38, 42), lobes=(3, 4), gun=(24, 30), rocket=(10, 14), laser=(12, 16), mortar=(8, 10), rail=4,
@@ -173,6 +173,52 @@ def place_depots(ship, rng, n):
     return placed
 
 
+SECTORS = 8
+
+
+def sector(cu, cv):
+    a = math.atan2(cu, -cv)
+    return int((a + math.pi) / (2 * math.pi) * SECTORS) % SECTORS
+
+
+def weapon_sectors(ship):
+    sec = [0] * SECTORS
+    for e in ship.ents:
+        if e["name"] in sg.TURRETS:
+            sec[sector(*sg.center(e))] += 1
+    return sec
+
+
+def place_ring_turrets(ship, rng, name, n, max_md):
+    """Geschuetze paarweise an der Mauer verteilen, immer zuerst in die Himmelsrichtung mit den wenigsten."""
+    w, h, _ = ENT[name]
+    gap = max(w, h) + 1.0
+    cands = []
+    for u in range(ship.u0, 1):
+        for v in range(ship.v0, ship.v1 + 1):
+            if (u + w > 0 and -u - w != u) or not ship.free(u, v, w, h):
+                continue
+            md = ship.min_dist(u, v, w, h)
+            if md <= max_md:
+                cands.append((u, v, md))
+    placed = 0
+    for _ in range((n + 1) // 2):
+        sec = weapon_sectors(ship)
+        centers = [sg.center(e) for e in ship.ents if e["name"] in sg.TURRETS]
+        best = None
+        for u, v, md in cands:
+            cu, cv = u + w / 2, v + h / 2
+            if not ship.free(u, v, w, h) or any(abs(cu - a) < gap and abs(cv - b) < gap for a, b in centers):
+                continue
+            score = sec[sector(cu, cv)] * 3 + md * 0.3 + rng.random()
+            if best is None or score < best[0]:
+                best = (score, u, v)
+        if not best or not ship.put(name, best[1], best[2]):
+            break
+        placed += 1
+    return placed
+
+
 def reserve_ring(ship, depth):
     for c, d in ship.dist.items():
         if d <= depth:
@@ -193,14 +239,17 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
         ship = Ship(tiles)
         reserve_ring(ship, s["walls"])
         plants = POWER.get((kind, planet), [])
+        want_depots = rng.randint(*s["depots"])
+        early = kind == "colony" and want_depots
+        if early and place_depots(ship, rng, want_depots) < 1 and attempt < 20:
+            continue
         ok = True
         for pk, pairs in plants:
             if not sg.place_power(ship, rng, pk, pairs, pairs):
                 ok = False
         if not ok:
             continue
-        want_depots = rng.randint(*s["depots"])
-        if want_depots and place_depots(ship, rng, want_depots) < min(want_depots, 1) and attempt < 20:
+        if want_depots and not early and place_depots(ship, rng, want_depots) < min(want_depots, 1) and attempt < 20:
             continue  # erst neue Grundrisse versuchen, zuletzt notfalls ohne Depot
         r = rng.randint
         depth = s["walls"] + 3
@@ -209,7 +258,9 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
         want = sg.apply_theme(want, s["tier"], rng, theme)
         for name in sg.TURRETS:
             if want.get(name):
-                sg.place_turrets(ship, rng, name, want[name], "festung", front_bias=0.0, max_md=depth)
+                place_ring_turrets(ship, rng, name, want[name], depth)
+        if min(weapon_sectors(ship)) == 0:
+            continue  # eine Himmelsrichtung ohne Geschuetz: neuer Grundriss
         # Reparaturtuerme (Repair Turret) zwischen den Geschuetzen an der Mauer
         sg.place_turrets(ship, rng, "repair-turret", s["repair"], "festung", front_bias=0.0, max_md=depth + 2)
         R0 = max(abs(ship.v0), abs(ship.v1))
@@ -219,7 +270,11 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
             sg.place_interior(ship, rng, shield, 1, targets[i % len(targets)], min_d=depth)
             sg.place_interior(ship, rng, "nh-shield-capacitor" if kind in ("gleba", "prime") else "nh-shield-battery",
                               1, targets[i % len(targets)], min_d=depth)
-        sg.place_interior(ship, rng, "nh-hangar", (s["hangars"] + 1) // 2, (0, 7), min_d=depth)
+        # Hangars verteilt (je Paar ein anderes Ziel), notfalls naeher an der Mauer
+        for i in range((s["hangars"] + 1) // 2):
+            tgt = targets[(i + 1) % len(targets)]
+            if not sg.place_interior(ship, rng, "nh-hangar", 1, tgt, min_d=depth):
+                sg.place_interior(ship, rng, "nh-hangar", 1, tgt, min_d=max(2, depth - 2))
         sg.place_deco(ship, rng, s["deco"])
         demand = sum(sg.DRAIN.get(e["name"], 0) for e in ship.ents) + 100 * sum(
             1 for e in ship.ents if "shield-generator" in e["name"])
