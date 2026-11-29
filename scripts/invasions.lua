@@ -483,6 +483,11 @@ function inv.tick()
             local ammo = categories and config.HIVE_AMMO[categories[1]]
             if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
           end
+          if prototypes.entity["repair-turret"] then
+            for _, r in pairs(surface.find_entities_filtered{area = area, name = "repair-turret", force = config.FORCE}) do
+              if r.get_item_count("repair-pack") < 20 then pcall(r.insert, {name = "repair-pack", count = 20}) end
+            end
+          end
           local bonus_d = (config.SITES[o.hive] or {}).tier_bonus or 0
           local fresh = veh.depot_tick(surface, bonus_d)
           if #fresh > 0 then attack(surface, track(fresh), o.at) end

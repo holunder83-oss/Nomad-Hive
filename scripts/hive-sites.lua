@@ -390,6 +390,12 @@ function sites.tick()
         local ammo = categories and config.HIVE_AMMO[categories[1]]
         if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
       end
+      -- Reparaturtürme (Repair Turret) bekommen Reparaturpakete nach.
+      if prototypes.entity["repair-turret"] then
+        for _, r in pairs(surface.find_entities_filtered{name = "repair-turret", force = config.FORCE}) do
+          if r.get_item_count("repair-pack") < 20 then pcall(r.insert, {name = "repair-pack", count = 20}) end
+        end
+      end
     end
   end
 end

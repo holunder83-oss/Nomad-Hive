@@ -273,7 +273,7 @@ local function assist(surface, site)
           gh.destroy()
           surface.set_tiles({{name = name, position = pos}}, true, false, true, false)
         else
-          pcall(gh.revive, {raise_revive = false})
+          pcall(gh.revive, {raise_revive = true})
         end
       end
     end
