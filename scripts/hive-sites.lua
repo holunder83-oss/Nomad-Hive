@@ -9,6 +9,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
 local growth = require("scripts.hive-growth")
+local travel = require("scripts.hive-travel")
 
 local sites = {}
 
@@ -399,6 +400,7 @@ end
 
 -- Alle 5 s: Landeplätze, Abwehr, Munition der Basis, Zerstörung, Sperren, Kolonien.
 function sites.tick()
+  travel.tick()
   migrate()
   sites.colony_tick()
   for parent, site in pairs(data()) do

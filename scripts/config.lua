@@ -243,6 +243,10 @@ local config = {
   -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
   -- Zerstört → Beute (BASE_LOOT + loot), Ort weg, nach `cooldown` wieder frei. Höchstens `max_open` gleichzeitig.
   MISSIONS = {"mission-1", "mission-2", "mission-3", "mission-4", "mission-5", "mission-6"},
+  -- Reisen zu den (versteckten) Hive-Orten nur über das Fenster: Dauer des Sprungs, Heimatplanet abweichend vom
+  -- Gelände (Haupt-Hive liegt hinter Aquilo).
+  JUMP_TICKS = 20 * 60,
+  HOME = {prime = "aquilo"},
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
   LOOK = {["mission-1"] = "nauvis", ["mission-2"] = "vulcanus", ["mission-3"] = "gleba", ["mission-4"] = "fulgora",
     ["mission-5"] = "aquilo", ["mission-6"] = "nauvis", prime = "vulcanus"},

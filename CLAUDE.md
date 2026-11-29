@@ -472,3 +472,13 @@
   (Download über das Portal mit Token wurde von der Claude-Code-Prüfung blockiert → User installiert im Spiel).
 - Headless (Heavy Gun, Scattergun, Repair Turret, robotarmy, AAI): 80 Schiffe ohne Fehler (104 Reparaturtürme mit
   Paketen), 11 Orte vollständig, Depots/Elektro-Türme mit Strom, Munition überall, 15–51 Fahrzeuge/Einheiten je Ort.
+
+## Versteckte Hive-Orte, Reisen nur übers Fenster (User, 2026-11-29)
+- Alle Hive-Orte (Kolonie-Plätze, Mütter, Missionen) sind `hidden = true` und haben **keine** space-connection mehr
+  (am Ende von prototypes/hive-planets.lua entfernt): unsichtbar auf der Sternenkarte, Flugplan kommt weder hin
+  noch weg (headless: Schiff bleibt mit Flugplan am Hive-Ort stehen).
+- scripts/hive-travel.lua: Kampf-Fenster am Hub, Abschnitt „Hive-Orte“: am Heimatplaneten (config.HOME, sonst
+  config.LOOK bzw. der Planet selbst; Haupt-Hive = Aquilo) Knopf „Anfliegen“ je aufgedecktem Ort, am Hive-Ort
+  „Zurück nach …“. Sprung nach config.JUMP_TICKS (20 s) per platform.space_location (headless: hin und zurück
+  geht, T.H.U.D-Notlandung am versteckten Ort startet). Meldungen hive-revealed/mission-opened verweisen aufs Fenster.
+- Im Spiel prüfen: Sternenkarte ohne Hive-Orte, Knöpfe im Fenster, Sprung, T.H.U.D-Abheben zurück in den Orbit.

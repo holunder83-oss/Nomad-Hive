@@ -6,6 +6,7 @@ local combat = require("scripts.combat")
 local shields = require("scripts.shields")
 local threat = require("scripts.threat")
 local sats = require("scripts.satellites")
+local travel = require("scripts.hive-travel")
 
 local gui = {}
 
@@ -71,6 +72,21 @@ function gui.build(player)
       inner.add{type = "label", caption = {"nomad-hive.gui-sat-ship", name}}
     end
   end
+  -- Hive-Orte: nur über dieses Fenster erreichbar (auf der Sternenkarte unsichtbar, ohne Flugverbindung).
+  local targets = travel.targets(platform)
+  local jumping, rest = travel.pending(platform)
+  if #targets > 0 or jumping then
+    inner.add{type = "label", caption = {"nomad-hive.gui-head-travel"}, style = "caption_label"}
+    if jumping then
+      inner.add{type = "label", caption = {"nomad-hive.gui-jumping", {"space-location-name." .. jumping},
+        tostring(math.ceil(rest / 60))}}
+    else
+      for _, t in pairs(targets) do
+        inner.add{type = "button", caption = t.back and {"nomad-hive.gui-jump-back", {"space-location-name." .. t.to}}
+          or {"nomad-hive.gui-jump", {"space-location-name." .. t.to}}, tags = {nh = "jump", to = t.to}}
+      end
+    end
+  end
   local list = enemies_here(platform)
   inner.add{type = "label", caption = {"nomad-hive.gui-head-enemies"}, style = "caption_label"}
 
@@ -120,6 +136,12 @@ function gui.on_click(event)
   local tags = element.tags
   if not (tags and tags.nh) then return end
   local player = game.get_player(event.player_index)
+  if tags.nh == "jump" then
+    local own = player and player.surface.platform
+    if own then travel.start(own, tags.to) end
+    if player then gui.build(player) end
+    return
+  end
   if tags.nh == "sat_control" then
     if player then sats.take_control(player, tags.location) end
     return
