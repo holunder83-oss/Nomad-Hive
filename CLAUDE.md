@@ -481,4 +481,6 @@
   config.LOOK bzw. der Planet selbst; Haupt-Hive = Aquilo) Knopf „Anfliegen“ je aufgedecktem Ort, am Hive-Ort
   „Zurück nach …“. Sprung nach config.JUMP_TICKS (20 s) per platform.space_location (headless: hin und zurück
   geht, T.H.U.D-Notlandung am versteckten Ort startet). Meldungen hive-revealed/mission-opened verweisen aufs Fenster.
+- Nachtrag (User sah Gleba-Hive und Haupt-Hive nicht mehr): Die zwei **Mütter bleiben sichtbar** und behalten ihre
+  Verbindung (gleba-nh-hive-gleba, aquilo-nh-hive-prime); versteckt sind nur Kolonie-Plätze und Missionen.
 - Im Spiel prüfen: Sternenkarte ohne Hive-Orte, Knöpfe im Fenster, Sprung, T.H.U.D-Abheben zurück in den Orbit.

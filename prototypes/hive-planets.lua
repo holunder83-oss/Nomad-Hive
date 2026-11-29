@@ -23,7 +23,9 @@ for _, parent_name in pairs(HIVE_PLANETS) do
     hive.magnitude = (parent.magnitude or 1) * 0.45
     hive.gravity_pull = 0
     hive.draw_orbit = false
-    hive.hidden = true  -- unsichtbar auf der Sternenkarte, nur per Fenster erreichbar (scripts/hive-travel.lua)
+    -- Kolonie-Plätze unsichtbar, nur per Fenster erreichbar (scripts/hive-travel.lua); der Gleba-Hive ist eine Mutter
+    -- und bleibt sichtbar und normal anfliegbar.
+    hive.hidden = parent_name ~= "gleba"
     hive.label_orientation = 0.15
     hive.auto_save_on_first_trip = false
     hive.asteroid_spawn_influence = 0
@@ -92,7 +94,6 @@ do
     prime.magnitude = 1.1
     prime.gravity_pull = 0
     prime.draw_orbit = false
-    prime.hidden = true
     prime.auto_save_on_first_trip = true
     prime.asteroid_spawn_influence = 0
     prime.icons = {{icon = look.icon, icon_size = look.icon_size or 64, tint = dark}}
@@ -194,10 +195,12 @@ for _, m in pairs(MISSIONS) do
   end
 end
 
--- Keine Flugverbindungen zu Hive-Orten (Wunsch des Users): hin und zurück nur über das Fenster
+-- Keine Flugverbindungen zu Kolonie-Plätzen und Missionen (Wunsch des Users): hin und zurück nur über das Fenster
 -- (scripts/hive-travel.lua), der normale Flugplan erreicht sie nicht.
 for name, conn in pairs(data.raw["space-connection"]) do
-  if (conn.to and conn.to:find("^nh%-hive%-")) or (conn.from and conn.from:find("^nh%-hive%-")) then
+  local hive_end = (conn.to and conn.to:find("^nh%-hive%-") and conn.to) or (conn.from and conn.from:find("^nh%-hive%-") and conn.from)
+  -- Die zwei Mütter (Gleba-Hive, Haupt-Hive) behalten ihre Verbindung.
+  if hive_end and hive_end ~= "nh-hive-gleba" and hive_end ~= "nh-hive-prime" then
     data.raw["space-connection"][name] = nil
   end
 end
