@@ -28,6 +28,8 @@ Date: 2026-11-29
       are unloaded by outposts and guard Hive bases.
     - Biters and the Hive fight each other; biters near a nest charge Hive squads that come close.
     - Recommended (optional) mods: AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Modular Turrets.
+    - Hive bases grow: red construction drones slowly build new turret nests, mortars, rockets, barracks and
+      roboports at the edge, foundation over water first, and rebuild what you destroy. Take out the roboports.
     - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
       yours nearby, bigger for stronger Hives and when you come close.
 ---------------------------------------------------------------------------------------------------

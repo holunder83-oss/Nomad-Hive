@@ -26,6 +26,8 @@ for _, parent_name in pairs(HIVE_PLANETS) do
     hive.label_orientation = 0.15
     hive.auto_save_on_first_trip = false
     hive.asteroid_spawn_influence = 0
+    -- Kein Einfrieren (Aquilo): sonst stünden Geschütze und Roboports der Hive still.
+    hive.entities_require_heating = false
 
     hive.icons = {{icon = parent.icon or parent.icons[1].icon, icon_size = parent.icon_size or 64, tint = red}}
     hive.icon = nil

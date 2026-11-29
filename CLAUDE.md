@@ -257,3 +257,21 @@
   Landen dort schwierig. Offen.
 - Empfohlen (info.json, optional): AAI-Fahrzeuge, Bob's Warfare, Robot Army, Heavy Gun Turret, Modular Turrets.
   Im Schiffskampf schießen fremde Munitionsgeschütze nur mit Munition aus config.AMMO_SHOTS.
+
+## Wachstum der Hive-Basen (User, 2026-11-29: „Arbeiterdrohnen bauen die Basis langsam größer“)
+- prototypes/hive-growth.lua (in data-final-fixes): nh-hive-roboport (rot, void-Energie, keine Heizung, Logistik
+  32 / Bau 64), nh-hive-construction-robot (keine Energie nötig, Tempo 0,08), nh-hive-storage (96 Felder).
+- scripts/hive-growth.lua: growth.init beim Bau der Basis (Roboport + Lager + 20 + 5 × Bonus Drohnen,
+  force.create_ghost_on_entity_death = true → Zerstörtes wird wieder aufgebaut). growth.tick (aus sites.tick):
+  alle `every` (6 min, −10 %/Bonus, Zeitraffer) ein Bauteil am Ring (Geschütze, Mörser, Raketen, Kaserne – Kaserne
+  setzt das Skript nach Fertigstellung, Mauerring mit Lücke im Süden); außer Reichweite → erst Roboport in
+  Reichweite des nächsten. Auf Wasser erst Fundament-Geister. Lager füllt das Skript mit allem, was Geister
+  brauchen. Bauteil fertig → Sperrzone wächst mit (Kreis-Radius aktualisiert). Höchstens 4 + 3 × Bonus Bauteile.
+  Basis zerstört → growth.shutdown (Drohnen, Roboports, Lager, Geister weg).
+- Absicherung assist: Geister, die nach 90 s nicht gebaut sind, setzt das Skript selbst (Drohnen bauen Fundament
+  auf dem Ammoniak-Ozean und Todes-Geister nicht zuverlässig – Ursache unbekannt, Netz/Material/Platz passen).
+- Hive-Planeten: entities_require_heating = false (Aquilo-Hive fror sonst ein: Roboport ohne Netz).
+- Headless (Zeitraffer 10): Vulkanus-Hive baut in 8 min 5 Bauteile + 2. Roboport, Sperrzone 76 → 92, zerstörtes
+  Geschütz wieder aufgebaut; Aquilo-Hive legt Fundament-Brücken (128 Felder) und Roboports übers Wasser.
+- Missions-Planeten (User: „dazu wären super cool“) – geplant, noch nicht gebaut: vorab 6–8 versteckte Plätze,
+  Signal → Platz erscheint mit frischer Oberfläche und Aufgabe, gewonnen → Beute, Platz weg, Oberfläche gelöscht.

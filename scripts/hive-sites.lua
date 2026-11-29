@@ -7,6 +7,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
+local growth = require("scripts.hive-growth")
 
 local sites = {}
 
@@ -89,6 +90,7 @@ local function build_base(parent, site)
   end
   site.zone = rendering.draw_circle{surface = surface, target = at, radius = site.no_land,
     color = {r = 0.8, g = 0.1, b = 0.1, a = 0.6}, width = 6, filled = false, draw_on_ground = true}
+  growth.init(surface, site, bonus)
 end
 
 -- Hive-Ort aufbauen. Mehrfach aufrufbar, baut nur, was fehlt.
@@ -164,6 +166,7 @@ local function check_destroyed(parent, site)
   if left > 0 then return end
   site.destroyed = true
   site.lock_pending = true
+  growth.shutdown(surface)
   if site.zone and site.zone.valid then site.zone.destroy() end
   for _, item in pairs(config.BASE_LOOT) do
     surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
@@ -286,6 +289,7 @@ function sites.tick()
   for parent, site in pairs(data()) do
     guard_landing(parent, site)
     defend(parent, site)
+    if site.surface and site.surface.valid then growth.tick(site.surface, site) end
     check_destroyed(parent, site)
     try_lock(parent, site)
     local surface = site.surface
@@ -322,7 +326,8 @@ function sites.status(parent)
       site.surface.count_entities_filtered{force = config.FORCE} or 0,
     base_kind = site.base_kind,
     no_land = site.no_land,
-    destroyed = site.destroyed or false
+    destroyed = site.destroyed or false,
+    growth = growth.status(site)
   }
 end
 

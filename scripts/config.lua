@@ -207,6 +207,11 @@ local config = {
     pod_chance = {[0] = 0.1, [1] = 0.2, [2] = 0.3, [3] = 0.4, [4] = 0.5},
     outpost = 1, wave_chance = 0.35, garrison = 2, spider_keep = 14
   },
+  -- Wachstum der Hive-Basen (scripts/hive-growth.lua), Minuten mit Zeitraffer: erstes Bauteil nach `first`, dann
+  -- alle `every` (−10 % je tier_bonus); höchstens max + max_per_tier × tier_bonus Bauteile; Ring `step` weiter
+  -- außen, wenn kein Platz; Bauteil nach `give_up` Ticks aufgeben; Drohnen im ersten Roboport.
+  GROWTH = {first = 3 * 3600, every = 6 * 3600, max = 4, max_per_tier = 3, step = 8, give_up = 10 * 3600, bots = 20,
+    assist = 90 * 60},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 
