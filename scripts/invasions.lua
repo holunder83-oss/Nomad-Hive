@@ -16,6 +16,25 @@ local BUILDINGS = {"assembling-machine", "furnace", "mining-drill", "lab", "ammo
 local WRECKS = {"crash-site-spaceship-wreck-small-1", "crash-site-spaceship-wreck-small-2",
   "crash-site-spaceship-wreck-small-3"}
 
+-- Gemerkte Invasions-Einheiten (statt jede Oberfläche ganz zu durchsuchen – teuer auf großen Karten).
+local function raiders()
+  storage.nh_raiders = storage.nh_raiders or {}
+  storage.nh_raider_set = storage.nh_raider_set or {}
+  return storage.nh_raiders, storage.nh_raider_set
+end
+
+local function track(units)
+  local list, set = raiders()
+  for _, u in pairs(units) do
+    if u.valid and u.unit_number and not set[u.unit_number] then
+      set[u.unit_number] = true
+      list[#list + 1] = u
+    end
+  end
+  return units
+end
+inv.track = track
+
 local function outposts()
   storage.nh_outposts = storage.nh_outposts or {}
   return storage.nh_outposts
@@ -235,15 +254,29 @@ end
 
 inv.nearest_target = function(surface, from) return (nearest_target(surface, from)) end
 
+
 function inv.regroup()
   relations()
   nest_alert()
   veh.tick(inv.nearest_target)
+  -- Einheiten um Vorposten (auch die, die deren Kasernen von selbst ausspucken) dazunehmen.
+  for _, o in pairs(storage.nh_outposts or {}) do
+    if o.surface and o.surface.valid then
+      local r = o.radius + 60
+      track(o.surface.find_entities_filtered{type = "unit", force = config.FORCE,
+        area = {{o.at.x - r, o.at.y - r}, {o.at.x + r, o.at.y + r}}})
+    end
+  end
   local by_surface = {}
   local checked = {}
-  for _, surface in pairs(game.surfaces) do
-    if not surface.platform and not surface.name:find("^nh%-hive%-") then
-      for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE}) do
+  local list, set = raiders()
+  for i = #list, 1, -1 do
+    local u = list[i]
+    if not u.valid then
+      table.remove(list, i)
+    else
+      local surface = u.surface
+      do
         local c = u.commandable
         local g = c and c.parent_group
         local free
@@ -259,12 +292,18 @@ function inv.regroup()
             if storage.nh_squads then storage.nh_squads[g.unique_id] = nil end
             pcall(g.destroy)
           end
-          local list = by_surface[surface.index] or {}
-          by_surface[surface.index] = list
-          list[#list + 1] = u
+          local bucket = by_surface[surface.index] or {}
+          by_surface[surface.index] = bucket
+          bucket[#bucket + 1] = u
         end
       end
     end
+  end
+  -- Menge der Nummern gelegentlich neu aufbauen (tote Einheiten).
+  if game.tick % 18000 < 300 then
+    local fresh = {}
+    for _, u in pairs(list) do if u.valid and u.unit_number then fresh[u.unit_number] = true end end
+    storage.nh_raider_set = fresh
   end
   -- Verwaiste Trupp-Einträge aufräumen.
   for id, sq in pairs(storage.nh_squads or {}) do
@@ -294,7 +333,7 @@ function inv.regroup()
   end
 end
 
-local function track(units) return units end  -- regroup erfasst alle Hive-Einheiten selbst
+-- track: siehe oben (gemerkte Invasions-Einheiten).
 
 local function spawn_units(surface, pos, count)
   local units = {}
@@ -425,7 +464,7 @@ function inv.tick()
           if survivors > 0 then attack(surface, track(spawn_units(surface, o.at, survivors)), o.at) end
           -- Fahrzeuge ausladen (Landung mehr als Absturz).
           local cars = (o.crash and 0 or 1) + math.floor(bonus / 2) + config.VEHICLES.outpost
-          attack(surface, veh.spawn_many(surface, o.at, cars, bonus), o.at)
+          attack(surface, track(veh.spawn_many(surface, o.at, cars, bonus)), o.at)
           o.next_wave = game.tick + cfg.wave_every
         end
       else
@@ -460,7 +499,7 @@ function inv.tick()
             for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE, area = area}) do
               units[#units + 1] = u
             end
-            attack(surface, units, o.at)
+            attack(surface, track(units), o.at)
           end
         end
       end

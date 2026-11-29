@@ -28,12 +28,17 @@ function veh.pick(bonus)
   return pool[math.random(lo, hi)]
 end
 
+local ammo_cache = {}  -- Kategorie → Munitions-Item (nicht in storage, nach dem Laden neu)
 local function ammo_items(categories)
   local out = {}
   for _, cat in pairs(categories) do
-    for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "ammo"}}) do
-      if item.ammo_category and item.ammo_category.name == cat then out[#out + 1] = name break end
+    if ammo_cache[cat] == nil then
+      ammo_cache[cat] = false
+      for name, item in pairs(prototypes.get_item_filtered{{filter = "type", type = "ammo"}}) do
+        if item.ammo_category and item.ammo_category.name == cat then ammo_cache[cat] = name break end
+      end
     end
+    if ammo_cache[cat] then out[#out + 1] = ammo_cache[cat] end
   end
   return out
 end

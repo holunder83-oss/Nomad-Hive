@@ -200,9 +200,12 @@ local function idle_tick()
               local kinds = icfg.kinds[math.min(bonus, 2)]
               schedule_invasion(force, kinds[math.random(#kinds)], parent, kind, prep, nil, true, target)
             else
-              add_threat(force, {kind = kind, idle = true, hive = parent}, prep)
-              force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
-              force.play_sound{path = "utility/alert_destroyed"}
+              add_threat(force, {kind = kind, idle = true, hive = parent, quiet = not force.is_space_location_unlocked(sites.location(parent))}, prep)
+              -- Unbekannte Hives bauen leise (nur im Kampf-Fenster); bekannte melden sich.
+              if force.is_space_location_unlocked(sites.location(parent)) then
+                force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
+                force.play_sound{path = "utility/alert_destroyed"}
+              end
             end
           end
         end
@@ -262,7 +265,7 @@ function threat.tick()
     else
       if not t.told_half and game.tick >= t.half then
         t.told_half = true
-        force.print({"nomad-hive.threat-reminder", ship_name(t.shown or t.kind), minutes_text(t.arrive - game.tick)})
+        if not t.quiet then force.print({"nomad-hive.threat-reminder", ship_name(t.shown or t.kind), minutes_text(t.arrive - game.tick)}) end
       end
       if not t.told_minute and t.arrive - game.tick <= 3600 then
         t.told_minute = true

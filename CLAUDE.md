@@ -381,3 +381,15 @@
 - Eine Mutter, die die Force noch nicht aufgedeckt hat, baut mild (prod_bonus 0); erst aufgedeckt voll (Haupt-Hive 3).
 - Alter macht Schiffe stärker, aber höchstens +3 Stufen (config.IDLE.age_max) – vorher kamen nach ~1 Tag nur noch
   Calamity-Schiffe. Headless (Nomad): Startkampf nach 2 min (Zeitraffer), dann Späher/Plünderer von Gleba und Haupt-Hive.
+
+## Optimierung (2026-11-29): Leistung, Robustheit, Meldungen
+- Leistung: invasions.regroup durchsucht nicht mehr jede Oberfläche, sondern gemerkte Invasions-Einheiten
+  (storage.nh_raiders/nh_raider_set, inv.track) plus den Umkreis der Vorposten; Spinnen-Munition je Kategorie
+  zwischengespeichert; Wachstum sucht Geister nur im Umkreis der Basis (Sperrzone + 80).
+- Robustheit: sites.migrate einmal je Mod-Version (alte feste Hives gelten als gegründet, fehlendes Wachstum wird
+  nachgerüstet, Kolonie-Zustand vervollständigt). Neue storage-Felder sonst immer mit `or {}` angelegt.
+- Meldungen: eigene Fertigung eines Hives, den die Force noch nicht kennt, ist leise (nur Kampf-Fenster, keine
+  Halbzeit-Erinnerung); Ankunft, 1-Minuten-Warnung, Alarm und Pin bleiben.
+- Headless: 153 Öfen + 153 Bänder von Kapseln + Vorposten in ~5 min zerstört; Haupt-Hive wächst (Roboport-Kette,
+  Geschützstellungen, Sperrzone 150 → 167).
+- Offen: Balance braucht Spiel-Rückmeldung; Mehrspieler ungetestet; Drohnen-Ursache (Fundament/Todesgeister) offen.

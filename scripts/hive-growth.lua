@@ -251,11 +251,17 @@ end
 
 -- Absicherung: Geister, die die Drohnen nach config.GROWTH.assist Ticks nicht gebaut haben (kommt vor: Fundament
 -- auf dem Aquilo-Ozean, Geister zerstörter Gebäude), setzt das Skript selbst – nur im Baubereich eines Roboports.
-local function assist(surface)
+local function around(site)
+  local at, r = site.base_at, (site.no_land or 100) + 80
+  return {{at.x - r, at.y - r}, {at.x + r, at.y + r}}
+end
+
+local function assist(surface, site)
   storage.nh_ghost_seen = storage.nh_ghost_seen or {}
   local seen = storage.nh_ghost_seen
   local wait = config.GROWTH.assist
-  for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE}) do
+  for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE,
+    area = around(site)}) do
     local id = gh.unit_number
     if id then
       if not seen[id] then
@@ -281,11 +287,12 @@ end
 function growth.tick(surface, site)
   local g = site.growth
   if not g or site.destroyed then return end
-  if game.tick % 1800 < 300 then assist(surface) end
+  if game.tick % 1800 < 300 then assist(surface, site) end
   -- Lager: was Geister (auch wiederaufzubauende) brauchen, nachfüllen.
   if game.tick % 1800 < 300 then
     local need = {}
-    for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE}) do
+    for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE,
+      area = around(site)}) do
       local it = item_for(gh.ghost_prototype)
       if it then need[it] = (need[it] or 0) + 1 end
     end

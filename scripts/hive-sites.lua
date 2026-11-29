@@ -357,8 +357,26 @@ local function defend(parent, site)
   group.start_moving()
 end
 
+-- Alte Spielstände nachziehen (einmal je Mod-Version): Felder, die frühere Versionen noch nicht kannten.
+local function migrate()
+  local version = script.active_mods["nomad-hive"]
+  if storage.nh_migrated == version then return end
+  storage.nh_migrated = version
+  for parent, site in pairs(data()) do
+    -- Vor den Kolonien gab es feste Hives überall: wer stand, gilt als gegründet.
+    if site.base_built and site.founded == nil then site.founded = true end
+    if site.surface and site.surface.valid and site.base_built and not site.growth and not site.destroyed then
+      growth.init(site.surface, site, (def_of(parent).tier_bonus or 0))
+    end
+  end
+  storage.nh_colony = storage.nh_colony or {mothers = {}, ships = {}, seen = {}}
+  storage.nh_colony.mothers = storage.nh_colony.mothers or {}
+  storage.nh_colony.ships = storage.nh_colony.ships or {}
+end
+
 -- Alle 5 s: Landeplätze, Abwehr, Munition der Basis, Zerstörung, Sperren, Kolonien.
 function sites.tick()
+  migrate()
   sites.colony_tick()
   for parent, site in pairs(data()) do
     guard_landing(parent, site)
