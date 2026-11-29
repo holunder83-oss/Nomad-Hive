@@ -230,5 +230,10 @@
   storage.nh_squads (Gruppe, Ziel, letzte Bewegung); frei = keine Gruppe, Gruppe fertig/ohne Befehl, Ziel weg, oder
   20 s ohne Bewegung und ohne Kampf (stuck_ticks) → Gruppe auflösen, neu verteilen. Headless: dichte Ofen-/Band-
   Blöcke an zwei Orten (220 Felder auseinander, 182 Öfen, 364 Bänder) von 18 Einheiten in 10 min ganz zerstört.
+- **Beißer gegen Hive** (User): keine Waffenruhe mehr zwischen Hive und `enemy` (invasions.relations, alle 5 s,
+  überschreibt control.hive_force; abschaltbar config.INVASION.biters_fight). Hive-Ziele nur noch militärische
+  Ziele der Spieler-Forces (find_entities_filtered is_military_target), Nester werden nicht gesucht. Trupp näher als
+  nest_alert (60) an einem Nest → Beißer im Umkreis nest_guard (40) ohne Gruppe greifen ihn an (je Nest alle 20 s).
+  Headless: Trupp aus 9 Soldaten an einem Nest vorbei → Beißer dort greifen an und fallen, fernes Nest bleibt ruhig.
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.

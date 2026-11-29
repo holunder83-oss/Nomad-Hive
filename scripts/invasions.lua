@@ -102,14 +102,36 @@ end
 -- Nächstes Ziel: das nächste Bauwerk oder militärische Ziel (Geschütz, Figur) einer Gegner-Force, egal ob es
 -- schießt. Sucht immer weiter, bis etwas gefunden ist (config.INVASION.search).
 -- Gibt das Ziel und true zurück, wenn es militärisch ist (dann Gebiet angreifen, sonst genau dieses Gebäude).
-local function nearest_target(surface, from, taken)
-  for _, radius in ipairs(config.INVASION.search) do
-    local military = surface.find_nearest_enemy{position = from, max_distance = radius, force = config.FORCE}
-    local building, bd = nearest_structure(surface, from, radius, taken)
-    if military then
-      local dx, dy = military.position.x - from.x, military.position.y - from.y
-      if not building or dx * dx + dy * dy <= bd then return military, true end
+local function target_forces()
+  local list = {}
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then list[#list + 1] = force end
+  end
+  return list
+end
+
+-- Nächstes militärisches Ziel (Geschütz, Figur ...) einer Spieler-Force – Beißer und Nester zählen nicht als
+-- Ziel (die Hive sucht sie nicht, wehrt sich aber, wenn sie angegriffen wird).
+local function nearest_military(surface, from, radius, forces)
+  local best, bd
+  for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = forces,
+    is_military_target = true}) do
+    if e.valid then
+      local dx, dy = e.position.x - from.x, e.position.y - from.y
+      local d = dx * dx + dy * dy
+      if not bd or d < bd then best, bd = e, d end
     end
+  end
+  return best, bd
+end
+
+local function nearest_target(surface, from, taken)
+  local forces = target_forces()
+  if #forces == 0 then return end
+  for _, radius in ipairs(config.INVASION.search) do
+    local military, md = nearest_military(surface, from, radius, forces)
+    local building, bd = nearest_structure(surface, from, radius, taken)
+    if military and (not building or md <= bd) then return military, true end
     if building then return building, false end
   end
 end
@@ -165,7 +187,53 @@ end
 -- Alle 5 s: Jede Hive-Einheit auf einem Planeten der Spieler (nicht an Hive-Orten, dort verteidigt die Basis)
 -- ohne Trupp, mit fertigem oder festhängendem Trupp sucht sich ein neues Ziel. Erfasst Kapsel-Einheiten,
 -- Überlebende, Wellen der Vorposten und was die Kasernen der Vorposten von selbst ausspucken.
+-- Beißer und Hive sind Feinde (Wunsch des Users). Wird hier laufend gesetzt, weil control.hive_force beim
+-- Konfigurationswechsel noch Waffenruhe einträgt.
+local function relations()
+  local hive, enemy = game.forces[config.FORCE], game.forces["enemy"]
+  if not (hive and enemy) then return end
+  local fight = config.INVASION.biters_fight
+  if hive.get_cease_fire(enemy) == fight then hive.set_cease_fire(enemy, not fight) end
+  if enemy.get_cease_fire(hive) == fight then enemy.set_cease_fire(hive, not fight) end
+end
+inv.relations = relations
+
+-- Kommt ein Hive-Trupp in mittlere Entfernung (config.INVASION.nest_alert) zu einem Beißernest, stürzen sich
+-- die Beißer um das Nest auf ihn (je Nest höchstens alle 20 s).
+local function nest_alert()
+  local cfg = config.INVASION
+  if not cfg.biters_fight then return end
+  storage.nh_nest_alert = storage.nh_nest_alert or {}
+  local alerted = storage.nh_nest_alert
+  for _, sq in pairs(storage.nh_squads or {}) do
+    local g = sq.group
+    if g and g.valid and #g.members > 0 then
+      local surface, p = g.surface, g.position
+      for _, nest in pairs(surface.find_entities_filtered{type = "unit-spawner", force = "enemy", position = p,
+        radius = cfg.nest_alert}) do
+        local id = nest.unit_number
+        if (alerted[id] or 0) <= game.tick then
+          alerted[id] = game.tick + 1200
+          for _, biter in pairs(surface.find_entities_filtered{type = "unit", force = "enemy",
+            position = nest.position, radius = cfg.nest_guard, limit = 40}) do
+            local c = biter.commandable
+            if c and not c.parent_group then
+              pcall(c.set_command, {type = defines.command.attack_area, destination = p, radius = 25,
+                distraction = defines.distraction.by_enemy})
+            end
+          end
+        end
+      end
+    end
+  end
+  for id, t in pairs(alerted) do
+    if t <= game.tick then alerted[id] = nil end
+  end
+end
+
 function inv.regroup()
+  relations()
+  nest_alert()
   local by_surface = {}
   local checked = {}
   for _, surface in pairs(game.surfaces) do
