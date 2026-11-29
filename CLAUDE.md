@@ -307,6 +307,10 @@
   Deshalb laufen neue Ticks über bestehende Aufrufe (sites.tick, invasions.regroup) statt über control.lua.
 - Headless-Test dieser Sitzung: Scratchpad `hivetest` (eigener Port 34217 in run.ps1, weil der andere Test-Server
   den Standardport belegt). Mods dort: Thud, nomad, nomad-hive (Junction), nh-test, AAI-Fahrzeuge, robotarmy.
+- **Idee Satellit neu (User, 2026-11-29, noch nicht gebaut):** scannt langsam wie ein Radar die ganze Karte
+  (Sektor-Scan statt nur fester Live-Fläche) und lässt sich von Hand steuern, um schnell zu erkunden. Vorschlag:
+  Steuer-Werkzeug (Klick auf die Karte → Auge fliegt hin, deckt live auf), Forschungen: Optik (größerer Live-
+  Radius, je Stufe eigenes Auge-Prototyp), Antrieb (schneller), Weitwinkel (schnellerer Sektor-Scan).
 - **Missions-Planeten: Grundform gebaut** (siehe Abschnitt „Missionen“). Nächster Schritt: mehr Aufgaben-Arten
   (Werft vor Fertigstellung zerstören, Wrack bergen, Station in Zeit X), eigene Belohnungen je Art.
   User mag, dass Hive-Orte aussehen wie „nur Orbit wechseln und auf dem gleichen Planeten landen“.
