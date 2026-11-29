@@ -735,8 +735,29 @@ function sites.status(parent)
     base_kind = site.base_kind,
     no_land = site.no_land,
     destroyed = site.destroyed or false,
-    growth = growth.status(site)
+    growth = growth.status(site),
+    role = sites.is_mother(parent) and "mother" or site.role or "colony",
+    founded_at = site.founded_at,
+    base_at = site.base_at,
+    surface = site.surface
   }
+end
+
+-- Für das Missions-Fenster: alle Hive-Orte (Mütter und Plätze) mit Eintrag.
+function sites.list()
+  local out = {}
+  for _, m in pairs(config.MOTHERS) do out[#out + 1] = m end
+  for _, s in ipairs(config.SLOTS) do out[#out + 1] = s end
+  return out
+end
+
+-- Gesichtete Kolonieschiffe einer Force: {parent, rest_ticks}.
+function sites.spotted_ships(force)
+  local out = {}
+  for _, cs in pairs((storage.nh_colony or {}).ships or {}) do
+    if cs.told and cs.told[force.index] then out[#out + 1] = {parent = cs.parent, rest = cs.land_at - game.tick} end
+  end
+  return out
 end
 
 return sites

@@ -183,6 +183,19 @@ function shields.on_damaged(event, in_fight)
 end
 
 -- Zustand fuer das Kampf-Fenster: Schiffsakku (J), Speicher aller Generatoren, aktive/ausgefallene.
+-- Einzelne Generatoren für die Schild-Anzeige: Speicher, Obergrenze, ausgefallen, Strom, Position.
+function shields.generator_list(platform)
+  local out = {}
+  if not (platform and platform.valid) then return out end
+  local cap = shields.capacity(platform.force)
+  for _, g in pairs(generators(platform.surface)) do
+    out[#out + 1] = {buf = g.buf, cap = cap, failed = g.failed or false, powered = powered(g),
+      position = g.entity.position, radius = shields.radius(platform.force)}
+  end
+  table.sort(out, function(a, b) return a.position.x + a.position.y * 1000 < b.position.x + b.position.y * 1000 end)
+  return out
+end
+
 function shields.history(surface)
   return stats(surface).hist or {}
 end
