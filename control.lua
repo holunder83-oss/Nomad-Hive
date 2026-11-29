@@ -157,7 +157,7 @@ remote.add_interface("nomad-hive", {
 
   -- Hive-Schiff der Art `kind` am Ort `location`; gibt die Plattform zurueck.
   spawn_ship = function(kind, location)
-    return ships.spawn(kind or "scout", location or "nauvis")
+    return ships.spawn(config.resolve(kind or "scout") or kind, location or "nauvis")
   end,
 
   -- Angriff wie nach Forschung 	ech fuer orce_name.

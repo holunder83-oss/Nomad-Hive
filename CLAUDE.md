@@ -517,3 +517,9 @@
 - Schilde: 3 Karten (Laden/Verbrauch/Ladung), Zeitraum 5s/1m/10m/1h, 3 Graphen mit Achse aus nh_bar_*-Säulen
   (prototypes/gui-styles.lua), jeder Generator einzeln (shields.generator_list), Akkus/Kondensatoren.
 - Kampf-Fenster: Knöpfe öffnen den passenden Reiter. Nächstes Mal: Screenshots vom User ansehen, Fenster nachbessern.
+
+## Hive-Schiffe fallen erst mit ihrem Hub (User, 2026-11-30)
+- combat: Hive-Hubs sind Ziel (Salven, Railgun) und nehmen Schaden; bei 0 bleibt der Hub mit 1 stehen,
+  storage.nh_hub_down markiert das Schiff → Sieg mit Beute (statt „keine Geschütze mehr“). Spieler-Hubs bleiben
+  gegen Schiffskampf-Beschuss geschützt. Remote spawn_ship versteht "class:<klasse>".
+- Headless: Korvette gegen 16 Uran-Gatlings fiel nach ~40 s, als der Hub (5000) zerstört war – mit 5 Geschützen übrig.

@@ -41,7 +41,9 @@ local function targets(f, platform)
   if list and game.tick < (list.until_tick or 0) then return list end
   list = {until_tick = game.tick + 600, military = {}, walls = {}}
   for _, e in pairs(platform.surface.find_entities_filtered{force = platform.force}) do
-    if e.valid and e.is_entity_with_health and e.type ~= "space-platform-hub" and e.type ~= "unit" then
+    -- Hubs sind kein Ziel – außer bei Hive-Schiffen: die sind erst besiegt, wenn ihr Hub fällt (User).
+    local hive_hub = e.type == "space-platform-hub" and platform.force.name == config.FORCE
+    if e.valid and e.is_entity_with_health and (e.type ~= "space-platform-hub" or hive_hub) and e.type ~= "unit" then
       list[#list + 1] = e
       if e.type == "wall" or e.type == "gate" then list.walls[#list.walls + 1] = e end
       if e.type == "ammo-turret" or e.type == "electric-turret" or e.type == "fluid-turret"
@@ -109,7 +111,7 @@ local function rail_shot(f, shooter, target, list)
     local x, y = sx + (ex - sx) * i / steps, sy + (ey - sy) * i / steps
     for _, e in pairs(surface.find_entities_filtered{position = {x, y}, radius = 0.8, force = target.force}) do
       if e.valid and e.unit_number and not hit[e.unit_number] and e.is_entity_with_health
-        and e.type ~= "space-platform-hub" then
+        and (e.type ~= "space-platform-hub" or e.force.name == config.FORCE) then
         hit[e.unit_number] = true
         shields.direct_damage(e, shields.absorb_at(e, config.RAIL_DAMAGE), shooter.force, "physical")
       end
@@ -377,8 +379,9 @@ local function end_fight(k, f, message)
   end
 end
 
--- Hubs nehmen keinen Schaden durch Schiffskampf-Beschuss (Geschosse haben keinen Verursacher), sonst ginge
--- mit einem Treffer das ganze Schiff verloren (in Nomad das Mutterschiff). Enterer (mit Verursacher) schon.
+-- Spieler-Hubs nehmen keinen Schaden durch Schiffskampf-Beschuss (Geschosse ohne Verursacher), sonst ginge mit
+-- einem Treffer das ganze Schiff verloren (in Nomad das Mutterschiff). Enterer (mit Verursacher) schon.
+-- Hive-Hubs nehmen Schaden: fällt der Hub, ist das Hive-Schiff besiegt (Wunsch des Users).
 function combat.on_damaged(event)
   local entity = event.entity
   if entity and entity.valid and entity.type ~= "space-platform-hub" then
@@ -386,9 +389,20 @@ function combat.on_damaged(event)
     return
   end
   local hub = entity
-  if event.cause or not (hub and hub.valid) then return end
+  if not (hub and hub.valid) then return end
   local platform = hub.surface.platform
-  if platform and event.force and event.force ~= hub.force and combat.in_fight(platform) then
+  if not platform then return end
+  if hub.force.name == config.FORCE then
+    -- Hive-Hub: nimmt Schaden; bei 0 bleibt er mit 1 stehen und das Schiff gilt als besiegt (combat.tick).
+    if event.final_health <= 0 then
+      hub.health = 1
+      storage.nh_hub_down = storage.nh_hub_down or {}
+      storage.nh_hub_down[platform.index] = true
+    end
+    return
+  end
+  if event.cause then return end
+  if event.force and event.force ~= hub.force and combat.in_fight(platform) then
     hub.health = hub.health + event.final_damage_amount
   end
 end
@@ -440,7 +454,8 @@ function combat.tick()
             -- Zeit abgelaufen: Die Hive zieht auch mitten im Kampf ab (kein endloses Belagern).
             end_fight(k, f, "nomad-hive.fight-withdrew")
             ships.remove(hive_side)
-          elseif not hive_alive(hive_side) then
+          elseif storage.nh_hub_down and storage.nh_hub_down[hive_side.index] then
+            storage.nh_hub_down[hive_side.index] = nil
             local inventory = other.hub.get_inventory(defines.inventory.hub_main)
             for _, item in pairs(entry.loot or {}) do inventory.insert(item) end
             for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do inventory.insert(item) end
