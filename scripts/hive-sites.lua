@@ -562,11 +562,11 @@ local function colonize_tick()
 end
 
 -- Missionen: solange eine Mutter lebt, in Abständen einen freien Platz öffnen (für alle sichtbar).
-local function mission_tick()
+local function mission_tick(forced)
   local st = colony_state()
   if #sites.mothers() == 0 then return end
   -- Erst wenn eine Mutter aufgedeckt (wach) ist – sonst kämen Missionen schon im frühen Spiel ohne Raumfahrt.
-  if next(st.mothers) == nil then return end
+  if next(st.mothers) == nil and not forced then return end
   local cfg = config.MISSION
   st.mission_at = st.mission_at or (game.tick + rand_minutes(cfg.first))
   if game.tick < st.mission_at then return end
@@ -596,10 +596,20 @@ local function mission_tick()
     f.play_sound{path = "utility/new_objective"}
   end
 end
-sites.open_mission = function()  -- Test
+-- Befehl /nh-mission: sofort ein Hive-Signal öffnen (auch vor dem Erwachen der Mütter). Gibt den Ort zurück.
+sites.open_mission = function()
   local st = colony_state()
+  local before = {}
+  for _, m in pairs(config.MISSIONS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
   st.mission_at = game.tick
-  mission_tick()
+  local open = config.MISSION.max_open
+  config.MISSION.max_open = 99  -- Befehl darf über die Höchstzahl hinaus
+  mission_tick(true)
+  config.MISSION.max_open = open
+  for _, m in pairs(config.MISSIONS) do
+    local s = data()[m]
+    if s and s.founded and not s.destroyed and not before[m] then return m end
+  end
 end
 
 -- Alle scan_every: Radare/Satelliten suchen versteckte Kolonien und Kolonieschiffe.

@@ -107,6 +107,15 @@ local function admin(command)
   if player and not player.admin then player.print({"nomad-hive.command-admin"}) return nil end
   return player
 end
+-- /nh-mission: sofort ein Hive-Signal (Mission) öffnen.
+commands.add_command("nh-mission", {"nomad-hive.command-mission"}, function(command)
+  local player = admin(command)
+  if command.player_index and not player then return end
+  local m = sites.open_mission()
+  local target = player and player.force or game
+  if m then target.print({"nomad-hive.command-mission-ok", {"space-location-name." .. sites.location(m)}})
+  else target.print({"nomad-hive.command-mission-none"}) end
+end)
 commands.add_command("nh-skip", {"nomad-hive.command-skip"}, function(command)
   if admin(command) then threat.skip() end
 end)
@@ -163,6 +172,7 @@ remote.add_interface("nomad-hive", {
     return ok
   end,
   outposts = function() return invasions.status() end,
+  open_mission = function() return sites.open_mission() end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
   unlock_hive = function(force, parent)
