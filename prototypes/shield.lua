@@ -1,3 +1,4 @@
+local T = require("prototypes.tech-icons")
 -- Schilde: Schild-Akkus (laden nur aus ueberschuessigem Strom, geben nichts ab) bilden den Schiffsakku.
 -- Schildgeneratoren decken je einen Kreis ab und bekommen ihren Anteil aus dem Schiffsakku (scripts/shields.lua).
 -- Upgrades: Schildkapazitaet und Schildreichweite (je 3 Stufen), grosser Schild-Kondensator.
@@ -103,10 +104,11 @@ end
 local BASE_PACKS = {{"automation-science-pack", 1}, {"logistic-science-pack", 1}, {"chemical-science-pack", 1},
   {"space-science-pack", 1}}
 
-local function tech(name, icon, effects, prerequisites, count, packs)
+local SHIELD = "__base__/graphics/technology/energy-shield-equipment.png"
+local function tech(name, icons, effects, prerequisites, count, packs)
   return {
     type = "technology", name = name,
-    icons = {{icon = icon, icon_size = 256, tint = BLUE}},
+    icons = icons,
     effects = effects, prerequisites = prerequisites,
     unit = {count = count, ingredients = packs or BASE_PACKS, time = 30}
   }
@@ -119,7 +121,7 @@ data:extend{
   recipe("nh-shield-generator", 15, {{"radar", 1}, {"processing-unit", 10}, {"low-density-structure", 10}, {"nh-hive-data", 5}}),
   recipe("nh-shield-battery", 10, {{"accumulator", 2}, {"advanced-circuit", 5}, {"steel-plate", 10}}),
   recipe("nh-shield-capacitor", 30, {{"nh-shield-battery", 10}, {"processing-unit", 20}, {"low-density-structure", 20}, {"nh-hive-data", 20}}),
-  tech("nh-shield-generator", "__base__/graphics/technology/electric-energy-acumulators.png",
+  tech("nh-shield-generator", T.big(SHIELD),
     {{type = "unlock-recipe", recipe = "nh-shield-generator"}, {type = "unlock-recipe", recipe = "nh-shield-battery"}},
     {"electric-energy-accumulators", "low-density-structure", "space-science-pack", "nh-hive-analysis"}, 500)
 }
@@ -128,17 +130,17 @@ data:extend{
 for level = 1, 3 do
   local prev = level > 1 and {"nh-shield-capacity-" .. (level - 1)} or {"nh-shield-generator"}
   data:extend{
-    tech("nh-shield-capacity-" .. level, "__base__/graphics/technology/electric-energy-acumulators.png",
+    tech("nh-shield-capacity-" .. level, T.with(T.big(SHIELD), "capacity"),
       {{type = "nothing", effect_description = {"nomad-hive.effect-shield-capacity", "25"}}}, prev, 500 * level)
   }
   local prev_r = level > 1 and {"nh-shield-radius-" .. (level - 1)} or {"nh-shield-generator"}
   data:extend{
-    tech("nh-shield-radius-" .. level, "__base__/graphics/technology/radar.png",
+    tech("nh-shield-radius-" .. level, T.with(T.big(SHIELD), "range"),
       {{type = "nothing", effect_description = {"nomad-hive.effect-shield-radius", "2"}}}, prev_r, 500 * level)
   }
 end
 
 data:extend{
-  tech("nh-shield-capacitor", "__base__/graphics/technology/electric-energy-acumulators.png",
+  tech("nh-shield-capacitor", T.with(T.big(SHIELD), "battery"),
     {{type = "unlock-recipe", recipe = "nh-shield-capacitor"}}, {"nh-shield-capacity-3"}, 3000)
 }

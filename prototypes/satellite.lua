@@ -1,3 +1,4 @@
+local T = require("prototypes.tech-icons")
 -- Aufklärungssatellit (Wunsch des Users): teuer, bringt viel. Eine Satelliten-Startrampe auf einer Plattform setzt
 -- ihn über dem Planeten aus, an dem das Schiff hält. Er gibt dauerhafte Live-Sicht über einen großen Teil des
 -- Planeten (verstecktes Radar nh-satellite-eye), ortet den Hive des Planeten und meldet Hive-Schiffe im System.
@@ -70,11 +71,11 @@ data:extend(eyes)
 local CONTROL_ICON = {{icon = "__base__/graphics/icons/satellite.png", tint = PURPLE}}
 
 -- Forschungen: Optik, Antrieb, Weitwinkel, Signalanalyse.
-local function sat_tech(name, level, count, prereq, icon_tint)
+local function sat_tech(name, level, count, prereq, constant)
   return {
     type = "technology",
     name = name .. "-" .. level,
-    icons = {{icon = "__base__/graphics/technology/rocket-silo.png", icon_size = 256, tint = icon_tint}},
+    icons = T.with(T.item("__base__/graphics/icons/satellite.png"), constant),
     effects = {},
     prerequisites = {prereq},
     unit = {
@@ -89,8 +90,9 @@ local function sat_tech(name, level, count, prereq, icon_tint)
   }
 end
 local techs = {}
-for _, t in pairs{{"nh-sat-optics", 3, {r = 0.6, g = 0.8, b = 1}}, {"nh-sat-drive", 3, {r = 1, g = 0.7, b = 0.4}},
-  {"nh-sat-scan", 2, {r = 0.6, g = 1, b = 0.6}}, {"nh-sat-signal", 2, {r = 1, g = 0.5, b = 0.8}}} do
+-- Optik = Reichweite der Live-Sicht, Antrieb = Fluggeschwindigkeit, Weitwinkel = Scan-Tempo, Signal = Entdeckung.
+for _, t in pairs{{"nh-sat-optics", 3, "range"}, {"nh-sat-drive", 3, "movement-speed"},
+  {"nh-sat-scan", 2, "speed"}, {"nh-sat-signal", 2, "map-zoom"}} do
   for level = 1, t[2] do
     techs[#techs + 1] = sat_tech(t[1], level, 200 * level, level == 1 and "nh-recon-satellite" or (t[1] .. "-" .. (level - 1)), t[3])
   end
@@ -160,7 +162,7 @@ data:extend{
   {
     type = "technology",
     name = "nh-recon-satellite",
-    icons = {{icon = "__base__/graphics/technology/rocket-silo.png", icon_size = 256, tint = PURPLE}},
+    icons = T.item("__base__/graphics/icons/satellite.png"),
     effects = {
       {type = "unlock-recipe", recipe = "nh-satellite-launcher"},
       {type = "unlock-recipe", recipe = "nh-recon-satellite"}

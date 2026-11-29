@@ -37,7 +37,7 @@ data:extend{
     -- Erste Hive-Daten (erster analysierter Kern) loesen diese Forschung aus; sie ist Voraussetzung der Schilde.
     type = "technology",
     name = "nh-hive-analysis",
-    icons = {{icon = "__base__/graphics/technology/advanced-material-processing.png", icon_size = 256, tint = RED}},
+    icons = {{icon = "__base__/graphics/icons/processing-unit.png", icon_size = 64, scale = 2, tint = PURPLE}},  -- = Hive-Daten
     effects = {},
     prerequisites = {"automation-2"},
     research_trigger = {type = "craft-item", item = "nh-hive-data", count = 1}

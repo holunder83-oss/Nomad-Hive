@@ -104,9 +104,7 @@ data:extend{
   {
     type = "technology",
     name = "nh-breaker-mortar",
-    icons = {
-      {icon = "__base__/graphics/technology/gun-turret.png", icon_size = 256, tint = {r = 1, g = 0.6, b = 0.3}}
-    },
+    icons = {{icon = "__base__/graphics/technology/artillery.png", icon_size = 256}},  -- Bogenschuss = Artillerie-Bild
     effects = {
       {type = "unlock-recipe", recipe = "nh-breaker-mortar"},
       {type = "unlock-recipe", recipe = "nh-breaker-shell"}
