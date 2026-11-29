@@ -429,9 +429,11 @@ function combat.tick()
             ships.remove(hive_side)
           elseif not hive_alive(hive_side) then
             local inventory = other.hub.get_inventory(defines.inventory.hub_main)
+            for _, item in pairs(entry.loot or {}) do inventory.insert(item) end
             for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do inventory.insert(item) end
             end_fight(k, f, "nomad-hive.fight-won")
             ships.remove(hive_side)
+            if combat.on_won then combat.on_won(other.force, entry) end
           else
             local def = config.SHIPS[entry.kind].boarding
             if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE then

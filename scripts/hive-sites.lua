@@ -1,0 +1,224 @@
+-- Hive-Orte (nh-hive-<planet>): oben eine Wachstation (Hive-Plattform, greift Ankömmlinge an, bleibt bis besiegt),
+-- unten die Hive-Basis auf dem Boden (Produktionsort). Aufbau aus config.SITES.
+-- Aufgedeckt: Nauvis-Hive nach dem ersten gewonnenen Weltraumkampf, die anderen per Aufklärungssatellit.
+-- Zerstört ist zerstört: Basis ohne Geschütze und Spawner = zerstört, Beute, und sobald niemand der Force mehr
+-- dort ist, verschwindet der Ort von der Sternenkarte.
+
+local config = require("scripts.config")
+local ships = require("scripts.hive-ships")
+
+local sites = {}
+
+local function data()
+  storage.nh_sites = storage.nh_sites or {}
+  return storage.nh_sites
+end
+
+function sites.get(parent) return data()[parent] end
+function sites.location(parent) return "nh-hive-" .. parent end
+function sites.parent_of(location) return location and location:match("^nh%-hive%-(.+)$") end
+
+-- Erste vorhandene Schiffsart aus einer Liste (oder ein einzelner Name).
+local function pick(list)
+  if type(list) == "string" then list = {list} end
+  for _, kind in pairs(list or {}) do
+    if config.SHIPS[kind] then return kind end
+  end
+end
+
+local function def_of(parent)
+  return config.SITES[parent] or config.SITES.default
+end
+
+local function build_station(parent, site)
+  if site.station_spawned then return end  -- besiegt ist besiegt, nicht neu bauen
+  local kind = pick(def_of(parent).station)
+  if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
+  site.station = ships.spawn(kind, sites.location(parent), nil,
+    {station = true, name = "Hive-Station " .. parent, loot = config.STATION_LOOT})
+  site.station_spawned = site.station ~= nil
+end
+
+local function build_base(parent, site)
+  if site.base_built then return end
+  local planet = game.planets[sites.location(parent)]
+  if not planet then return end
+  local kind = pick(def_of(parent).base)
+  local def = kind and config.SHIPS[kind]
+  if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
+  local surface = planet.surface or planet.create_surface()
+  local at = def_of(parent).base_position or {x = 0, y = 0}
+  local clear = ships.extent(def) + 10
+  surface.request_to_generate_chunks(at, math.ceil(clear / 32) + 1)
+  surface.force_generate_chunk_requests()
+  local area = {{at.x - clear, at.y - clear}, {at.x + clear, at.y + clear}}
+  for _, e in pairs(surface.find_entities_filtered{area = area, force = "neutral"}) do
+    if e.valid and e.type ~= "resource" then e.destroy() end
+  end
+  for _, e in pairs(surface.find_entities_filtered{area = area, type = "cliff"}) do
+    if e.valid then e.destroy() end
+  end
+  ships.build(surface, def, at)
+  site.surface = surface
+  site.base_built = true
+  site.base_at = at
+  site.base_kind = kind
+  -- Landesperrzone nach Größe der Basis: weitestes Hive-Gebäude + Abstand.
+  local reach = 0
+  for _, e in pairs(surface.find_entities_filtered{force = config.FORCE}) do
+    local dx, dy = e.position.x - at.x, e.position.y - at.y
+    reach = math.max(reach, math.sqrt(dx * dx + dy * dy))
+  end
+  site.no_land = math.ceil(reach + config.NO_LAND_MARGIN)
+  site.zone = rendering.draw_circle{surface = surface, target = at, radius = site.no_land,
+    color = {r = 0.8, g = 0.1, b = 0.1, a = 0.6}, width = 6, filled = false, draw_on_ground = true}
+end
+
+-- Hive-Ort aufbauen. Mehrfach aufrufbar, baut nur, was fehlt.
+function sites.ensure(parent)
+  if not game.planets[sites.location(parent)] then return end
+  local site = data()[parent] or {}
+  data()[parent] = site
+  if site.destroyed then return end
+  build_station(parent, site)
+  build_base(parent, site)
+  return site
+end
+
+-- Hive-Ort für `force` aufdecken (Sternenkarte) und aufbauen. Gibt true zurück, wenn er neu aufgedeckt wurde.
+function sites.reveal(force, parent)
+  local location = sites.location(parent)
+  if not prototypes.space_location[location] then return false end
+  local site = data()[parent]
+  if site and site.destroyed then return false end
+  if force.is_space_location_unlocked(location) then return false end
+  force.unlock_space_location(location)
+  sites.ensure(parent)
+  force.print({"nomad-hive.hive-revealed", {"space-location-name." .. location}})
+  force.play_sound{path = "utility/new_objective"}
+  return true
+end
+
+-- Erster gewonnener Weltraumkampf deckt den Nauvis-Hive auf.
+function sites.on_won(force)
+  if not ships.is_target_force(force) then return end
+  storage.nh_first_win = storage.nh_first_win or {}
+  if storage.nh_first_win[force.index] then return end
+  storage.nh_first_win[force.index] = true
+  sites.reveal(force, "nauvis")
+end
+
+-- Weiche Landungen: Landeplatz in der Sperrzone auf ihren Rand schieben (Notlandungen dürfen überall hin,
+-- sie kosten ja die Triebwerke).
+local function guard_landing(parent, site)
+  if not (site.no_land and not site.destroyed and remote.interfaces["thud"]
+    and remote.interfaces["thud"].get_landing_site) then return end
+  local location = sites.location(parent)
+  local at, radius = site.base_at, site.no_land
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then
+      for _, p in pairs(force.get_space_platforms(location)) do
+        local ok, pos = pcall(remote.call, "thud", "get_landing_site", p, location)
+        if ok and pos then
+          local dx, dy = pos.x - at.x, pos.y - at.y
+          local d = math.sqrt(dx * dx + dy * dy)
+          if d < radius then
+            if d < 1 then dx, dy, d = 1, 0, 1 end
+            local scale = (radius + 4) / d
+            local new = {x = at.x + dx * scale, y = at.y + dy * scale}
+            local set_ok = pcall(remote.call, "thud", "set_landing_site", p, new)
+            if set_ok then force.print({"nomad-hive.hive-no-land", p.name, {"space-location-name." .. location}}) end
+          end
+        end
+      end
+    end
+  end
+end
+
+local DEFENDER_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
+
+-- Basis zerstört? (keine Hive-Geschütze und keine Kaserne/Hangar mehr am Boden)
+local function check_destroyed(parent, site)
+  if site.destroyed or not site.base_built then return end
+  local surface = site.surface
+  if not (surface and surface.valid) then return end
+  local left = surface.count_entities_filtered{type = DEFENDER_TYPES, force = config.FORCE}
+    + surface.count_entities_filtered{name = {"nh-barracks", "nh-hangar"}, force = config.FORCE}
+  if left > 0 then return end
+  site.destroyed = true
+  site.lock_pending = true
+  if site.zone and site.zone.valid then site.zone.destroy() end
+  for _, item in pairs(config.BASE_LOOT) do
+    surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
+  end
+  local location = sites.location(parent)
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then
+      force.print({"nomad-hive.hive-destroyed", {"space-location-name." .. location}})
+      force.play_sound{path = "utility/game_won"}
+    end
+  end
+end
+
+-- Ort sperren, sobald niemand einer Force mehr dort ist (kein Schiff im Orbit, keine Figur, kein gelandeter Hub).
+local function try_lock(parent, site)
+  if not site.lock_pending then return end
+  local location = sites.location(parent)
+  local surface = site.surface
+  local open = false
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) and force.is_space_location_unlocked(location) then
+      local busy = #force.get_space_platforms(location) > 0
+      if not busy and surface and surface.valid then
+        busy = surface.count_entities_filtered{force = force, type = "character"} > 0
+          or surface.count_entities_filtered{force = force, name = "thud-landed-hub"} > 0
+      end
+      if busy then
+        open = true
+      else
+        force.lock_space_location(location)
+        force.print({"nomad-hive.hive-gone", {"space-location-name." .. location}})
+      end
+    end
+  end
+  if not open then site.lock_pending = nil end
+end
+
+-- Alle 5 s: Landeplätze, Munition der Basis, Zerstörung, Sperren.
+function sites.tick()
+  for parent, site in pairs(data()) do
+    guard_landing(parent, site)
+    check_destroyed(parent, site)
+    try_lock(parent, site)
+    local surface = site.surface
+    if surface and surface.valid and not site.destroyed then
+      for _, t in pairs(surface.find_entities_filtered{type = "ammo-turret", force = config.FORCE}) do
+        local categories = t.prototype.attack_parameters.ammo_categories
+        local ammo = categories and config.HIVE_AMMO[categories[1]]
+        if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
+      end
+    end
+  end
+end
+
+-- Station dieses Orts noch da?
+function sites.station_alive(parent)
+  local site = data()[parent]
+  return site and site.station and site.station.valid or false
+end
+
+-- Zum Test: Stand eines Orts.
+function sites.status(parent)
+  local site = data()[parent]
+  if not site then return nil end
+  return {
+    station = site.station and site.station.valid or false,
+    base = site.surface and site.surface.valid and
+      site.surface.count_entities_filtered{force = config.FORCE} or 0,
+    base_kind = site.base_kind,
+    no_land = site.no_land,
+    destroyed = site.destroyed or false
+  }
+end
+
+return sites

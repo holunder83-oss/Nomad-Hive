@@ -26,19 +26,23 @@ function ships.is_target_force(force)
   return force.valid and force.name ~= config.FORCE and force.name ~= "enemy" and force.name ~= "neutral"
 end
 
--- Aufbau auf die Flaeche der Hive-Plattform setzen.
-local function build(surface, def)
+-- Aufbau auf eine Flaeche setzen (Hive-Plattform oder Boden einer Hive-Basis), verschoben um `offset`.
+function ships.build(surface, def, offset)
   local force = hive()
+  local ox, oy = offset and offset.x or 0, offset and offset.y or 0
   local tiles, parts = {}, {}
   if def.blueprint then
     local inventory = game.create_inventory(1)
     local stack = inventory[1]
     stack.import_stack(def.blueprint)
     for _, t in pairs(stack.get_blueprint_tiles() or {}) do
-      tiles[#tiles + 1] = {name = t.name, position = t.position}
+      tiles[#tiles + 1] = {name = t.name, position = {t.position.x + ox, t.position.y + oy}}
     end
     for _, b in pairs(stack.get_blueprint_entities() or {}) do
-      if b.name ~= "space-platform-hub" then parts[#parts + 1] = b end
+      if b.name ~= "space-platform-hub" then
+        b.position = {b.position.x + ox, b.position.y + oy}
+        parts[#parts + 1] = b
+      end
     end
     inventory.destroy()
   else
@@ -100,7 +104,7 @@ local function build(surface, def)
   end
   if def.blueprint then
     for _, h in pairs(def.hangars or {}) do
-      local pos = surface.find_non_colliding_position(h.name, {0, 0}, 30, 1)
+      local pos = surface.find_non_colliding_position(h.name, {ox, oy}, 30, 1)
       if pos then surface.create_entity{name = h.name, position = pos, force = force} end
     end
   end
@@ -112,23 +116,39 @@ local function build(surface, def)
   end
 end
 
+-- Größte Entfernung eines Feldes/Gebäudes vom Mittelpunkt (für Blaupausen; sonst grob 30).
+function ships.extent(def)
+  if not def.blueprint then return 30 end
+  local inventory = game.create_inventory(1)
+  local stack = inventory[1]
+  stack.import_stack(def.blueprint)
+  local r = 0
+  for _, list in pairs{stack.get_blueprint_tiles() or {}, stack.get_blueprint_entities() or {}} do
+    for _, x in pairs(list) do r = math.max(r, math.abs(x.position.x), math.abs(x.position.y)) end
+  end
+  inventory.destroy()
+  return math.ceil(r) + 2
+end
+
 -- Hive-Schiff `kind` am Ort `location` erzeugen. `target_force`: wen es angreifen soll (Meldung).
-function ships.spawn(kind, location, target_force)
+-- `opts.station`: Wachstation eines Hive-Orts (bleibt, bis sie besiegt ist), `opts.name`: Plattformname.
+function ships.spawn(kind, location, target_force, opts)
+  opts = opts or {}
   local def = config.SHIPS[kind]
   if not def then return end
   local force = hive()
   local planet = prototypes.space_location[location] and game.planets[location] and location or "nauvis"
-  local platform = force.create_space_platform{name = "Hive " .. kind, planet = planet,
+  local platform = force.create_space_platform{name = opts.name or ("Hive " .. kind), planet = planet,
     starter_pack = "space-platform-starter-pack"}
   if not platform then return end
   platform.apply_starter_pack()
   platform.space_location = location
   platform.paused = true
-  build(platform.surface, def)
+  ships.build(platform.surface, def)
   ships.data()[platform.index] = {
-    platform = platform, kind = kind, attacker = def.attacker,
-    -- Verweildauer nicht durch den Zeitraffer teilen (Kaempfe brauchen echte Zeit).
-    ends_at = def.duration and game.tick + def.duration
+    platform = platform, kind = kind, attacker = def.attacker or opts.station, station = opts.station, loot = opts.loot,
+    -- Verweildauer nicht durch den Zeitraffer teilen (Kaempfe brauchen echte Zeit). Stationen bleiben.
+    ends_at = not opts.station and def.duration and game.tick + def.duration or nil
   }
   -- Spieler sollen das Schiff in der Fernansicht sehen.
   for _, f in pairs(game.forces) do

@@ -5,6 +5,7 @@ local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local shields = require("scripts.shields")
 local threat = require("scripts.threat")
+local sats = require("scripts.satellites")
 
 local gui = {}
 
@@ -46,6 +47,15 @@ function gui.build(player)
   for _, t in pairs(threat.pending(player.force)) do
     inner.add{type = "label", caption = {"nomad-hive.gui-threat", {"nomad-hive-ship." .. t.kind},
       tostring(math.ceil(t.rest / 3600))}}
+  end
+  for _, r in pairs(sats.report(player.force)) do
+    local text = r.scanning and {"nomad-hive.gui-sat-scanning", {"space-location-name." .. r.location}}
+      or {"nomad-hive.gui-sat", {"space-location-name." .. r.location}, string.format("%.1f", r.hours)}
+    local label = inner.add{type = "label", caption = text}
+    if r.danger then label.style.font_color = {r = 1, g = 0.4, b = 0.3} end
+    for _, name in pairs(r.ships) do
+      inner.add{type = "label", caption = {"nomad-hive.gui-sat-ship", name}}
+    end
   end
   local list = enemies_here(platform)
   if #list == 0 then

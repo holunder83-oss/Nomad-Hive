@@ -9,6 +9,9 @@ local movers = require("scripts.movers")
 local mortar = require("scripts.mortar")
 local shields = require("scripts.shields")
 local threat = require("scripts.threat")
+local sites = require("scripts.hive-sites")
+local sats = require("scripts.satellites")
+combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
   local force = game.forces[config.FORCE]
@@ -31,6 +34,10 @@ script.on_configuration_changed(hive_force)
 script.on_nth_tick(config.FIRE_TICKS, function(event)
   combat.tick()
   threat.tick()
+  if event.tick % 300 == 0 then
+    sites.tick()
+    sats.tick()
+  end
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
@@ -97,6 +104,21 @@ commands.add_command("nh-threat", {"nomad-hive.command-threat"}, function(comman
   end
 end)
 
+-- /nh-hive-unlock [planet]: Hive-Ort(e) auf der Sternenkarte freischalten (Test, bis es eine Forschung gibt).
+commands.add_command("nh-hive-unlock", {"nomad-hive.command-hive-unlock"}, function(command)
+  local player = admin(command)
+  if not player then return end
+  local wanted = command.parameter and command.parameter:match("%S+")
+  for name in pairs(prototypes.space_location) do
+    local parent = name:match("^nh%-hive%-(.+)$")
+    if parent and (not wanted or wanted == parent) then
+      player.force.unlock_space_location(name)
+      player.print({"nomad-hive.hive-unlocked", {"space-location-name." .. name}})
+      sites.ensure(parent)
+    end
+  end
+end)
+
 -- Test-Aufrufe (fuer Headless-Tests und Konsole).
 remote.add_interface("nomad-hive", {
   force = function() return hive_force() end,
@@ -110,6 +132,12 @@ remote.add_interface("nomad-hive", {
   trigger = function(force_name, tech) return threat.trigger(game.forces[force_name], tech) end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
+  unlock_hive = function(force, parent)
+    game.forces[force].unlock_space_location("nh-hive-" .. parent)
+    sites.ensure(parent)
+  end,
+  site_status = function(parent) return sites.status(parent) end,
+  sat_status = function(force) return sats.status(game.forces[force]) end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
 
   -- Kampf zwischen zwei Plattformen starten.

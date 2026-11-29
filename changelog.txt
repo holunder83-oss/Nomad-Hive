@@ -1,0 +1,21 @@
+---------------------------------------------------------------------------------------------------
+Version: 1.0.0
+Date: 2026-11-29
+  Features:
+    - Hive locations: every planet gets its own Hive (Nauvis Hive, Vulcanus Hive, ...) next to it on the star map.
+      A guard station in orbit attacks anyone arriving; the Hive base on the ground is where the Hive builds ships.
+    - Land on a Hive with T.H.U.D. Soft landings are kept out of an exclusion zone around the base (red circle),
+      emergency landings may go anywhere.
+    - Destroyed is destroyed: a Hive base without turrets and spawners is destroyed, drops a big loot pile and
+      vanishes from the star map once nobody is there any more.
+    - The Nauvis Hive is revealed after your first won space battle.
+    - Recon satellite and satellite launcher: deployed over a planet, the satellite gives a permanent live view of
+      a large area, locates that planet's Hive and lists Hive ships in the system. It fails after about 15 hours.
+      Over a Hive location the station shoots it down while it stands.
+    - Hive stations drop 30 Hive cores.
+---------------------------------------------------------------------------------------------------
+Version: 0.1.0
+Date: 2026-11-28
+  Features:
+    - Hive units, ship-to-ship combat, boarding, wall breaker mortar, railgun, shields, research-triggered attacks,
+      Hive cores and Hive data.

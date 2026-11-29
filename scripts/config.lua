@@ -157,7 +157,31 @@ local config = {
 
   -- Vorwarnung vor automatischen Kaempfen; Sichtweite der Anheftung unter der Minikarte (Felder).
   WARNING_TICKS = 10 * 60,
-  PIN_DISTANCE = 40
+  PIN_DISTANCE = 40,
+
+  -- Landesperrzone um eine Hive-Basis: weitestes Gebäude + NO_LAND_MARGIN Felder (nur weiche Landungen).
+  NO_LAND_MARGIN = 30,
+
+  -- Hive-Orte (nh-hive-<planet>): Art der Wachstation im Orbit und der Basis am Boden. Zum Test: SW-Gunship.
+  -- Je Art eine Liste: die erste vorhandene zählt (Space-Warfare-Schiffe nur lokal, sonst Platzhalter).
+  SITES = {
+    nauvis   = {station = {"sw-drone", "scout"}, base = {"sw-gunship", "raider"}},
+    vulcanus = {station = {"sw-gunship", "raider"}, base = {"sw-ambusher", "warship"}},
+    gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}},
+    fulgora  = {station = {"sw-inquisitor", "warship"}, base = {"sw-enforcer", "warship"}},
+    aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}},
+    default  = {station = {"raider"}, base = {"warship"}}
+  },
+  STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
+  BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
+
+  -- Aufklärungssatellit: Lebensdauer (Spielzeit, ohne Zeitraffer), Warnung davor, Scan bis zur Ortung des Hives
+  -- (mit Zeitraffer), Zeit bis zum Abschuss über einem Hive-Ort mit lebender Station.
+  SAT_LIFE = 15 * 60 * 60 * 60,
+  SAT_WARN = 30 * 60 * 60,
+  SAT_SCAN = 5 * 60 * 60,
+  SAT_SHOT_DOWN = 2 * 60 * 60,
+  SAT_RADIUS_CHUNKS = 12  -- wie max_distance_of_nearby_sector_revealed des Auges (prototypes/satellite.lua)
 }
 
 -- Wartezeiten durch den Zeitraffer der Einstellung `nh-time-scale` teilen (Test: z. B. 60 = 60-mal schneller).
@@ -184,7 +208,7 @@ if ok and type(sw) == "table" then
         blueprint = ship.bp_string,
         hangars = {{name = "nh-hangar"}},
         boarding = {every = 20 * 60, drones = 3, soldiers = 2},
-        loot = {{name = "steel-plate", count = 100}}
+        loot = {{name = "nh-hive-core", count = 4}, {name = "steel-plate", count = 100}}
       }
     end
   end

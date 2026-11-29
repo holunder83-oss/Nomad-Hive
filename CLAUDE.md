@@ -25,7 +25,7 @@
 - Verworfen: Feindschiff auf der Fläche des Spielerschiffs (Reichweite, Fundament-Probleme), asteroidenartiges Einzel-Objekt.
 - Offen: Was passiert, wenn der Spieler keine Geschütze mehr hat (so lassen / Abzug / Plündern) – User unentschieden.
 
-## Stand (0.1.0, nicht veröffentlicht)
+## Stand (1.0.0, nicht veröffentlicht; 0.1.0-Teile unten)
 - `prototypes/units.lua`: `nh-soldier` (Spielfigur rot, MG), `nh-drone` (Destroyer rot, Laser, Kollisionsebene `nh_drone`).
 - `prototypes/spawners.lua`: `nh-barracks` (Roboport-Look, Soldaten+Drohnen), `nh-hangar` (Drohnen, auf Hive-Schiffen),
   `nh-carrier-scout` (Wrack-Grafik, derzeit unbenutzt).
@@ -70,7 +70,8 @@ h-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
   Sprengstoff + Militär 2. Im Kampf alle 4 s eine Granate im Bogen (Artillerie-Projektil) auf eine Mauer ±4 Felder,
   Skript-Schaden im Radius 3: Mauern/Tore 300, sonst 30, Hubs nie. Zwei Projektile (Spieler/Hive) für die Force.
   Hive-Schiff reaker (2 Mörser + 2 Gatlings).
-- **Railgun** (Space-Age-Turm, Munition ailgun-ammo): alle 5 s ein Schuss in gerader Linie aus der Richtung des
+- **Railgun** (Space-Age-Turm, Munition 
+ailgun-ammo): alle 5 s ein Schuss in gerader Linie aus der Richtung des
   Gegners durch alles hindurch (1200 je Gebäude, Hubs nicht), markierte Ziele zuerst, sichtbare Linie.
 - **Flammenwerfer**: im Fernkampf nicht (User einverstanden), wirkt auf dem eigenen Schiff normal gegen Enterer.
   Tesla-Turm ist electric-turret und schießt wie ein Laser.
@@ -85,6 +86,45 @@ h-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
 - Hangar spawnt nicht mehr selbst (Wunsch des Users: Drohnen nur auf dem Spielerschiff).
 - Headless: Mörser-Granaten treffen den Mauerring; Railgun feuert; Akkus laden 0 → 227 MJ aus Überschuss,
   Generatoren voll, Treffer außerhalb der Kreise beschädigen weiter.
+
+## Hive-Orte pro Planet (User, 2026-11-29)
+- **Jeder Planet bekommt einen Hive** (z. B. „Vulkanus-Hive“), Stärke wächst mit dem Planeten. Eigener Ort nahe
+  dem Planeten (wie Space Warfare oberes/unteres Orbit): oben Hive-Station = Schiffskampf, unten Oberfläche mit
+  Hive-Basis, Angriff per T.H.U.D-Landung. Technisch eigener Planet mit Oberfläche (sonst keine Landung).
+- Idee „Hive-KI“: Basis baut sich langsam selbst aus (regelbasiert, gedeckelt). Details offen.
+- **Die Bodenbasis ist der Produktionsort** (User): Dort werden die Hive-Schiffe dieses Planeten gebaut, die Station
+  im Orbit bewacht sie. Erst wenn die Basis zerstört ist, kommen keine neuen Schiffe mehr von diesem Planeten.
+- **Kaputt ist kaputt** (User): ein zerstörter Hive kommt nie wieder. Alle Hives weg = Ruhe.
+- **Die Basis wehrt sich mit allen Mitteln** gegen die Landezone (Soldaten, Drohnen, Geschütze).
+- Eigene Soldaten für den Spieler: eher nicht (ein Spieler schafft eine Basis auch allein), höchstens später.
+- **Knotenpunkt verschwindet** nach Zerstörung (User): force.lock_space_location, aber erst wenn niemand der Force
+  mehr unten steht; Plattformen im Orbit vorher per space_location zum Mutterplaneten. Noch nicht gebaut.
+- **Gebaut (Schritt 1):** prototypes/hive-planets.lua – Kopie jedes Planeten als nh-hive-<planet> (rot getönt,
+  kleiner, distance +1,2, ohne Beißer/Pentapoden/Dämonen/Würmer), Verbindung <planet>-nh-hive-<planet> (3000 km,
+  braucht icons). Gesperrt bis /nh-hive-unlock [planet] bzw. Remote unlock_hive(force, planet).
+  Headless (auch mit Nomad): Orte laden, Freischalten geht, Thud-Notlandung auf nh-hive-vulcanus läuft
+  (Vulkanus-Boden, ohne Dämpfer = Absturz mit Wrack, wie bei Thud üblich). Eigener Test: Scratchpad hivetest.
+- **Test-Aufbau (User-Wunsch):** scripts/hive-sites.lua, config.SITES (default: SW-Gunship als Station und Basis).
+  Beim Freischalten: Wachstation = ships.spawn(..., {station = true}) – greift Ankömmlinge an, ohne Verweildauer,
+  besiegt = nie neu. Basis = ships.build(surface, def, offset) am Boden bei (0, 0), Umgebung 40 Felder geräumt,
+  Geschütze alle 5 s mit Munition aufgefüllt. Headless: Basis 304 Gebäude, zerstört 3 Spieler-Geschütze am Boden
+  in ~30 s; Station fällt gegen 12 Gatlings (Uran) in ~40 s, 7 Gatlings verloren. Basis zählt noch nicht als
+  „zerstört“ und baut noch keine Schiffe.
+- **Landesperrzone** (User): nur für weiche Landungen (Notlandung kostet die Triebwerke, darf überall hin).
+  Radius = weitestes Hive-Gebäude + config.NO_LAND_MARGIN (30), roter Kreis am Boden. sites.tick schiebt alle 5 s
+  den Thud-Landeplatz (get/set_landing_site) von Spielerschiffen am Hive-Ort an den Rand + Meldung.
+  Headless: Gunship-Basis → Radius 55, Landeplatz (6, 6) → (42, 42), Plätze außerhalb bleiben.
+- User: Thud ist fester Bestandteil, Hive-Orte müssen von Nauvis aus erreichbar sein.
+
+## Aufklärung per Satellit (User, 2026-11-29, noch nicht gebaut)
+- Teurer Satellit, bringt viel: sehr großer Teil eines Planeten **dauerhaft live sichtbar** (Idee: verstecktes
+  Radar-Gebäude auf der Oberfläche mit großem Live-Bereich); geht nach langer Zeit kaputt (Warnung vorher).
+- Start per Raketensilo oder im All über ein eigenes Gebäude (Startrampe auf der Plattform).
+- Auf Hive-Orten kann er **abgeschossen** werden (User mag das).
+- Liefert **Infos über feindliche Schiffe im System**: Hive-Schiffe am Planeten, laufende Fertigungen mit Ankunft.
+- Ortet die Hive-Orte (Vorschlag: Hive erscheint erst nach Scan auf der Sternenkarte).
+- **Nauvis-Hive wird nach dem ersten gewonnenen Weltraumkampf aufgedeckt** (User), die anderen per Satellit.
+- Vorschlag Kosten: u. a. 10 Hive-Daten (Hive-Daten gibt es bisher nur aus Hive-Kernen besiegter Hive-Schiffe).
 
 ## Offen / Ideen (Stand 2026-11-28)
 - **Ohne Nomad „unter dem Radar“** (User): Startkampf erst, wenn man entdeckt wird – Vorschlag: wenn das erste
@@ -103,7 +143,8 @@ h-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
 h-time-scale (runtime-global, Standard 1): teilt Startkampf-Wartezeit und Vorlauf
   (config.ticks), **nicht** die Verweildauer der Hive-Schiffe (sonst ziehen sie im Test ab, bevor sie fallen).
   Andere Mods dürfen die Einstellung nicht schreiben → Remote set_time_scale.
-- Neue Platzhalter: aider (6 Gatlings, 1 Raketenturm, Hangar), warship (8 Gatlings, 2 Raketen, 2 Mörser,
+- Neue Platzhalter: 
+aider (6 Gatlings, 1 Raketenturm, Hangar), warship (8 Gatlings, 2 Raketen, 2 Mörser,
   Railgun, 2 Hangars).
 - **Beute** (prototypes/loot.lua): Hive-Kern (Späher 2, Mauerbrecher 5, Plünderer 6, Kriegsschiff 20) →
   Rezept „Hive-Kern analysieren“ (ab Start, Assembler 2+, 30 s) → 5 Hive-Daten. Erste Hive-Daten lösen die
@@ -116,5 +157,27 @@ h-time-scale (runtime-global, Standard 1): teilt Startkampf-Wartezeit und Vorlau
 - **Schiffs-Generator** (andere Claude-Sitzung, 	ools/shipgen/, erzeugt scripts/ship-designs.lua): Einträge
   werden in config.SHIPS gemischt; uild() kann 	ile_rows = {u0, v0, rows} und entities = {{name, u, v,
   direction}}; Strommasten werden nach dem Bau verkabelt. Diese Dateien gehören der anderen Sitzung.
+- **Generator pausiert (User, 2026-11-29):** erst alle Nomad-Hive-Gebäude fertig bauen, dann den Generator
+  einmal darauf anpassen (sonst ständig nachführen). Bis dahin tools/shipgen/ nicht weiterentwickeln.
 - Headless: Gießerei → Späher nach 10 s (Zeitraffer 60), Mech-Rüstung → Plünderer nach 20 s, beide plus Startkampf
   besiegt, Hive-Kerne im Hub.
+
+## Version 1.0.0 (2026-11-29, nicht veröffentlicht)
+- Hive-Orte pro Planet mit SW-Schiffen (config.SITES, je Art Liste – erste vorhandene zählt, ohne test-ships
+  Platzhalter): Nauvis Drone/Gunship, Vulkanus Gunship/Ambusher, Gleba Ambusher/Inquisitor, Fulgora
+  Inquisitor/Enforcer, Aquilo Enforcer/Calamity (Station/Basis). **Mit SW-Schiffen nicht veröffentlichbar.**
+- Nauvis-Hive: sites.on_won über combat.on_won (erster gewonnener Kampf). Station-Beute 30 Kerne
+  (entry.loot), Basis zerstört (keine Geschütze, Kaserne, Hangar) → 60 Kerne + 20 Daten am Boden, Meldung,
+  Ort gesperrt, sobald niemand der Force dort ist (Orbit, Figur, thud-landed-hub). SW-Schiffe 4 Kerne.
+- Satellit: scripts/satellites.lua, prototypes/satellite.lua. Startrampe (Platzhalter-Grafik: lila Stahlkiste,
+  nur im All) setzt aus, wenn das Schiff an einem Planeten hält (einer je Force/Ort). Auge = verstecktes Radar
+  (void, nearby 12 Chunks, unzerstörbar) bei (0, 0) bzw. am Hive-Ort neben der Sperrzone. Scan
+  config.SAT_SCAN → sites.reveal. Über Hive-Ort mit Station: Abschuss nach SAT_SHOT_DOWN. Lebensdauer SAT_LIFE
+  (15 h), Warnung 30 min vorher. Kampf-Fenster zeigt Satelliten, Restzeit und Hive-Schiffe am Ort.
+  Forschung nh-recon-satellite (nach Hive-Analyse + Weltraumplattform), Satellit kostet u. a. 10 Hive-Daten.
+- Headless: Nauvis-Hive nach Sieg über Späher aufgedeckt; Satellit über Vulkanus ortet Vulkanus-Hive
+  (Ambusher-Basis 316 Gebäude, Sperrzone 72); Satellit über Vulkanus-Hive nach 2 min abgeschossen; Nauvis-Basis
+  zerstört → 80 Beutehaufen, Ort gesperrt. **Headless kartiert gar nichts** (auch kein Vanilla-Radar,
+  force.chart) → Live-Sicht nur im Spiel prüfbar.
+- Noch nicht: Raketensilo-Start, Basis baut Schiffe / Angriffe aus dem Hive des Planeten, Soldaten der Basis,
+  Haupt-Hive nach Aquilo, Ausbau-KI.
