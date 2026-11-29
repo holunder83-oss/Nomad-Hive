@@ -511,6 +511,8 @@ end
 local function mission_tick()
   local st = colony_state()
   if #sites.mothers() == 0 then return end
+  -- Erst wenn eine Mutter aufgedeckt (wach) ist – sonst kämen Missionen schon im frühen Spiel ohne Raumfahrt.
+  if next(st.mothers) == nil then return end
   local cfg = config.MISSION
   st.mission_at = st.mission_at or (game.tick + rand_minutes(cfg.first))
   if game.tick < st.mission_at then return end
