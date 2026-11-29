@@ -18,6 +18,8 @@ Date: 2026-11-29
       everything it was building; with no Hive left, no more attacks come.
     - Hives also build ships on their own once they know you: one at a time per Hive, with build time and a pause
       in between, getting stronger the longer the Hive lives. Only destroying it stops this.
+    - The main Hive ("Hive"), far beyond Aquilo, is revealed when you discover Aquilo. Destroying it wins the game
+      (you can keep playing).
     - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
       yours nearby, bigger for stronger Hives and when you come close.
 ---------------------------------------------------------------------------------------------------

@@ -170,10 +170,11 @@ local config = {
     gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}, tier_bonus = 1},
     fulgora  = {station = {"sw-inquisitor", "warship"}, base = {"sw-enforcer", "warship"}, tier_bonus = 2},
     aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
+    prime    = {station = {"sw-catastrophe", "warship"}, base = {"sw-catastrophe", "warship"}, tier_bonus = 4},
     default  = {station = {"raider"}, base = {"warship"}}
   },
   -- Hives, die Schiffe bauen, vom schwaechsten zum staerksten (tier_bonus in SITES: Stufen extra je Hive).
-  HIVE_ORDER = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"},
+  HIVE_ORDER = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo", "prime"},
   -- Eigene Fertigung der Hives (Minuten, Zeitraffer gilt): erste nach `first`, Bauzeit `prep`, danach Pause `pause`.
   -- `faster`: je Stufe tier_bonus des Hives 10 % kuerzere Pausen. `age_step`: alle 3 h aktiv +1 Stufe.
   IDLE = {first = {20, 40}, prep = {15, 25}, pause = {25, 40}, faster = 0.1, age_step = 3 * 60 * 60 * 60},
@@ -223,7 +224,7 @@ if ok and type(sw) == "table" then
 end
 
 -- Space-Warfare-Schiffe (nur lokal) verlaengern die Stufenleiter der Angriffe nach oben.
-for _, kind in pairs{"sw-gunship", "sw-ambusher", "sw-inquisitor", "sw-enforcer"} do
+for _, kind in pairs{"sw-gunship", "sw-ambusher", "sw-inquisitor", "sw-enforcer", "sw-calamity"} do
   if config.SHIPS[kind] then config.TIERS[#config.TIERS + 1] = kind end
 end
 

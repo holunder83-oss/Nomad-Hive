@@ -46,7 +46,10 @@ script.on_event(defines.events.on_script_trigger_effect, mortar.on_trigger)
 script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
 script.on_event(defines.events.on_gui_click, gui.on_click)
-script.on_event(defines.events.on_research_finished, threat.on_research_finished)
+script.on_event(defines.events.on_research_finished, function(event)
+  threat.on_research_finished(event)
+  sites.on_research_finished(event)
+end)
 script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.

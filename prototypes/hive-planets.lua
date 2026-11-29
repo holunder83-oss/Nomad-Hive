@@ -72,3 +72,56 @@ for _, parent_name in pairs(HIVE_PLANETS) do
     }
   end
 end
+
+-- Haupt-Hive ("Hive", nh-hive-prime): Endgegner weit hinter Aquilo, Gelände wie Vulkanus (ohne Heizpflicht),
+-- erreichbar über eine lange Verbindung von Aquilo. Aufgedeckt mit der Entdeckung von Aquilo.
+do
+  local look, near = data.raw.planet["vulcanus"], data.raw.planet["aquilo"]
+  if look and near then
+    local dark = {r = 0.75, g = 0.1, b = 0.15}
+    local prime = table.deepcopy(look)
+    prime.name = "nh-hive-prime"
+    prime.localised_name = nil
+    prime.localised_description = {"space-location-description.nh-hive-prime"}
+    prime.order = "z[nh-hive-prime]"
+    prime.distance = near.distance + 8
+    prime.orientation = (near.orientation + 0.02) % 1
+    prime.magnitude = 1.1
+    prime.gravity_pull = 0
+    prime.draw_orbit = false
+    prime.auto_save_on_first_trip = true
+    prime.asteroid_spawn_influence = 0
+    prime.icons = {{icon = look.icon, icon_size = look.icon_size or 64, tint = dark}}
+    prime.icon = nil
+    if look.starmap_icon then
+      prime.starmap_icons = {{icon = look.starmap_icon, icon_size = look.starmap_icon_size or 512, tint = dark}}
+      prime.starmap_icon = nil
+    end
+    local mgs = prime.map_gen_settings
+    local ent = mgs and mgs.autoplace_settings and mgs.autoplace_settings.entity and mgs.autoplace_settings.entity.settings
+    if ent then
+      for entity_name in pairs(ent) do
+        if entity_name:find("demolisher") or entity_name:find("spawner") or entity_name:find("worm") then ent[entity_name] = nil end
+      end
+    end
+    data:extend{
+      prime,
+      {
+        type = "space-connection",
+        name = "aquilo-nh-hive-prime",
+        subgroup = "planet-connections",
+        from = "aquilo",
+        to = "nh-hive-prime",
+        order = "z[nh-hive]-z[prime]",
+        length = 30000,
+        icons = {
+          {icon = "__space-age__/graphics/icons/planet-route.png"},
+          {icon = near.icon, icon_size = near.icon_size or 64, scale = 0.333, shift = {-6, -6}},
+          {icon = look.icon, icon_size = look.icon_size or 64, tint = dark, scale = 0.333, shift = {6, 6}}
+        },
+        asteroid_spawn_definitions = table.deepcopy(data.raw["space-connection"]["aquilo-solar-system-edge"]
+          and data.raw["space-connection"]["aquilo-solar-system-edge"].asteroid_spawn_definitions)
+      }
+    }
+  end
+end

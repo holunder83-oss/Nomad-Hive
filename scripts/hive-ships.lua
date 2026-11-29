@@ -26,25 +26,54 @@ function ships.is_target_force(force)
   return force.valid and force.name ~= config.FORCE and force.name ~= "enemy" and force.name ~= "neutral"
 end
 
+-- Blaupause selbst lesen (helpers.decode_string + json_to_table) statt ueber ein Blaupausen-Item: Gebaeude und
+-- Felder, die es nicht gibt (z. B. aus anderen Mods), werden uebersprungen statt den ganzen Import scheitern zu
+-- lassen. Ergebnis je Text zwischengespeichert (nicht in storage, wird nach dem Laden neu gelesen).
+local parsed = {}
+function ships.blueprint_parts(text)
+  if parsed[text] then return parsed[text] end
+  local out = {tiles = {}, entities = {}}
+  local ok, json = pcall(helpers.decode_string, text:sub(2))
+  local bp = ok and json and helpers.json_to_table(json)
+  bp = bp and (bp.blueprint or (bp.blueprint_book and bp.blueprint_book.blueprints and
+    bp.blueprint_book.blueprints[1] and bp.blueprint_book.blueprints[1].blueprint))
+  if not bp then
+    log("[nomad-hive] Blaupause nicht lesbar")
+  else
+    for _, t in pairs(bp.tiles or {}) do
+      if prototypes.tile[t.name] then out.tiles[#out.tiles + 1] = {name = t.name, position = t.position} end
+    end
+    local skipped = 0
+    for _, e in pairs(bp.entities or {}) do
+      if prototypes.entity[e.name] then
+        out.entities[#out.entities + 1] = {name = e.name, position = e.position, direction = e.direction,
+          quality = e.quality}
+      else
+        skipped = skipped + 1
+      end
+    end
+    if skipped > 0 then log("[nomad-hive] Blaupause: " .. skipped .. " unbekannte Gebaeude uebersprungen") end
+  end
+  parsed[text] = out
+  return out
+end
+
 -- Aufbau auf eine Flaeche setzen (Hive-Plattform oder Boden einer Hive-Basis), verschoben um `offset`.
 function ships.build(surface, def, offset)
   local force = hive()
   local ox, oy = offset and offset.x or 0, offset and offset.y or 0
   local tiles, parts = {}, {}
   if def.blueprint then
-    local inventory = game.create_inventory(1)
-    local stack = inventory[1]
-    stack.import_stack(def.blueprint)
-    for _, t in pairs(stack.get_blueprint_tiles() or {}) do
+    local bp = ships.blueprint_parts(def.blueprint)
+    for _, t in pairs(bp.tiles) do
       tiles[#tiles + 1] = {name = t.name, position = {t.position.x + ox, t.position.y + oy}}
     end
-    for _, b in pairs(stack.get_blueprint_entities() or {}) do
+    for _, b in pairs(bp.entities) do
       if b.name ~= "space-platform-hub" then
-        b.position = {b.position.x + ox, b.position.y + oy}
-        parts[#parts + 1] = b
+        parts[#parts + 1] = {name = b.name, position = {b.position.x + ox, b.position.y + oy},
+          direction = b.direction, quality = b.quality}
       end
     end
-    inventory.destroy()
   else
     -- Felder: Rechteck `tiles`, Liste `tile_list` ({{u, v}}, Ecken) oder Zeilen `tile_rows`
     -- ({u0, v0, rows = {"##..", ...}}: Zeile i, Zeichen j, '#' = Fundament mit Ecke u0 + j - 1, v0 + i - 1).
@@ -119,14 +148,11 @@ end
 -- Größte Entfernung eines Feldes/Gebäudes vom Mittelpunkt (für Blaupausen; sonst grob 30).
 function ships.extent(def)
   if not def.blueprint then return 30 end
-  local inventory = game.create_inventory(1)
-  local stack = inventory[1]
-  stack.import_stack(def.blueprint)
+  local bp = ships.blueprint_parts(def.blueprint)
   local r = 0
-  for _, list in pairs{stack.get_blueprint_tiles() or {}, stack.get_blueprint_entities() or {}} do
+  for _, list in pairs{bp.tiles, bp.entities} do
     for _, x in pairs(list) do r = math.max(r, math.abs(x.position.x), math.abs(x.position.y)) end
   end
-  inventory.destroy()
   return math.ceil(r) + 2
 end
 

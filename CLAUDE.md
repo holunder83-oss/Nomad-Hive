@@ -196,5 +196,14 @@
   als Gruppe attack_area aufs Ziel (config.DEFENCE). Headless Vulkanus-Hive (3 Kasernen) gegen 4 Geschütze in
   110 Feldern: Wellen kommen an (7 bzw. 4 Einheiten am Ziel), nach 4 min 2 Geschütze weg; heimkehrende
   Einheiten sammeln sich bis zur nächsten Welle bei der Basis.
+- **Haupt-Hive „Hive“** (nh-hive-prime, Parent-Schlüssel `prime`): eigener Planet 8 hinter Aquilo, Gelände wie
+  Vulkanus (dunkelrot, ohne Dämonen), Verbindung aquilo-nh-hive-prime 30000 km. Aufgedeckt durch die Forschung
+  planet-discovery-aquilo (sites.on_research_finished, auch by_script). SITES.prime: Catastrophe als Station und
+  Basis, tier_bonus 4 (6 Kasernen), letzter in HIVE_ORDER. Zerstört → sites.victory: game.set_win_ending_info +
+  set_game_state{game_finished, player_won, can_continue = true}; die übrigen Hives bauen weiter.
+- **Blaupausen selbst gelesen** (ships.blueprint_parts: helpers.decode_string + json_to_table, Cache je Text):
+  unbekannte Gebäude (SW „fire-control-system“) werden übersprungen – mit import_stack scheiterte Catastrophe ganz.
+  Headless: alle Hives bauen (Basis/Station): Nauvis 306/116, Vulkanus 319/304, Gleba 922/316, Fulgora 1683/919,
+  Aquilo 2552/1681, Haupt-Hive 2564 mit Sperrzone 150; Haupt-Hive zerstört → finished_but_continuing.
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.

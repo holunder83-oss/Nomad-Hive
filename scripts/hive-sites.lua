@@ -167,6 +167,24 @@ local function check_destroyed(parent, site)
       force.play_sound{path = "utility/game_won"}
     end
   end
+  if parent == "prime" then sites.victory() end
+end
+
+-- Haupt-Hive zerstört: Sieg (weiterspielen geht).
+function sites.victory()
+  if storage.nh_victory then return end
+  storage.nh_victory = true
+  game.print({"nomad-hive.hive-victory"})
+  game.set_win_ending_info{title = {"nomad-hive.victory-title"}, message = {"nomad-hive.victory-message"}}
+  game.set_game_state{game_finished = true, player_won = true, can_continue = true}
+end
+
+-- Entdeckung von Aquilo deckt den Haupt-Hive auf.
+function sites.on_research_finished(event)
+  local tech = event.research
+  if tech and tech.name == "planet-discovery-aquilo" and ships.is_target_force(tech.force) then
+    sites.reveal(tech.force, "prime")
+  end
 end
 
 -- Ort sperren, sobald niemand einer Force mehr dort ist (kein Schiff im Orbit, keine Figur, kein gelandeter Hub).
