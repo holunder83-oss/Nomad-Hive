@@ -255,7 +255,7 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
         depth = s["walls"] + 3
         want = {"railgun-turret": s["rail"], "tesla-turret": s["tesla"], "rocket-turret": r(*s["rocket"]),
                 "nh-breaker-mortar": r(*s["mortar"]), "laser-turret": r(*s["laser"]), "gun-turret": r(*s["gun"])}
-        want = sg.apply_theme(want, s["tier"], rng, theme)
+        want = sg.archetype_loadout(want, s["tier"], rng, theme, "festung")
         for name in sg.TURRETS:
             if want.get(name):
                 place_ring_turrets(ship, rng, name, want[name], depth)
@@ -374,10 +374,10 @@ def build(master):
         for n in range(1, count + 1):
             seed = master.randrange(1 << 30)
             layout = LAYOUTS[(idx + n) % len(LAYOUTS)]
-            theme = sg.THEMES[(idx * 2 + n) % len(sg.THEMES)]
+            theme = "gemischt" if kind in ("gleba", "prime") else sg.choose_arche("festung", SPEC[kind]["tier"], master)
             idx += 1
             ship, attempts = generate_base(kind, planet, seed, layout, theme)
-            for _ in range(4):
+            for _ in range(10):
                 if ship:
                     break
                 seed = master.randrange(1 << 30)
@@ -396,7 +396,8 @@ def build(master):
                 key = f"base-{planet}-colony-{n:02d}"
                 de, en = f"Hive-Kolonie {PLANET_DE[planet]} {n}", f"Hive Colony {PLANET_EN[planet]} {n}"
             u0, v0, u1, v1 = sg.bounds(ship.tiles)
-            de, en = f"{de} ({LAYOUTS_DE[layout]})", f"{en} ({LAYOUTS_EN[layout]})"
+            de = f"{de} ({LAYOUTS_DE[layout]}, {sg.ARCHE_DE[theme]})"
+            en = f"{en} ({LAYOUTS_EN[layout]}, {sg.ARCHE_EN[theme]})"
             designs[key] = {"_title_en": en, "_theme": theme, "_layout": layout, "title": de, "class": "base", "role": role, "planet": planet,
                             "tier": SPEC[kind]["tier"], "seed": seed, "tile_rows": sg.tile_rows(ship),
                             "entities": sg.lua_entities(ship), "_stats": sg.ship_stats(ship),

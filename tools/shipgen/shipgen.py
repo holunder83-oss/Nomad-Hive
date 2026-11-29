@@ -89,6 +89,28 @@ MOD_TURRETS = {
     "w93-plaser-turret":      ((3, 3, True), "laser-turret"),
     "w93-tlaser-turret":      ((3, 3, True), "laser-turret"),
     "w93-beam-turret":        ((3, 3, True), "laser-turret"),
+    "w93-hcannon-turret2":    ((3, 3, False), "rocket-turret"),
+    "w93-dcannon-turret2":    ((3, 3, False), "rocket-turret"),
+    "w93-rocket-turret2":     ((3, 3, False), "rocket-turret"),
+    "w93-plaser-turret2":     ((3, 3, True), "laser-turret"),
+    "w93-tlaser-turret2":     ((3, 3, True), "laser-turret"),
+    "w93-beam-turret2":       ((3, 3, True), "laser-turret"),
+    # Bob's Warfare 3.0.3 (braucht boblibrary)
+    "bob-gun-turret-2":       ((2, 2, False), "gun-turret"),
+    "bob-gun-turret-3":       ((2, 2, False), "gun-turret"),
+    "bob-gun-turret-4":       ((2, 2, False), "gun-turret"),
+    "bob-gun-turret-5":       ((2, 2, False), "gun-turret"),
+    "bob-sniper-turret-1":    ((2, 2, False), "gun-turret"),
+    "bob-sniper-turret-2":    ((2, 2, False), "gun-turret"),
+    "bob-sniper-turret-3":    ((2, 2, False), "gun-turret"),
+    "bob-laser-turret-2":     ((2, 2, True), "laser-turret"),
+    "bob-laser-turret-3":     ((2, 2, True), "laser-turret"),
+    "bob-laser-turret-4":     ((2, 2, True), "laser-turret"),
+    "bob-laser-turret-5":     ((2, 2, True), "laser-turret"),
+    "bob-plasma-turret-1":    ((3, 3, True), "laser-turret"),
+    "bob-plasma-turret-2":    ((3, 3, True), "laser-turret"),
+    "bob-plasma-turret-3":    ((3, 3, True), "laser-turret"),
+    "bob-plasma-turret-4":    ((3, 3, True), "laser-turret"),
 }
 for _n, (_size, _alt) in MOD_TURRETS.items():
     ENT[_n] = _size
@@ -110,13 +132,16 @@ SHIELD_BY_TIER = {1: "shield-generators-generator", 2: "shield-generators-genera
                   4: "shield-generators-generator-elite", 5: "shield-generators-generator-ultimate"}
 # Reihenfolge beim Setzen: grosse zuerst
 TURRETS = (["railgun-turret", "tesla-turret"] + [n for n, (sz, _) in MOD_TURRETS.items() if sz[0] == 3] +
-           ["rocket-turret", "nh-breaker-mortar", "laser-turret", "w93-scattergun-turret", "gun-turret"])
+           ["rocket-turret", "nh-breaker-mortar", "laser-turret"] +
+           [n for n, (sz, _) in MOD_TURRETS.items() if sz[0] == 2] + ["gun-turret"])
 NORTH, EAST, SOUTH, WEST = 0, 4, 8, 12
 FLUID_ENTS = {"storage-tank", "chemical-plant", "thruster"}  # Deko/Triebwerke mit Rohranschluessen
 MIRROR_DIR = {NORTH: NORTH, SOUTH: SOUTH, EAST: WEST, WEST: EAST}
 
 # Grob geschaetzter Stromverbrauch (kW) fuer die Solar-Auslegung; der Headless-Test prueft nach.
-DRAIN = {"nh-vehicle-depot": 500, "repair-turret": 100, "nh-shield-generator": 100, "w93-plaser-turret": 50, "w93-tlaser-turret": 80, "w93-beam-turret": 60, "laser-turret": 30, "tesla-turret": 60, "railgun-turret": 100, "asteroid-collector": 20, "crusher": 20,
+DRAIN = {"bob-laser-turret-2": 35, "bob-laser-turret-3": 40, "bob-laser-turret-4": 45, "bob-laser-turret-5": 50,
+         "bob-plasma-turret-1": 80, "bob-plasma-turret-2": 90, "bob-plasma-turret-3": 100, "bob-plasma-turret-4": 110,
+         "w93-plaser-turret2": 60, "w93-tlaser-turret2": 90, "w93-beam-turret2": 70, "nh-vehicle-depot": 500, "repair-turret": 100, "nh-shield-generator": 100, "w93-plaser-turret": 50, "w93-tlaser-turret": 80, "w93-beam-turret": 60, "laser-turret": 30, "tesla-turret": 60, "railgun-turret": 100, "asteroid-collector": 20, "crusher": 20,
          "assembling-machine-3": 15, "chemical-plant": 10, "radar": 300, "small-lamp": 5}
 SOLAR_KW = 60
 
@@ -196,6 +221,77 @@ def apply_theme(w, t, rng, theme):
             for _ in range(k):
                 add(rng.choice(opts))
     return w
+
+
+# Charakter je Entwurf: eine Hauptwaffen-Familie (~65 % der Feuerkraft), Nahabwehr (~20 %), eine Nebenwaffe (~15 %).
+# (Name, ab Stufe) – die starken Varianten erst weiter oben.
+FAMILIES = {
+    "sturm":      [("gun-turret", 1), ("w93-scattergun-turret", 1), ("heavy-gun-turret", 1), ("w93-gatling-turret", 2),
+                   ("w93-hmg-turret", 2), ("w93-gatling-turret2", 4), ("w93-hmg-turret2", 4), ("bob-gun-turret-2", 2),
+                   ("bob-gun-turret-3", 3), ("bob-gun-turret-4", 4), ("bob-gun-turret-5", 5)],
+    "scharf":     [("bob-sniper-turret-1", 2), ("bob-sniper-turret-2", 3), ("bob-sniper-turret-3", 4),
+                   ("w93-hmg-turret", 2), ("w93-hmg-turret2", 4)],
+    "kanonen":    [("w93-lcannon-turret", 2), ("w93-lcannon-turret2", 3), ("w93-hcannon-turret", 3),
+                   ("w93-hcannon-turret2", 4), ("w93-dcannon-turret", 4), ("w93-dcannon-turret2", 5)],
+    "raketen":    [("rocket-turret", 2), ("w93-rocket-turret", 2), ("w93-rocket-turret2", 4)],
+    "laser":      [("laser-turret", 2), ("w93-plaser-turret", 3), ("w93-plaser-turret2", 4), ("w93-tlaser-turret", 4),
+                   ("w93-beam-turret", 4), ("tesla-turret", 4), ("w93-tlaser-turret2", 5), ("w93-beam-turret2", 5),
+                   ("bob-laser-turret-2", 2), ("bob-laser-turret-3", 3), ("bob-laser-turret-4", 4), ("bob-laser-turret-5", 5),
+                   ("bob-plasma-turret-1", 3), ("bob-plasma-turret-2", 4), ("bob-plasma-turret-3", 4), ("bob-plasma-turret-4", 5)],
+    "artillerie": [("nh-breaker-mortar", 2), ("w93-hcannon-turret", 3), ("railgun-turret", 4)],
+}
+ARCHE_DE = {"scharf": "Scharfschützen", "sturm": "Sturm", "kanonen": "Kanonen", "raketen": "Raketen", "laser": "Laser", "artillerie": "Artillerie",
+            "gemischt": "Gemischt"}
+ARCHE_EN = {"scharf": "Snipers", "sturm": "Assault", "kanonen": "Cannons", "raketen": "Rockets", "laser": "Lasers", "artillerie": "Artillery",
+            "gemischt": "Mixed"}
+
+
+def cost(name):
+    w, h, _ = ENT[name]
+    return w * h / 4
+
+
+def family(f, t):
+    return [n for n, mt in FAMILIES[f] if mt <= t]
+
+
+def choose_arche(role, t, rng):
+    if role == "laser":
+        return "laser"
+    if role == "railgun" or (role == "belagerer" and rng.random() < 0.5):
+        return "artillerie"
+    opts = [f for f in FAMILIES if family(f, t) and (f not in ("laser", "artillerie") or t >= 3)]
+    return rng.choice(opts)
+
+
+def archetype_loadout(w, t, rng, arche, role):
+    """Ersetzt die Geschuetze aus loadout() durch die Familie des Charakters, gleiche Feuerkraft (Flaeche)."""
+    B = sum(cost(n) * c for n, c in w.items() if n in TURRETS)
+    out = {k: v for k, v in w.items() if k not in TURRETS}
+    if arche == "gemischt":
+        fams = [f for f in FAMILIES if family(f, t)]
+        dom = sorted({n for f in rng.sample(fams, min(2, len(fams))) for n in family(f, t)})
+    else:
+        dom = family(arche, t) or family("sturm", t)
+    picks = rng.sample(dom, min(len(dom), rng.randint(2, 3)))
+    if role == "railgun" and "railgun-turret" in dom and "railgun-turret" not in picks:
+        picks[0] = "railgun-turret"
+    if role == "belagerer" and "nh-breaker-mortar" not in picks:
+        picks[0] = "nh-breaker-mortar"
+    others = [f for f in FAMILIES if f != arche and family(f, t)]
+    second = rng.choice(family(rng.choice(others), t)) if others else None
+
+    def spend(names, amount):
+        while amount > 0.5:
+            n = rng.choice(names)
+            out[n] = out.get(n, 0) + 1
+            amount -= cost(n)
+
+    spend(picks, B * 0.65)
+    spend(["gun-turret", "w93-scattergun-turret"] if t >= 2 else ["gun-turret"], B * 0.2)
+    if second:
+        spend([second], B * 0.15)
+    return out
 
 
 def loadout(cls, role, rng):
@@ -853,7 +949,7 @@ def generate(cls, shape, role, seed, theme="vanilla"):
             continue
         place_cargo_bays(ship, rng, rng.randint(0, min(4, t)))
         reserve_walls(ship, ARMOR[role] if t >= 2 or role == "festung" else 0)
-        want = apply_theme(loadout(cls, role, rng), t, rng, theme)
+        want = archetype_loadout(loadout(cls, role, rng), t, rng, theme, role)
         for name in TURRETS:
             place_turrets(ship, rng, name, want.get(name, 0), role)
         if want["nh-hangar"]:
@@ -1032,7 +1128,7 @@ def main():
             shape = shapes[(idx * 7 + idx // len(roles)) % len(shapes)]
             idx += 1
             seed = master.randrange(1 << 30)
-            theme = THEMES[(idx + n) % len(THEMES)]
+            theme = choose_arche(role, c["tier"], master)
             ship, attempts = generate(cls, shape, role, seed, theme)
             if not ship:
                 fails += 1
@@ -1040,8 +1136,8 @@ def main():
                 continue
             n += 1
             key = f"{cls}-{shape}-{role}-{n:02d}"
-            title = f"{c['title']} {SHAPES[shape]} ({ROLES[role]}) {n}"
-            title_en = f"{CLASSES_EN[cls]} {SHAPES_EN[shape]} ({ROLES_EN[role]}) {n}"
+            title = f"{c['title']} {SHAPES[shape]} ({ROLES[role]}, {ARCHE_DE[theme]}) {n}"
+            title_en = f"{CLASSES_EN[cls]} {SHAPES_EN[shape]} ({ROLES_EN[role]}, {ARCHE_EN[theme]}) {n}"
             entry = {"_title_en": title_en, "_theme": theme, "title": title, "class": cls, "tier": c["tier"], "role": role, "shape": shape, "seed": seed}
             entry.update(combat_fields(cls, role, ship))
             entry["tile_rows"] = tile_rows(ship)

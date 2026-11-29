@@ -484,3 +484,14 @@
 - Nachtrag (User sah Gleba-Hive und Haupt-Hive nicht mehr): Die zwei **Mütter bleiben sichtbar** und behalten ihre
   Verbindung (gleba-nh-hive-gleba, aquilo-nh-hive-prime); versteckt sind nur Kolonie-Plätze und Missionen.
 - Im Spiel prüfen: Sternenkarte ohne Hive-Orte, Knöpfe im Fenster, Sprung, T.H.U.D-Abheben zurück in den Orbit.
+
+## Generator: Charaktere + Bob's Warfare (2026-11-29, Generator-Sitzung)
+- User: „ein wenig 1 (seltene Waffen in obere Stufen) und viel 2 (Charakter je Entwurf)“. shipgen.FAMILIES:
+  sturm, scharf (Scharfschützen), kanonen, raketen, laser, artillerie (+ gemischt für Mütter), je (Name, ab Stufe).
+  archetype_loadout: ~65 % Hauptfamilie (2–3 Typen), ~20 % Nahabwehr, ~15 % Nebenwaffe, gleiche Feuerkraft
+  (Fläche). Charakter steht im Namen („Fregatte Keil (Jäger, Kanonen) 3“). Ersetzt die Waffen-Themen.
+- Bob's Warfare 3.0.3 + boblibrary 3.0.2 (User hat die Library selbst geladen, sha1 geprüft, beim User aktiv):
+  bob-gun-turret-2..5, bob-sniper-turret-1..3, bob-laser-turret-2..5 (2x2), bob-plasma-turret-1..4 (3x3), alle mit alt.
+  Ohne bobplates loggt boblibrary harmlose Warnungen (bob-tungsten-processing).
+- 40 Geschütztypen im Einsatz. Headless mit allen Mods (außer shield-generators, migratus fehlt): 80 Schiffe ohne
+  Fehler, 11 Orte vollständig, Strom/Munition überall.
