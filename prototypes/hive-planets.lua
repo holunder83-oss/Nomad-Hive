@@ -3,7 +3,7 @@
 -- Eigener Planet mit Oberfläche, damit T.H.U.D dort landen kann (Thud legt in data-final-fixes für jeden
 -- Planeten einen Landeweg an). Gesperrt, bis ein Skript ihn freischaltet; zerstört wird er wieder gesperrt.
 
-local HIVE_PLANETS = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"}
+local HIVE_PLANETS = {"gleba"}  -- nur noch der Gleba-Hive (Mutter); Kolonien/Missionen: Plätze unten
 local OFFSET = {distance = 1.2, orientation = 0.012}  -- etwas außerhalb, leicht versetzt
 local CONNECTION_LENGTH = 3000                      -- kurzer Flug vom Mutterplaneten
 
@@ -23,9 +23,6 @@ for _, parent_name in pairs(HIVE_PLANETS) do
     hive.magnitude = (parent.magnitude or 1) * 0.45
     hive.gravity_pull = 0
     hive.draw_orbit = false
-    -- Kolonie-Plätze unsichtbar, nur per Fenster erreichbar (scripts/hive-travel.lua); der Gleba-Hive ist eine Mutter
-    -- und bleibt sichtbar und normal anfliegbar.
-    hive.hidden = parent_name ~= "gleba"
     hive.label_orientation = 0.15
     hive.auto_save_on_first_trip = false
     hive.asteroid_spawn_influence = 0
@@ -131,76 +128,65 @@ do
   end
 end
 
--- Missions-Plätze (User: „Missionen dazu wären super cool“): sechs versteckte Orte „Hive-Signal Alpha … Zeta“,
--- je am Rand eines Planeten, Gelände wie dieser Planet (Planeten lassen sich nur beim Laden anlegen). Zur Laufzeit
--- öffnet ein Signal einen freien Platz mit frischer Oberfläche und einem Hive-Vorposten; zerstört → Platz weg.
-local MISSIONS = {
-  {"mission-1", "nauvis", 2.0, -0.02}, {"mission-2", "vulcanus", 2.2, 0.03}, {"mission-3", "gleba", 2.0, -0.03},
-  {"mission-4", "fulgora", 2.4, 0.025}, {"mission-5", "aquilo", 2.6, -0.02}, {"mission-6", "nauvis", 3.0, 0.04}
-}
+-- Plätze für Kolonien und Missionen (User, 2026-11-29): je Planet drei kleine Orte „<Planet> 1–3“, von Anfang an
+-- sichtbar und normal anfliegbar, nah am Planeten, Gelände wie dieser. Die Oberfläche wird für eine Kolonie oder
+-- Mission erzeugt und danach wieder gelöscht (scripts/hive-sites.lua); dazwischen ist der Platz leer.
+local SLOT_PLANETS = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"}
+local SLOT_POS = {{0.9, 0.018}, {1.5, -0.016}, {2.1, 0.03}}  -- {Abstand +, Winkel +} je Platz
 local violet = {r = 0.8, g = 0.4, b = 1}
-for _, m in pairs(MISSIONS) do
-  local key, near_name, dd, dor = m[1], m[2], m[3], m[4]
+for _, near_name in pairs(SLOT_PLANETS) do
   local near = data.raw.planet[near_name]
   if near then
-    local name = "nh-hive-" .. key
-    local planet = table.deepcopy(near)
-    planet.name = name
-    planet.localised_name = nil
-    planet.localised_description = {"space-location-description.nh-hive-mission"}
-    planet.order = (near.order or near_name) .. "-zz[" .. key .. "]"
-    planet.distance = near.distance + dd
-    planet.orientation = (near.orientation + dor) % 1
-    planet.magnitude = (near.magnitude or 1) * 0.35
-    planet.gravity_pull = 0
-    planet.draw_orbit = false
-    planet.hidden = true
-    planet.auto_save_on_first_trip = false
-    planet.asteroid_spawn_influence = 0
-    planet.entities_require_heating = false
-    planet.icons = {{icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, tint = violet}}
-    planet.icon = nil
-    if near.starmap_icon then
-      planet.starmap_icons = {{icon = near.starmap_icon, icon_size = near.starmap_icon_size or 512, tint = violet}}
-      planet.starmap_icon = nil
-    end
-    local mgs = planet.map_gen_settings
-    if mgs then
-      if mgs.autoplace_controls then
-        mgs.autoplace_controls["enemy-base"] = nil
-        mgs.autoplace_controls["gleba_enemy_base"] = nil
+    for n, pos in ipairs(SLOT_POS) do
+      local name = "nh-hive-" .. near_name .. "-" .. n
+      local planet = table.deepcopy(near)
+      planet.name = name
+      planet.localised_name = {"space-location-name.nh-slot", {"space-location-name." .. near_name}, tostring(n)}
+      planet.localised_description = {"space-location-description.nh-slot"}
+      planet.order = (near.order or near_name) .. "-zz[slot-" .. n .. "]"
+      planet.distance = near.distance + pos[1]
+      planet.orientation = (near.orientation + pos[2]) % 1
+      planet.magnitude = (near.magnitude or 1) * 0.3
+      planet.gravity_pull = 0
+      planet.draw_orbit = false
+      planet.auto_save_on_first_trip = false
+      planet.asteroid_spawn_influence = 0
+      planet.entities_require_heating = false
+      planet.label_orientation = 0.25
+      planet.icons = {{icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, tint = violet}}
+      planet.icon = nil
+      if near.starmap_icon then
+        planet.starmap_icons = {{icon = near.starmap_icon, icon_size = near.starmap_icon_size or 512, tint = violet}}
+        planet.starmap_icon = nil
       end
-      local ent = mgs.autoplace_settings and mgs.autoplace_settings.entity and mgs.autoplace_settings.entity.settings
-      if ent then
-        for entity_name in pairs(ent) do
-          if entity_name:find("spawner") or entity_name:find("egg%-raft") or entity_name:find("worm") or
-             entity_name:find("demolisher") then
-            ent[entity_name] = nil
+      local mgs = planet.map_gen_settings
+      if mgs then
+        if mgs.autoplace_controls then
+          mgs.autoplace_controls["enemy-base"] = nil
+          mgs.autoplace_controls["gleba_enemy_base"] = nil
+        end
+        local ent = mgs.autoplace_settings and mgs.autoplace_settings.entity and mgs.autoplace_settings.entity.settings
+        if ent then
+          for entity_name in pairs(ent) do
+            if entity_name:find("spawner") or entity_name:find("egg%-raft") or entity_name:find("worm") or
+               entity_name:find("demolisher") then
+              ent[entity_name] = nil
+            end
           end
         end
       end
-    end
-    data:extend{
-      planet,
-      {
-        type = "space-connection", name = near_name .. "-" .. name, subgroup = "planet-connections",
-        from = near_name, to = name, order = "z[nh-mission]-" .. key, length = 4000,
-        icons = {
-          {icon = "__space-age__/graphics/icons/planet-route.png"},
-          {icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, scale = 0.333, shift = {-6, -6}},
-          {icon = planet.icons[1].icon, icon_size = planet.icons[1].icon_size, tint = violet, scale = 0.333, shift = {6, 6}}
+      data:extend{
+        planet,
+        {
+          type = "space-connection", name = near_name .. "-" .. name, subgroup = "planet-connections",
+          from = near_name, to = name, order = "z[nh-slot]-" .. near_name .. "-" .. n, length = 1500,
+          icons = {
+            {icon = "__space-age__/graphics/icons/planet-route.png"},
+            {icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, scale = 0.333, shift = {-6, -6}},
+            {icon = planet.icons[1].icon, icon_size = planet.icons[1].icon_size, tint = violet, scale = 0.333, shift = {6, 6}}
+          }
         }
       }
-    }
-  end
-end
-
--- Keine Flugverbindungen zu Kolonie-Plätzen und Missionen (Wunsch des Users): hin und zurück nur über das Fenster
--- (scripts/hive-travel.lua), der normale Flugplan erreicht sie nicht.
-for name, conn in pairs(data.raw["space-connection"]) do
-  local hive_end = (conn.to and conn.to:find("^nh%-hive%-") and conn.to) or (conn.from and conn.from:find("^nh%-hive%-") and conn.from)
-  -- Die zwei Mütter (Gleba-Hive, Haupt-Hive) behalten ihre Verbindung.
-  if hive_end and hive_end ~= "nh-hive-gleba" and hive_end ~= "nh-hive-prime" then
-    data.raw["space-connection"][name] = nil
+    end
   end
 end

@@ -242,14 +242,15 @@ local config = {
   -- Missionen (Hive-Signal Alpha … Zeta): solange eine Mutter lebt, öffnet sich alle `every` Minuten (Zeitraffer
   -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
   -- Zerstört → Beute (BASE_LOOT + loot), Ort weg, nach `cooldown` wieder frei. Höchstens `max_open` gleichzeitig.
-  MISSIONS = {"mission-1", "mission-2", "mission-3", "mission-4", "mission-5", "mission-6"},
+  -- Plätze für Kolonien und Missionen: je Planet 3 („<planet>-1“ … „-3“ → Ort nh-hive-<planet>-<n>).
+  SLOTS = {"nauvis-1", "nauvis-2", "nauvis-3", "vulcanus-1", "vulcanus-2", "vulcanus-3", "gleba-1", "gleba-2", "gleba-3",
+    "fulgora-1", "fulgora-2", "fulgora-3", "aquilo-1", "aquilo-2", "aquilo-3"},
   -- Reisen zu den (versteckten) Hive-Orten nur über das Fenster: Dauer des Sprungs, Heimatplanet abweichend vom
   -- Gelände (Haupt-Hive liegt hinter Aquilo).
   JUMP_TICKS = 20 * 60,
   HOME = {prime = "aquilo"},
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
-  LOOK = {["mission-1"] = "nauvis", ["mission-2"] = "vulcanus", ["mission-3"] = "gleba", ["mission-4"] = "fulgora",
-    ["mission-5"] = "aquilo", ["mission-6"] = "nauvis", prime = "vulcanus"},
+  LOOK = {prime = "vulcanus"},
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
     seed = {"class:frigate", "breaker", "raider"}, station = {"class:corvette", "scout"}, loot = {{name = "nh-hive-data", count = 30}}},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt

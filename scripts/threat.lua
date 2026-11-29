@@ -40,7 +40,9 @@ local function producer(force)
   local p = target_platform(force)
   local here = p and p.space_location and p.space_location.name
   here = here and (sites.parent_of(here) or here)
-  if here and config.SITES[here] and sites.alive(here) and not sites.is_mother(here) then return here end
+  if here and sites.alive(here) and not sites.is_mother(here) and not sites.is_mission(here) then return here end
+  local col = here and sites.colony_at(sites.planet_of(here))
+  if col then return col end
   -- Sonst eine der lebenden Mütter (User: „von den zwei Haupt-Hives kommen die Schiffe am Anfang“).
   local mothers = sites.mothers()
   if #mothers > 0 then return mothers[math.random(#mothers)] end
@@ -59,14 +61,18 @@ local ship_name = threat.ship_name
 -- Stufen extra für Schiffe dieses Hives (Mütter: prod_bonus, sonst tier_bonus). Eine Mutter, die die Force noch
 -- nicht aufgedeckt hat, baut mild (0) – sonst schickte der Haupt-Hive schon am Anfang Kriegsschiffe.
 local function prod_bonus(parent, force)
-  local def = config.SITES[parent] or {}
+  local def = config.SITES[parent] or config.SITES[sites.planet_of(parent)] or {}
   if force and sites.is_mother(parent) and not force.is_space_location_unlocked(sites.location(parent)) then
     return 0
   end
   return def.prod_bonus or def.tier_bonus or 0
 end
 
-local function hive_name(parent) return {"space-location-name." .. sites.location(parent)} end
+-- Name eines Hives in Meldungen: Mütter mit ihrem Ortsnamen, Kolonien „Hive (Nauvis 2)“.
+local function hive_name(parent)
+  if sites.is_mother(parent) then return {"space-location-name." .. sites.location(parent)} end
+  return {"nomad-hive.colony-at", {"space-location-name." .. sites.location(parent)}}
+end
 
 local function add_threat(force, t, prep)
   t.force = force.index
@@ -97,7 +103,7 @@ local function schedule(force, tech)
   if trig.invasion then
     local planet = inv.target_planet(force)
     -- Kolonie auf dem Planeten greift selbst an, sonst die erste lebende Mutter.
-    local hive = planet and (sites.alive(planet) and planet or sites.mothers()[1])
+    local hive = planet and (sites.colony_at(planet) or sites.mothers()[1])
     if planet and hive then
       local count = s.threat_count[force.index] or 0
       s.threat_count[force.index] = count + 1
@@ -148,7 +154,7 @@ end
 -- Schiff einer Force an diesem Planeten oder am Hive-Ort davor (fuer die eigene Fertigung eines Hives).
 local function platform_near(force, parent)
   local best, size
-  for _, loc in pairs{parent, sites.location(parent)} do
+  for _, loc in pairs{sites.planet_of(parent), sites.location(parent)} do
     if prototypes.space_location[loc] then
       for _, p in pairs(force.get_space_platforms(loc)) do
         if p.valid and p.hub then
@@ -174,8 +180,8 @@ local function idle_tick()
       and storage.start_fight[force.index] then
       local per = storage.nh_idle[force.index] or {}
       storage.nh_idle[force.index] = per
-      for _, parent in ipairs(config.HIVE_ORDER) do
-        if sites.alive(parent) then
+      for _, parent in ipairs(sites.producers()) do
+        do
           local st = per[parent]
           if not st then
             local location = sites.location(parent)
@@ -197,7 +203,8 @@ local function idle_tick()
             st.n = (st.n or 0) + 1
             local icfg = config.INVASION
             -- Kolonien und der Gleba-Hive greifen ihren eigenen Planeten an, der Haupt-Hive den mit den meisten Gebäuden.
-            local target = game.planets[parent] and parent or inv.target_planet(force)
+            local pl = sites.planet_of(parent)
+            local target = (game.planets[pl] and pl ~= "prime") and pl or inv.target_planet(force)
             if st.n % icfg.every_nth == 0 and target
               and inv.ground_count(force, target) >= icfg.min_buildings then
               local kinds = icfg.kinds[math.min(bonus, 2)]

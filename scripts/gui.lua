@@ -60,21 +60,6 @@ function gui.build(player)
     inner.add{type = "label", caption = {"nomad-hive.gui-head-satellites"}, style = "caption_label"}
     inner.add{type = "button", caption = {"nomad-hive.win-open-sat", #report}, tags = {nh = "win_sat"}}
   end
-  -- Hive-Orte: nur über dieses Fenster erreichbar (auf der Sternenkarte unsichtbar, ohne Flugverbindung).
-  local targets = travel.targets(platform)
-  local jumping, rest = travel.pending(platform)
-  if #targets > 0 or jumping then
-    inner.add{type = "label", caption = {"nomad-hive.gui-head-travel"}, style = "caption_label"}
-    if jumping then
-      inner.add{type = "label", caption = {"nomad-hive.gui-jumping", {"space-location-name." .. jumping},
-        tostring(math.ceil(rest / 60))}}
-    else
-      for _, t in pairs(targets) do
-        inner.add{type = "button", caption = t.back and {"nomad-hive.gui-jump-back", {"space-location-name." .. t.to}}
-          or {"nomad-hive.gui-jump", {"space-location-name." .. t.to}}, tags = {nh = "jump", to = t.to}}
-      end
-    end
-  end
   local list = enemies_here(platform)
   inner.add{type = "label", caption = {"nomad-hive.gui-head-enemies"}, style = "caption_label"}
 

@@ -495,3 +495,15 @@
   Ohne bobplates loggt boblibrary harmlose Warnungen (bob-tungsten-processing).
 - 40 Geschütztypen im Einsatz. Headless mit allen Mods (außer shield-generators, migratus fehlt): 80 Schiffe ohne
   Fehler, 11 Orte vollständig, Strom/Munition überall.
+
+## Plätze je Planet statt versteckter Orte (User, 2026-11-29: „Nauvis normal und 3 kleine Nauvis 1, 2, 3“)
+- prototypes/hive-planets.lua: je Planet (nauvis, vulcanus, gleba, fulgora, aquilo) drei Orte nh-hive-<planet>-<1..3>
+  („Nauvis 1“ …, violett, nah am Planeten, Gelände wie dieser), sichtbar, Verbindung 1500 km. Alte Orte
+  (Nauvis-/Vulkanus-/Fulgora-/Aquilo-Hive, Hive-Signale Alpha–Zeta) entfernt; Mütter Gleba-Hive und Haupt-Hive bleiben.
+  Fenster-Sprung (hive-travel) aus dem Kampf-Fenster entfernt – normal anfliegen.
+- Runtime: config.SLOTS; sites.planet_of("nauvis-2") = "nauvis"; site.role = "colony" | "mission" (sites.is_mission);
+  free_slots/mission_tick/scan über SLOTS; Kolonieschiff steht im Orbit des Platzes; zerstörte Plätze nach der
+  Sperrzeit (recycle) frei, Oberfläche gelöscht. threat: Hersteller = Kolonie am Planeten (sites.colony_at), sonst
+  Mutter; idle über sites.producers(); Meldungen „Hive (Nauvis 2)“. Satellit über dem Planeten deckt dessen Kolonien
+  auf (sites.reveal_planet). migrate löscht Einträge alter Orte. Neues Spiel empfohlen.
+- Headless: 17 Hive-Orte, Plätze sichtbar und verbunden, Missionen auf fulgora-2 und nauvis-2.

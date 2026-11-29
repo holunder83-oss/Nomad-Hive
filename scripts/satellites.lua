@@ -187,7 +187,7 @@ function sats.tick()
       end
       if s.scan_at and game.tick >= s.scan_at then
         s.scan_at = nil
-        if not sites.reveal(force, s.location) then
+        if sites.reveal_planet(force, s.location) == 0 then
           local site = sites.get(s.location)
           if not (prototypes.space_location[sites.location(s.location)]) then
             force.print({"nomad-hive.sat-no-hive", loc_name(s.location)})

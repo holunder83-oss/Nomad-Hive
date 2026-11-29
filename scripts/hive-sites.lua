@@ -26,7 +26,7 @@ function sites.parent_of(location) return location and location:match("^nh%-hive
 local function pick(list) return config.resolve(list) end
 
 local function def_of(parent)
-  return config.SITES[parent] or config.SITES.default
+  return config.SITES[parent] or config.SITES[sites.planet_of(parent)] or config.SITES.default
 end
 
 function sites.is_mother(parent)
@@ -34,15 +34,19 @@ function sites.is_mother(parent)
   return false
 end
 
+-- Planet eines Platzes („nauvis-2“ → „nauvis“), sonst der Ort selbst (Mütter: „gleba“, „prime“).
+function sites.planet_of(parent) return parent and (parent:match("^(.+)%-%d+$") or parent) end
+
+-- Rolle eines Platzes steht im Eintrag (Kolonie oder Mission); Mütter sind fest.
 function sites.is_mission(parent)
-  for _, m in pairs(config.MISSIONS) do if m == parent then return true end end
-  return false
+  local s = storage.nh_sites and storage.nh_sites[parent]
+  return s ~= nil and s.role == "mission"
 end
 
 -- Generierte Basis passend zu Rolle und Gelände (class = "base"), zufällig; nil, wenn es keine gibt.
 local function generated(parent)
   local role = sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony")
-  local look = config.LOOK[parent] or parent
+  local look = config.LOOK[parent] or sites.planet_of(parent)
   local hits = {}
   for name, def in pairs(config.SHIPS) do
     if def.class == "base" and (def.role or "colony") == role and (not def.planet or def.planet == look) then
@@ -382,6 +386,15 @@ local function rebuild_old()
 end
 
 local function migrate()
+  -- Alte Orte (Hive je Planet, Hive-Signale) gibt es nicht mehr: Einträge und Kolonieschiffe dorthin aufräumen.
+  for parent in pairs(data()) do
+    if not prototypes.space_location[sites.location(parent)] then data()[parent] = nil end
+  end
+  if storage.nh_colony then
+    for i, cs in pairs(storage.nh_colony.ships or {}) do
+      if not prototypes.space_location[sites.location(cs.parent)] then storage.nh_colony.ships[i] = nil end
+    end
+  end
   rebuild_old()
   local version = script.active_mods["nomad-hive"]
   if storage.nh_migrated == version then return end
@@ -438,6 +451,32 @@ function sites.alive(parent)
   return site ~= nil and site.founded == true and not site.destroyed
 end
 
+-- Erste lebende Kolonie auf einem Planeten (für Angriffe).
+function sites.colony_at(planet)
+  for _, parent in ipairs(config.SLOTS) do
+    if sites.planet_of(parent) == planet and sites.alive(parent) and not sites.is_mission(parent) then return parent end
+  end
+end
+
+-- Alle Hives, die Schiffe bauen: lebende Mütter und Kolonien (Missionen nicht).
+function sites.producers()
+  local out = {}
+  for _, m in pairs(config.MOTHERS) do if sites.alive(m) then out[#out + 1] = m end end
+  for _, parent in ipairs(config.SLOTS) do
+    if sites.alive(parent) and not sites.is_mission(parent) then out[#out + 1] = parent end
+  end
+  return out
+end
+
+-- Satellit über einem Planeten: alle Kolonien dort aufdecken. Gibt die Anzahl zurück.
+function sites.reveal_planet(force, planet)
+  local n = 0
+  for _, parent in ipairs(config.SLOTS) do
+    if sites.planet_of(parent) == planet and sites.alive(parent) and sites.reveal(force, parent) then n = n + 1 end
+  end
+  return n
+end
+
 -- Lebende Mütter.
 function sites.mothers()
   local out = {}
@@ -458,8 +497,8 @@ local function rand_minutes(range) return config.ticks(math.random(range[1], ran
 -- Freie Kolonie-Plätze: Hive-Orte, die keine Mutter sind, keine lebende Kolonie haben und nicht gesperrt sind.
 local function free_slots()
   local out = {}
-  for _, parent in ipairs(config.HIVE_ORDER) do
-    if not sites.is_mother(parent) and prototypes.space_location[sites.location(parent)] and game.planets[parent] then
+  for _, parent in ipairs(config.SLOTS) do
+    if prototypes.space_location[sites.location(parent)] then
       local site = data()[parent]
       local busy = false
       for _, cs in pairs(colony_state().ships) do if cs.parent == parent then busy = true end end
@@ -480,7 +519,10 @@ local function recycle(parent, site)
   data()[parent] = nil
 end
 
-local function found(parent, mother)
+local function found(parent, mother, role)
+  storage.nh_sites = storage.nh_sites or {}
+  storage.nh_sites[parent] = storage.nh_sites[parent] or {}
+  storage.nh_sites[parent].role = role or "colony"
   local site = sites.ensure(parent)
   if site then site.mother = mother end
   return site
@@ -493,14 +535,17 @@ local function forces()
 end
 
 -- Satellit der Force über dem Planeten? (storage von scripts/satellites.lua)
-local function has_satellite(force, planet)
-  local s = storage.nh_sats and storage.nh_sats[force.index .. "|" .. planet]
-  return s and s.eye and s.eye.valid
+local function has_satellite(force, parent)
+  for _, loc in pairs{sites.planet_of(parent), sites.location(parent)} do
+    local s = storage.nh_sats and storage.nh_sats[force.index .. "|" .. loc]
+    if s and s.eye and s.eye.valid then return true end
+  end
+  return false
 end
 
 local function radar_chance(force, planet)
   local cfg = config.COLONY
-  local surface = game.surfaces[planet]
+  local surface = game.surfaces[sites.planet_of(planet)]
   local radars = surface and surface.valid and surface.count_entities_filtered{type = "radar", force = force} or 0
   local bonus = 0
   for i = 1, 2 do
@@ -538,7 +583,7 @@ local function colonize_tick()
       if #slots > 0 then
         local parent = slots[math.random(#slots)]
         local kind = pick(cfg.ship)
-        local p = kind and ships.spawn(kind, parent, nil, {invader = true, name = "Hive-Kolonieschiff " .. m})
+        local p = kind and ships.spawn(kind, sites.location(parent), nil, {invader = true, name = "Hive-Kolonieschiff " .. m})
         if p then
           st.ships[p.index] = {platform = p, parent = parent, mother = m, land_at = game.tick + config.ticks(cfg.travel),
             told = {}}
@@ -551,12 +596,12 @@ local function colonize_tick()
     if not (cs.platform and cs.platform.valid) then
       st.ships[index] = nil
       for _, f in pairs(forces()) do
-        if cs.told[f.index] then f.print({"nomad-hive.colony-ship-stopped", {"space-location-name." .. cs.parent}}) end
+        if cs.told[f.index] then f.print({"nomad-hive.colony-ship-stopped", {"space-location-name." .. sites.location(cs.parent)}}) end
       end
     elseif game.tick >= cs.land_at then
       st.ships[index] = nil
       ships.remove(cs.platform)
-      found(cs.parent, cs.mother)
+      found(cs.parent, cs.mother, "colony")
     end
   end
 end
@@ -572,16 +617,11 @@ local function mission_tick(forced)
   if game.tick < st.mission_at then return end
   st.mission_at = game.tick + rand_minutes(cfg.every)
   local open, free = 0, {}
-  for _, m in pairs(config.MISSIONS) do
-    if prototypes.space_location[sites.location(m)] then
-      local site = data()[m]
-      if site and site.founded and not site.destroyed then
-        open = open + 1
-      elseif not (site and site.free_at and game.tick < site.free_at) and not (site and site.lock_pending) then
-        free[#free + 1] = m
-      end
-    end
+  for _, m in pairs(config.SLOTS) do
+    local site = data()[m]
+    if site and site.founded and not site.destroyed and site.role == "mission" then open = open + 1 end
   end
+  for _, m in pairs(free_slots()) do free[#free + 1] = m end
   if open >= cfg.max_open or #free == 0 then return end
   local m = free[math.random(#free)]
   if data()[m] then
@@ -589,7 +629,7 @@ local function mission_tick(forced)
     if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
     data()[m] = nil
   end
-  if not found(m, nil) then return end
+  if not found(m, nil, "mission") then return end
   for _, f in pairs(forces()) do
     f.unlock_space_location(sites.location(m))
     f.print({"nomad-hive.mission-opened", {"space-location-name." .. sites.location(m)}})
@@ -600,13 +640,13 @@ end
 sites.open_mission = function()
   local st = colony_state()
   local before = {}
-  for _, m in pairs(config.MISSIONS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
+  for _, m in pairs(config.SLOTS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
   st.mission_at = game.tick
   local open = config.MISSION.max_open
   config.MISSION.max_open = 99  -- Befehl darf über die Höchstzahl hinaus
   mission_tick(true)
   config.MISSION.max_open = open
-  for _, m in pairs(config.MISSIONS) do
+  for _, m in pairs(config.SLOTS) do
     local s = data()[m]
     if s and s.founded and not s.destroyed and not before[m] then return m end
   end
@@ -616,8 +656,8 @@ end
 local function scan_tick()
   local st = colony_state()
   for _, f in pairs(forces()) do
-    for _, parent in ipairs(config.HIVE_ORDER) do
-      if not sites.is_mother(parent) and sites.alive(parent)
+    for _, parent in ipairs(config.SLOTS) do
+      if sites.alive(parent) and not sites.is_mission(parent)
         and not f.is_space_location_unlocked(sites.location(parent)) and spots(f, parent) then
         sites.reveal(f, parent)
       end
@@ -625,7 +665,7 @@ local function scan_tick()
     for _, cs in pairs(st.ships) do
       if not cs.told[f.index] and spots(f, cs.parent) then
         cs.told[f.index] = true
-        f.print({"nomad-hive.colony-ship-spotted", {"space-location-name." .. cs.parent},
+        f.print({"nomad-hive.colony-ship-spotted", {"space-location-name." .. sites.location(cs.parent)},
           tostring(math.max(1, math.ceil((cs.land_at - game.tick) / 3600)))})
         f.play_sound{path = "utility/alert_destroyed"}
       end
@@ -658,7 +698,7 @@ function sites.colony_tick()
   colonize_tick()
   mission_tick()
   for parent, site in pairs(data()) do
-    if site.destroyed and not sites.is_mother(parent) and not sites.is_mission(parent) then recycle(parent, site) end
+    if site.destroyed and not sites.is_mother(parent) then recycle(parent, site) end
   end
   local st = colony_state()
   st.next_scan = st.next_scan or (game.tick + config.COLONY.scan_every)
