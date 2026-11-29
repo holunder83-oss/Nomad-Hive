@@ -50,7 +50,10 @@ local function producer(force)
 end
 
 -- Anzeigename einer Schiffsart (Arten ohne Eintrag, z. B. sw-*, zeigen ihren internen Namen).
-function threat.ship_name(kind) return {"?", {"nomad-hive-ship." .. kind}, kind} end
+function threat.ship_name(kind)
+  local def = config.SHIPS[kind]
+  return {"?", {"nomad-hive-ship." .. kind}, def and def.title or kind}
+end
 local ship_name = threat.ship_name
 
 -- Stufen extra für Schiffe dieses Hives (Mütter: prod_bonus, sonst tier_bonus). Eine Mutter, die die Force noch
@@ -100,7 +103,7 @@ local function schedule(force, tech)
       s.threat_count[force.index] = count + 1
       local tier = trig.tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force)
       tier = math.max(1, math.min(tier, #config.TIERS))
-      schedule_invasion(force, trig.invasion, hive, config.TIERS[tier], config.ticks(trig.prep * 3600), tech, nil, planet)
+      schedule_invasion(force, trig.invasion, hive, config.resolve(config.TIERS[tier]), config.ticks(trig.prep * 3600), tech, nil, planet)
       return
     end
   end
@@ -115,7 +118,7 @@ local function schedule(force, tech)
     tier = tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force)
   end
   tier = math.max(1, math.min(tier, #config.TIERS))
-  local kind = config.TIERS[tier]
+  local kind = config.resolve(config.TIERS[tier])
   local prep = config.ticks(trig.prep * 3600)
   s.threat_count[force.index] = count + 1
   s.threats[#s.threats + 1] = {force = force.index, kind = kind, tech = tech, hive = hive, arrive = game.tick + prep,
@@ -188,7 +191,7 @@ local function idle_tick()
             local age = math.min(cfg.age_max, math.floor((game.tick - st.since) / config.ticks(cfg.age_step)))
             local tier = 1 + bonus + age
             tier = math.max(1, math.min(tier, #config.TIERS))
-            local kind = config.TIERS[tier]
+            local kind = config.resolve(config.TIERS[tier])
             local prep = config.ticks(rand_minutes(cfg.prep))
             st.busy = true
             st.n = (st.n or 0) + 1

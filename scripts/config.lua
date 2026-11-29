@@ -70,7 +70,10 @@ local config = {
   -- Angriffe nach Forschung (Wunsch des Users): Forschung -> Staerke (Stufe in TIERS) und Vorlauf in Minuten.
   -- Jeder bereits erlebte Angriff macht kuenftige um TIER_STEP_EVERY eine Stufe staerker (ausser `fixed`).
   -- Nur Forschungen des Spielers (nicht per Skript, z. B. Nomads Startforschung), einmal pro Force.
-  TIERS = {"scout", "raider", "breaker", "warship"},
+  -- Je Stufe eine Liste: das erste, was es gibt, zählt. "class:<klasse>" = zufälliger Generator-Entwurf dieser
+  -- Klasse (scripts/ship-designs.lua), sonst die festen Platzhalter.
+  TIERS = {{"class:scout", "scout"}, {"class:corvette", "raider"}, {"class:frigate", "breaker"},
+    {"class:destroyer", "warship"}, {"class:cruiser", "warship"}},
   TIER_STEP_EVERY = 4,
   TRIGGERS = {
     -- klein, 5 min
@@ -174,13 +177,13 @@ local config = {
   -- Hive-Orte (nh-hive-<planet>): Art der Wachstation im Orbit und der Basis am Boden. Zum Test: SW-Gunship.
   -- Je Art eine Liste: die erste vorhandene zählt (Space-Warfare-Schiffe nur lokal, sonst Platzhalter).
   SITES = {
-    nauvis   = {station = {"sw-drone", "scout"}, base = {"sw-gunship", "raider"}, tier_bonus = 0},
-    vulcanus = {station = {"sw-gunship", "raider"}, base = {"sw-ambusher", "warship"}, tier_bonus = 1},
-    gleba    = {station = {"sw-ambusher", "raider"}, base = {"sw-inquisitor", "warship"}, tier_bonus = 1,
+    nauvis   = {station = {"sw-drone", "class:corvette", "scout"}, base = {"sw-gunship", "raider"}, tier_bonus = 0},
+    vulcanus = {station = {"sw-gunship", "class:frigate", "raider"}, base = {"sw-ambusher", "warship"}, tier_bonus = 1},
+    gleba    = {station = {"sw-ambusher", "class:destroyer", "raider"}, base = {"sw-inquisitor", "class:destroyer", "warship"}, tier_bonus = 1,
                 prod_bonus = 0},
-    fulgora  = {station = {"sw-inquisitor", "warship"}, base = {"sw-enforcer", "warship"}, tier_bonus = 2},
-    aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
-    prime    = {station = {"sw-catastrophe", "warship"}, base = {"sw-catastrophe", "warship"}, tier_bonus = 4,
+    fulgora  = {station = {"sw-inquisitor", "class:destroyer", "warship"}, base = {"sw-enforcer", "warship"}, tier_bonus = 2},
+    aquilo   = {station = {"sw-enforcer", "class:cruiser", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
+    prime    = {station = {"sw-catastrophe", "class:cruiser", "warship"}, base = {"sw-catastrophe", "class:cruiser", "warship"}, tier_bonus = 4,
                 prod_bonus = 3},
     default  = {station = {"raider"}, base = {"warship"}, tier_bonus = 1}
   },
@@ -232,7 +235,7 @@ local config = {
   -- Start klein (seed/station), wachsen mit den Baudrohnen. Entdecken: alle `scan_every` je versteckter Kolonie
   -- base_chance + per_radar × Radare der Force auf dem Planeten (höchstens max_chance); Satellit dort = sicher.
   COLONY = {first = {120, 180}, again = {240, 360}, travel = 10 * 3600, cooldown = 6 * 60 * 3600,
-    seed = {"scout"}, station = {"sw-drone", "scout"}, ship = {"raider"},
+    seed = {"class:scout", "scout"}, station = {"sw-drone", "class:scout", "scout"}, ship = {"class:corvette", "raider"},
     scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6},
   -- Missionen (Hive-Signal Alpha … Zeta): solange eine Mutter lebt, öffnet sich alle `every` Minuten (Zeitraffer
   -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
@@ -242,7 +245,7 @@ local config = {
   LOOK = {["mission-1"] = "nauvis", ["mission-2"] = "vulcanus", ["mission-3"] = "gleba", ["mission-4"] = "fulgora",
     ["mission-5"] = "aquilo", ["mission-6"] = "nauvis", prime = "vulcanus"},
   MISSION = {first = {60, 90}, every = {120, 180}, max_open = 2, cooldown = 2 * 60 * 3600,
-    seed = {"breaker", "raider"}, station = {"scout"}, loot = {{name = "nh-hive-data", count = 30}}},
+    seed = {"class:frigate", "breaker", "raider"}, station = {"class:corvette", "scout"}, loot = {{name = "nh-hive-data", count = 30}}},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 
@@ -297,6 +300,34 @@ end
 -- Space-Warfare-Schiffe (nur lokal) verlaengern die Stufenleiter der Angriffe nach oben.
 for _, kind in pairs{"sw-gunship", "sw-ambusher", "sw-inquisitor", "sw-enforcer", "sw-calamity"} do
   if config.SHIPS[kind] then config.TIERS[#config.TIERS + 1] = kind end
+end
+
+-- Eintrag oder Liste auflösen: erster vorhandener Name; "class:<k>" = zufälliger Entwurf dieser Klasse.
+-- Nur zur Laufzeit aufrufen (math.random).
+local by_class
+function config.resolve(entry)
+  if entry == nil then return nil end
+  if type(entry) == "table" then
+    for _, e in ipairs(entry) do
+      local r = config.resolve(e)
+      if r then return r end
+    end
+    return nil
+  end
+  local cls = entry:match("^class:(.+)$")
+  if not cls then return config.SHIPS[entry] and entry or nil end
+  if not by_class then
+    by_class = {}
+    for name, def in pairs(config.SHIPS) do
+      if def.class and def.class ~= "base" and def.class ~= "module" then
+        by_class[def.class] = by_class[def.class] or {}
+        table.insert(by_class[def.class], name)
+      end
+    end
+    for _, l in pairs(by_class) do table.sort(l) end
+  end
+  local l = by_class[cls]
+  return l and #l > 0 and l[math.random(#l)] or nil
 end
 
 return config

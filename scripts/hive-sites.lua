@@ -22,12 +22,7 @@ function sites.location(parent) return "nh-hive-" .. parent end
 function sites.parent_of(location) return location and location:match("^nh%-hive%-(.+)$") end
 
 -- Erste vorhandene Schiffsart aus einer Liste (oder ein einzelner Name).
-local function pick(list)
-  if type(list) == "string" then list = {list} end
-  for _, kind in pairs(list or {}) do
-    if config.SHIPS[kind] then return kind end
-  end
-end
+local function pick(list) return config.resolve(list) end
 
 local function def_of(parent)
   return config.SITES[parent] or config.SITES.default
