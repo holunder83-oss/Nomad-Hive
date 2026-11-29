@@ -40,7 +40,10 @@ local function producer(force)
   local p = target_platform(force)
   local here = p and p.space_location and p.space_location.name
   here = here and (sites.parent_of(here) or here)
-  if here and config.SITES[here] and sites.alive(here) then return here end
+  if here and config.SITES[here] and sites.alive(here) and not sites.is_mother(here) then return here end
+  -- Sonst eine der lebenden Mütter (User: „von den zwei Haupt-Hives kommen die Schiffe am Anfang“).
+  local mothers = sites.mothers()
+  if #mothers > 0 then return mothers[math.random(#mothers)] end
   for _, parent in ipairs(config.HIVE_ORDER) do
     if sites.alive(parent) then return parent end
   end
@@ -50,9 +53,13 @@ end
 function threat.ship_name(kind) return {"?", {"nomad-hive-ship." .. kind}, kind} end
 local ship_name = threat.ship_name
 
--- Stufen extra für Schiffe dieses Hives (Mütter: prod_bonus, sonst tier_bonus).
-local function prod_bonus(parent)
+-- Stufen extra für Schiffe dieses Hives (Mütter: prod_bonus, sonst tier_bonus). Eine Mutter, die die Force noch
+-- nicht aufgedeckt hat, baut mild (0) – sonst schickte der Haupt-Hive schon am Anfang Kriegsschiffe.
+local function prod_bonus(parent, force)
   local def = config.SITES[parent] or {}
+  if force and sites.is_mother(parent) and not force.is_space_location_unlocked(sites.location(parent)) then
+    return 0
+  end
   return def.prod_bonus or def.tier_bonus or 0
 end
 
@@ -91,7 +98,7 @@ local function schedule(force, tech)
     if planet and hive then
       local count = s.threat_count[force.index] or 0
       s.threat_count[force.index] = count + 1
-      local tier = trig.tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive)
+      local tier = trig.tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force)
       tier = math.max(1, math.min(tier, #config.TIERS))
       schedule_invasion(force, trig.invasion, hive, config.TIERS[tier], config.ticks(trig.prep * 3600), tech, nil, planet)
       return
@@ -105,7 +112,7 @@ local function schedule(force, tech)
   local count = s.threat_count[force.index] or 0
   local tier = trig.tier
   if not trig.fixed then
-    tier = tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive)
+    tier = tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force)
   end
   tier = math.max(1, math.min(tier, #config.TIERS))
   local kind = config.TIERS[tier]
@@ -169,16 +176,17 @@ local function idle_tick()
           local st = per[parent]
           if not st then
             local location = sites.location(parent)
-            if force.is_space_location_unlocked(location) or platform_near(force, parent) then
-              local bonus = prod_bonus(parent)
+            if sites.is_mother(parent) or force.is_space_location_unlocked(location) or platform_near(force, parent) then
+              local bonus = prod_bonus(parent, force)
               st = {since = game.tick,
                 next_at = game.tick + math.floor(config.ticks(rand_minutes(cfg.first)) * (1 - cfg.faster * bonus))}
               per[parent] = st
             end
           end
           if st and not st.busy and game.tick >= st.next_at then
-            local bonus = prod_bonus(parent)
-            local tier = 1 + bonus + math.floor((game.tick - st.since) / config.ticks(cfg.age_step))
+            local bonus = prod_bonus(parent, force)
+            local age = math.min(cfg.age_max, math.floor((game.tick - st.since) / config.ticks(cfg.age_step)))
+            local tier = 1 + bonus + age
             tier = math.max(1, math.min(tier, #config.TIERS))
             local kind = config.TIERS[tier]
             local prep = config.ticks(rand_minutes(cfg.prep))

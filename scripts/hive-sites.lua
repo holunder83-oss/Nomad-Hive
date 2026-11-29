@@ -471,7 +471,8 @@ local function colonize_tick()
     local ms = st.mothers[m]
     if not ms then
       for _, f in pairs(forces()) do
-        if f.is_space_location_unlocked(sites.location(m)) then
+        -- Mütter sind aktiv, sobald die Hive eine Force entdeckt hat (Nomad: sofort, sonst ab dem ersten Abflug).
+        if ships.discovered(f) then
           ms = {next_at = game.tick + rand_minutes(cfg.first)}
           st.mothers[m] = ms
           break

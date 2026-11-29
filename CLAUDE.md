@@ -373,3 +373,11 @@
   zielt auf Schiffe an Gleba; im Zeitraffer stapeln sich Schiffe (Verweildauer ungeteilt) – im Spiel nicht.
 - Gefunden und behoben: Missionen wären schon 1–1,5 h nach Spielstart gekommen → jetzt erst, wenn eine Mutter wach ist.
 - Per Skript erforschte Techniken (research_recursive, Nomad-Startforschung) lösen keine Angriffe aus (gewollt).
+
+## Mütter von Anfang an aktiv (User, 2026-11-29: „die 2 Haupt-Hives sollten von Anfang an aktiv sein“)
+- Mütter wachen auf, sobald die Hive eine Force entdeckt hat (Nomad: sofort; ohne: erster Abflug), nicht erst beim
+  Aufdecken: Kolonien 2–3 h danach, eigene Fertigung beider Mütter nach dem Startkampf, Missionen ab dann.
+- Forschungs-Angriffe: Kolonie am Planeten des Schiffs, sonst zufällig eine der lebenden Mütter.
+- Eine Mutter, die die Force noch nicht aufgedeckt hat, baut mild (prod_bonus 0); erst aufgedeckt voll (Haupt-Hive 3).
+- Alter macht Schiffe stärker, aber höchstens +3 Stufen (config.IDLE.age_max) – vorher kamen nach ~1 Tag nur noch
+  Calamity-Schiffe. Headless (Nomad): Startkampf nach 2 min (Zeitraffer), dann Späher/Plünderer von Gleba und Haupt-Hive.
