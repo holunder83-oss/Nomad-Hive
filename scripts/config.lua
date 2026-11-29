@@ -178,13 +178,13 @@ local config = {
   -- Hive-Orte (nh-hive-<planet>): Art der Wachstation im Orbit und der Basis am Boden. Zum Test: SW-Gunship.
   -- Je Art eine Liste: die erste vorhandene zählt (Space-Warfare-Schiffe nur lokal, sonst Platzhalter).
   SITES = {
-    nauvis   = {station = {"sw-drone", "class:corvette", "scout"}, base = {"sw-gunship", "raider"}, tier_bonus = 0},
-    vulcanus = {station = {"sw-gunship", "class:frigate", "raider"}, base = {"sw-ambusher", "warship"}, tier_bonus = 1},
-    gleba    = {station = {"sw-ambusher", "class:destroyer", "raider"}, base = {"sw-inquisitor", "class:destroyer", "warship"}, tier_bonus = 1,
+    nauvis   = {station = {"class:corvette", "scout"}, base = {"raider"}, tier_bonus = 0},
+    vulcanus = {station = {"class:frigate", "raider"}, base = {"warship"}, tier_bonus = 1},
+    gleba    = {station = {"class:destroyer", "raider"}, base = {"class:destroyer", "warship"}, tier_bonus = 1,
                 prod_bonus = 0},
-    fulgora  = {station = {"sw-inquisitor", "class:destroyer", "warship"}, base = {"sw-enforcer", "warship"}, tier_bonus = 2},
-    aquilo   = {station = {"sw-enforcer", "class:cruiser", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
-    prime    = {station = {"sw-catastrophe", "class:cruiser", "warship"}, base = {"sw-catastrophe", "class:cruiser", "warship"}, tier_bonus = 4,
+    fulgora  = {station = {"class:destroyer", "warship"}, base = {"warship"}, tier_bonus = 2},
+    aquilo   = {station = {"class:cruiser", "warship"}, base = {"warship"}, tier_bonus = 3},
+    prime    = {station = {"class:cruiser", "warship"}, base = {"class:cruiser", "warship"}, tier_bonus = 4,
                 prod_bonus = 3},
     default  = {station = {"raider"}, base = {"warship"}, tier_bonus = 1}
   },
@@ -237,7 +237,7 @@ local config = {
   -- Start klein (seed/station), wachsen mit den Baudrohnen. Entdecken: alle `scan_every` je versteckter Kolonie
   -- base_chance + per_radar × Radare der Force auf dem Planeten (höchstens max_chance); Satellit dort = sicher.
   COLONY = {first = {120, 180}, again = {240, 360}, travel = 10 * 3600, cooldown = 6 * 60 * 3600,
-    seed = {"class:scout", "scout"}, station = {"sw-drone", "class:scout", "scout"}, ship = {"class:corvette", "raider"},
+    seed = {"class:scout", "scout"}, station = {"class:scout", "scout"}, ship = {"class:corvette", "raider"},
     scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6},
   -- Missionen (Hive-Signal Alpha … Zeta): solange eine Mutter lebt, öffnet sich alle `every` Minuten (Zeitraffer
   -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
@@ -246,7 +246,7 @@ local config = {
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
   LOOK = {["mission-1"] = "nauvis", ["mission-2"] = "vulcanus", ["mission-3"] = "gleba", ["mission-4"] = "fulgora",
     ["mission-5"] = "aquilo", ["mission-6"] = "nauvis", prime = "vulcanus"},
-  MISSION = {first = {60, 90}, every = {120, 180}, max_open = 2, cooldown = 2 * 60 * 3600,
+  MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
     seed = {"class:frigate", "breaker", "raider"}, station = {"class:corvette", "scout"}, loot = {{name = "nh-hive-data", count = 30}}},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
@@ -300,9 +300,7 @@ if ok and type(sw) == "table" then
 end
 
 -- Space-Warfare-Schiffe (nur lokal) verlaengern die Stufenleiter der Angriffe nach oben.
-for _, kind in pairs{"sw-gunship", "sw-ambusher", "sw-inquisitor", "sw-enforcer", "sw-calamity"} do
-  if config.SHIPS[kind] then config.TIERS[#config.TIERS + 1] = kind end
-end
+-- (Space-Warfare-Schiffe werden nicht mehr automatisch benutzt; mit /nh-ship sw-<name> weiter testbar.)
 
 -- Eintrag oder Liste auflösen: erster vorhandener Name; "class:<k>" = zufälliger Entwurf dieser Klasse.
 -- Nur zur Laufzeit aufrufen (math.random).

@@ -353,7 +353,35 @@ local function defend(parent, site)
 end
 
 -- Alte Spielstände nachziehen (einmal je Mod-Version): Felder, die frühere Versionen noch nicht kannten.
+-- Einmalig: Hive-Orte, die noch mit alten Entwürfen (Space Warfare, Platzhalter) gebaut wurden, mit den
+-- Generator-Basen neu aufbauen (User: „die alten Hives sind immer noch drin“). Oberfläche löschen geht erst zum
+-- Tick-Ende, deshalb wird im nächsten Durchlauf neu gebaut.
+local function rebuild_old()
+  storage.nh_rebuild = storage.nh_rebuild or {}
+  if not storage.nh_rebuild_done then
+    storage.nh_rebuild_done = true
+    for parent, site in pairs(data()) do
+      local def = site.base_kind and config.SHIPS[site.base_kind]
+      if site.base_built and not site.destroyed and not (def and def.class == "base") then
+        if site.station and site.station.valid then ships.remove(site.station) end
+        local planet = game.planets[sites.location(parent)]
+        data()[parent] = nil
+        if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+        storage.nh_rebuild[parent] = true
+      end
+    end
+  end
+  for parent in pairs(storage.nh_rebuild) do
+    local planet = game.planets[sites.location(parent)]
+    if planet and not planet.surface then
+      storage.nh_rebuild[parent] = nil
+      sites.ensure(parent)
+    end
+  end
+end
+
 local function migrate()
+  rebuild_old()
   local version = script.active_mods["nomad-hive"]
   if storage.nh_migrated == version then return end
   storage.nh_migrated = version
