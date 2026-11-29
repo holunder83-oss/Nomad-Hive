@@ -137,7 +137,8 @@ local config = {
   LASER_ENERGY = 500000,
   LASER_SPEED = 1.5,
   -- Munition der Hive nach Munitionsart.
-  HIVE_AMMO = {bullet = "firearm-magazine", rocket = "rocket", ["nh-mortar"] = "nh-breaker-shell", railgun = "railgun-ammo"},
+  HIVE_AMMO = {bullet = "firearm-magazine", rocket = "rocket", ["nh-mortar"] = "nh-breaker-shell", railgun = "railgun-ammo",
+    ["cannon-shell"] = "cannon-shell", ["shotgun-shell"] = "shotgun-shell"},  -- Kanonen-/Schrot-Türme aus Mods
 
   -- Schilde: SHIELD_JOULES Energie je abgefangenem Schadenspunkt, Speicher je Generator SHIELD_CAP (+25 % je
   -- Stufe Schildkapazitaet), Radius SHIELD_RADIUS (+2 je Stufe Schildreichweite). Ausgefallener Schild startet
