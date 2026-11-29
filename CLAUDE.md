@@ -403,3 +403,12 @@
   Notlösung assist (90 s) bleibt. Fundament auf dem Ammoniak-Ozean weiter ungeklärt.
 - Testumgebung: Die Junctions nomad-hive/nomad im Test-Mod-Ordner können verschwinden („Missing required dependency
   nomad-hive“) → mit New-Item -ItemType Junction neu anlegen.
+
+## Weg zur veröffentlichbaren 1.0 (User, 2026-11-29)
+- Mod-Seite: config.resolve – Listen in TIERS/SITES/COLONY/MISSION, "class:<scout|corvette|frigate|destroyer|cruiser>"
+  = zufälliger Generator-Entwurf, SW-Namen zuerst (nur lokal), Platzhalter zuletzt. Meldungen zeigen `title` bzw.
+  Locale [nomad-hive-ship]. Release-Test ohne test-ships (Ordner kurz umbenannt): fehlerfrei, alle Hives/Stationen/
+  Angriffe aus Generator-Klassen; Mutter-Basen aber nur ein Schiff groß (Gleba 192, Haupt-Hive 223 Gebäude).
+- Vom Generator (andere Sitzung, per SendMessage angefragt): Basen (mother gleba/vulcanus, colony je Planet, mission),
+  5–10 Wachstums-Bauteile, locale/de|en/ship-designs.cfg, keine SW-Inhalte.
+- Danach: Zip ohne test-ships/, tools/, .git (Build-Skript fehlt noch), info.json-Beschreibung, Bild, Mod-Portal.
