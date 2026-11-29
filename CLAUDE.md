@@ -56,7 +56,7 @@
   server_save geht im Test nicht).
 - Gefunden und behoben: Hubs fingen Kugeln ab und konnten sterben (Schiff weg) → Hubs nehmen keinen Schiffskampf-
   Schaden (combat.on_hub_damaged, nur Treffer ohne Verursacher; Enterer dürfen). Späher-Aufbau jetzt an den Ecken
-  um den Hub. Hive-Feuerrate pro Schiff ire_rate (Späher 0,4). Angreifer ziehen nach duration auch im Kampf ab.
+  um den Hub. Hive-Feuerrate pro Schiff fire_rate (Späher 0,4). Angreifer ziehen nach duration auch im Kampf ab.
   Mauern fangen Gatling-Kugeln ab (Richtung pro Kampf zufällig, in der Startmeldung).
 
 ## Arbeitsweise
@@ -64,19 +64,16 @@
 
 ## Waffen und Schilde im Schiffskampf (2026-11-28)
 - **Mauerbrecher-Mörser** (prototypes/mortar.lua, scripts/mortar.lua, Wunsch des Users: Mauern sonst zu OP):
-  Gatling-Kopie 
-h-breaker-mortar, Munition 
-h-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
+  Gatling-Kopie nh-breaker-mortar, Munition nh-breaker-shell (2 Stahl + 2 Sprengstoff), Forschung nach
   Sprengstoff + Militär 2. Im Kampf alle 4 s eine Granate im Bogen (Artillerie-Projektil) auf eine Mauer ±4 Felder,
   Skript-Schaden im Radius 3: Mauern/Tore 300, sonst 30, Hubs nie. Zwei Projektile (Spieler/Hive) für die Force.
-  Hive-Schiff reaker (2 Mörser + 2 Gatlings).
-- **Railgun** (Space-Age-Turm, Munition 
-ailgun-ammo): alle 5 s ein Schuss in gerader Linie aus der Richtung des
+  Hive-Schiff breaker (2 Mörser + 2 Gatlings).
+- **Railgun** (Space-Age-Turm, Munition railgun-ammo): alle 5 s ein Schuss in gerader Linie aus der Richtung des
   Gegners durch alles hindurch (1200 je Gebäude, Hubs nicht), markierte Ziele zuerst, sichtbare Linie.
 - **Flammenwerfer**: im Fernkampf nicht (User einverstanden), wirkt auf dem eigenen Schiff normal gegen Enterer.
   Tesla-Turm ist electric-turret und schießt wie ein Laser.
 - **Schilde** (prototypes/shield.lua, scripts/shields.lua, Wunsch des User): Schild-Akku (50 MJ) und großer
-  Schild-Kondensator (500 MJ, eigene Forschung nach Kapazität 3) = Akkus mit 	ertiary, Ausgabe 0 → laden nur aus
+  Schild-Kondensator (500 MJ, eigene Forschung nach Kapazität 3) = Akkus mit tertiary, Ausgabe 0 → laden nur aus
   Überschuss. Schildgenerator (Radar-Look, EEI 100 kW Eigenbedarf) schützt einen Kreis (Radius 12, +2 je Stufe
   „Schildreichweite“ 1–3); eigener Speicher 20 MJ (+25 % je Stufe „Schildkapazität“ 1–3). Jede Sekunde wird der
   Schiffsakku gleichmäßig auf die Generatoren verteilt. Treffer (Geschosse ohne Verursacher, Railgun, Mörser) zahlt
@@ -133,18 +130,16 @@ ailgun-ammo): alle 5 s ein Schuss in gerader Linie aus der Richtung des
 - Angriffe nach Forschung, Stationen (Mini-Boss vor Gleba, Hive), Invasionen, eigene Schiffsentwürfe, Hive-Schilde.
 
 ## Angriffe nach Forschung, Beute, Entdeckung (2026-11-28)
-- scripts/threat.lua: on_research_finished (nicht y_script, einmal pro Force/Tech) → Chat „Ein neues
+- scripts/threat.lua: on_research_finished (nicht by_script, einmal pro Force/Tech) → Chat „Ein neues
   Hive-Schiff beginnt mit der Fertigung“ + Ton, Erinnerung bei halber Zeit und 1 min vorher, dann ships.spawn
   beim größten Schiff der Force im Orbit (sonst warten). Auslöser/Stufen/Vorlauf in config.TRIGGERS, Stufen
-  config.TIERS = scout, raider, breaker, warship; +1 Stufe je 4 erlebte Angriffe (außer ixed, Gießerei).
-  Kampf-Fenster zeigt laufende Fertigungen. Befehle /nh-threat <tech>, /nh-skip; Remote 	rigger, skip,
+  config.TIERS = scout, raider, breaker, warship; +1 Stufe je 4 erlebte Angriffe (außer fixed, Gießerei).
+  Kampf-Fenster zeigt laufende Fertigungen. Befehle /nh-threat <tech>, /nh-skip; Remote trigger, skip,
   set_time_scale.
-- Einstellung 
-h-time-scale (runtime-global, Standard 1): teilt Startkampf-Wartezeit und Vorlauf
+- Einstellung nh-time-scale (runtime-global, Standard 1): teilt Startkampf-Wartezeit und Vorlauf
   (config.ticks), **nicht** die Verweildauer der Hive-Schiffe (sonst ziehen sie im Test ab, bevor sie fallen).
   Andere Mods dürfen die Einstellung nicht schreiben → Remote set_time_scale.
-- Neue Platzhalter: 
-aider (6 Gatlings, 1 Raketenturm, Hangar), warship (8 Gatlings, 2 Raketen, 2 Mörser,
+- Neue Platzhalter: raider (6 Gatlings, 1 Raketenturm, Hangar), warship (8 Gatlings, 2 Raketen, 2 Mörser,
   Railgun, 2 Hangars).
 - **Beute** (prototypes/loot.lua): Hive-Kern (Späher 2, Mauerbrecher 5, Plünderer 6, Kriegsschiff 20) →
   Rezept „Hive-Kern analysieren“ (ab Start, Assembler 2+, 30 s) → 5 Hive-Daten. Erste Hive-Daten lösen die
@@ -154,8 +149,8 @@ aider (6 Gatlings, 1 Raketenturm, Hangar), warship (8 Gatlings, 2 Raketen, 2 Mö
   losfliegt (on_space_platform_changed_state → on_the_path, Meldung). Vorher erforschte Auslöser werden gemerkt
   und nach der Entdeckung eingeplant. Startkampf zählt erst ab Entdeckung.
 - Richtung im Schiffskampf jetzt gegenüber (User: „meine Schüsse kommen von hinten, seine von rechts“).
-- **Schiffs-Generator** (andere Claude-Sitzung, 	ools/shipgen/, erzeugt scripts/ship-designs.lua): Einträge
-  werden in config.SHIPS gemischt; uild() kann 	ile_rows = {u0, v0, rows} und entities = {{name, u, v,
+- **Schiffs-Generator** (andere Claude-Sitzung, tools/shipgen/, erzeugt scripts/ship-designs.lua): Einträge
+  werden in config.SHIPS gemischt; build() kann tile_rows = {u0, v0, rows} und entities = {{name, u, v,
   direction}}; Strommasten werden nach dem Bau verkabelt. Diese Dateien gehören der anderen Sitzung.
 - **Generator pausiert (User, 2026-11-29):** erst alle Nomad-Hive-Gebäude fertig bauen, dann den Generator
   einmal darauf anpassen (sonst ständig nachführen). Bis dahin tools/shipgen/ nicht weiterentwickeln.
