@@ -51,8 +51,14 @@ function gui.build(player)
   for _, r in pairs(sats.report(player.force)) do
     local text = r.scanning and {"nomad-hive.gui-sat-scanning", {"space-location-name." .. r.location}}
       or {"nomad-hive.gui-sat", {"space-location-name." .. r.location}, string.format("%.1f", r.hours)}
-    local label = inner.add{type = "label", caption = text}
+    local row = inner.add{type = "flow", direction = "horizontal"}
+    row.style.vertical_align = "center"
+    local label = row.add{type = "label", caption = text}
     if r.danger then label.style.font_color = {r = 1, g = 0.4, b = 0.3} end
+    local spacer = row.add{type = "empty-widget"}
+    spacer.style.horizontally_stretchable = true
+    row.add{type = "button", caption = {"nomad-hive.gui-sat-control"}, tooltip = {"nomad-hive.gui-sat-control-tooltip"},
+      tags = {nh = "sat_control", location = r.location}}
     for _, name in pairs(r.ships) do
       inner.add{type = "label", caption = {"nomad-hive.gui-sat-ship", name}}
     end
@@ -104,6 +110,10 @@ function gui.on_click(event)
   local tags = element.tags
   if not (tags and tags.nh) then return end
   local player = game.get_player(event.player_index)
+  if tags.nh == "sat_control" then
+    if player then sats.take_control(player, tags.location) end
+    return
+  end
   local enemy = platform_by_index(tags.platform)
   if not (player and enemy) then return end
   if tags.nh == "view" or tags.nh == "aim" then

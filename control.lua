@@ -34,6 +34,7 @@ script.on_configuration_changed(hive_force)
 
 script.on_nth_tick(config.FIRE_TICKS, function(event)
   combat.tick()
+  sats.move()
   if event.tick % 300 == 0 then invasions.regroup() end
   threat.tick()
   if event.tick % 300 == 0 then
@@ -68,7 +69,10 @@ local function on_aim(event, clear)
   elseif n == 0 then player.print({"nomad-hive.aim-cleared"})
   else player.print({"nomad-hive.aim-set", n}) end
 end
-script.on_event(defines.events.on_player_selected_area, function(event) on_aim(event, false) end)
+script.on_event(defines.events.on_player_selected_area, function(event)
+  if sats.on_selected(event) then return end
+  on_aim(event, false)
+end)
 script.on_event(defines.events.on_player_alt_selected_area, function(event) on_aim(event, true) end)
 
 -- Konsole (Admins): /nh-ship <art> holt ein Hive-Schiff an den Ort des Schiffs, auf dem man steht.

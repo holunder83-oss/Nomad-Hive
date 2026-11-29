@@ -409,7 +409,12 @@ local function radar_chance(force, planet)
   local cfg = config.COLONY
   local surface = game.surfaces[planet]
   local radars = surface and surface.valid and surface.count_entities_filtered{type = "radar", force = force} or 0
-  return math.min(cfg.max_chance, cfg.base_chance + radars * cfg.per_radar)
+  local bonus = 0
+  for i = 1, 2 do
+    local t = force.technologies["nh-sat-signal-" .. i]
+    if t and t.researched then bonus = bonus + config.SAT_SIGNAL_BONUS end
+  end
+  return math.min(cfg.max_chance + bonus, cfg.base_chance + radars * cfg.per_radar + bonus)
 end
 
 -- Entdeckt die Force etwas am Planeten? Satellit sicher, sonst Radar-Würfel.

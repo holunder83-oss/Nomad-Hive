@@ -333,3 +333,14 @@
   der anderen Sitzung).
 - Headless: Mission öffnet sich und wächst; zerstört → 110 Beutehaufen, Ort von der Karte. Achtung Test:
   Der erste Termin wird bei Tick 0 geplant, ein später gesetzter Zeitraffer gilt erst ab dem nächsten.
+
+## Satellit 2.0 (User, 2026-11-29: „scannt langsam die ganze Karte, von Hand steuerbar, Upgrades“)
+- Augen nh-satellite-eye-<optik 1–4>-<scan 1–3> (prototypes/satellite.lua): Live-Radius 3/4/6/8 Chunks,
+  Sektor-Scan 40 Chunks wie ein Radar (300 kW, 20/10/5 MJ je Sektor). satellites.tick tauscht das Auge, wenn die
+  Forschung es verlangt (headless geprüft: 1-1 → 3-2 nach Optik 2 + Scan 1).
+- Forschungen (nach nh-recon-satellite): nh-sat-optics-1..3, nh-sat-drive-1..3 (Steuer-Tempo config.SAT_SPEED
+  20/40/70/110 Felder/s), nh-sat-scan-1..2, nh-sat-signal-1..2 (+10 % je Stufe auf die Kolonie-Entdeckung).
+- Steuern: Knopf „Steuern“ im Kampf-Fenster je Satellit → Fernansicht + Werkzeug nh-satellite-control; Klick auf
+  die Karte setzt das Ziel, sats.move (jede Sekunde, aus control.lua) setzt das Auge schrittweise neu.
+  In control.lua zwei eigene Zeilen (selected_area → sats.on_selected, FIRE_TICKS → sats.move), per
+  hash-object gestagt. Steuern headless nicht testbar (keine Auswahl-Ereignisse) – im Spiel prüfen.

@@ -36,7 +36,7 @@ eye.energy_usage = "1W"
 eye.energy_per_sector = "1J"
 eye.energy_per_nearby_scan = "1J"
 eye.max_distance_of_sector_revealed = 0
-eye.max_distance_of_nearby_sector_revealed = 12  -- 25 x 25 Chunks = 800 x 800 Felder live
+eye.max_distance_of_nearby_sector_revealed = 3
 eye.pictures = EMPTY
 eye.integration_patch = nil
 eye.water_reflection = nil
@@ -47,9 +47,71 @@ eye.corpse = nil
 eye.dying_explosion = nil
 eye.damaged_trigger_effect = nil
 
+-- Augen je Stufe (Live-Radius lässt sich nur beim Laden festlegen): Optik 1–4 (Live-Radius 3/4/6/8 Chunks) ×
+-- Weitwinkel 1–3 (langsamer Sektor-Scan über 40 Chunks, Stufe 2/3 doppelt/vierfach so schnell).
+-- Name nh-satellite-eye-<optik>-<scan>; scripts/satellites.lua tauscht das Auge nach Forschung.
+local OPTICS = {3, 4, 6, 8}
+local SCAN = {"20MJ", "10MJ", "5MJ"}
+local eyes = {}
+for o, live in ipairs(OPTICS) do
+  for s, per in ipairs(SCAN) do
+    local e = table.deepcopy(eye)
+    e.name = "nh-satellite-eye-" .. o .. "-" .. s
+    e.max_distance_of_nearby_sector_revealed = live
+    e.max_distance_of_sector_revealed = 40
+    e.energy_usage = "300kW"
+    e.energy_per_sector = per
+    e.energy_per_nearby_scan = "1J"
+    eyes[#eyes + 1] = e
+  end
+end
+data:extend(eyes)
+
+local CONTROL_ICON = {{icon = "__base__/graphics/icons/satellite.png", tint = PURPLE}}
+
+-- Forschungen: Optik, Antrieb, Weitwinkel, Signalanalyse.
+local function sat_tech(name, level, count, prereq, icon_tint)
+  return {
+    type = "technology",
+    name = name .. "-" .. level,
+    icons = {{icon = "__base__/graphics/technology/rocket-silo.png", icon_size = 256, tint = icon_tint}},
+    effects = {},
+    prerequisites = {prereq},
+    unit = {
+      count = count,
+      ingredients = {
+        {"automation-science-pack", 1}, {"logistic-science-pack", 1}, {"chemical-science-pack", 1},
+        {"space-science-pack", 1}
+      },
+      time = 30
+    },
+    upgrade = true
+  }
+end
+local techs = {}
+for _, t in pairs{{"nh-sat-optics", 3, {r = 0.6, g = 0.8, b = 1}}, {"nh-sat-drive", 3, {r = 1, g = 0.7, b = 0.4}},
+  {"nh-sat-scan", 2, {r = 0.6, g = 1, b = 0.6}}, {"nh-sat-signal", 2, {r = 1, g = 0.5, b = 0.8}}} do
+  for level = 1, t[2] do
+    techs[#techs + 1] = sat_tech(t[1], level, 200 * level, level == 1 and "nh-recon-satellite" or (t[1] .. "-" .. (level - 1)), t[3])
+  end
+end
+data:extend(techs)
+
 data:extend{
   launcher,
   eye,
+  {
+    type = "selection-tool",
+    name = "nh-satellite-control",
+    icons = CONTROL_ICON,
+    subgroup = "spawnables",
+    order = "z[nomad-hive]-b[satellite-control]",
+    stack_size = 1,
+    flags = {"only-in-cursor", "not-stackable", "spawnable"},
+    hidden = true,
+    select = {border_color = {r = 0.75, g = 0.45, b = 1}, cursor_box_type = "entity", mode = {"nothing"}},
+    alt_select = {border_color = {r = 0.75, g = 0.45, b = 1}, cursor_box_type = "entity", mode = {"nothing"}}
+  },
   {
     type = "item",
     name = "nh-satellite-launcher",

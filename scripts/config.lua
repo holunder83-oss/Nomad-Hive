@@ -239,7 +239,8 @@ local config = {
   SAT_WARN = 30 * 60 * 60,
   SAT_SCAN = 5 * 60 * 60,
   SAT_SHOT_DOWN = 2 * 60 * 60,
-  SAT_RADIUS_CHUNKS = 12  -- wie max_distance_of_nearby_sector_revealed des Auges (prototypes/satellite.lua)
+  SAT_SPEED = {20, 40, 70, 110},  -- Felder je Sekunde beim Steuern, je Stufe Antrieb (0–3)
+  SAT_SIGNAL_BONUS = 0.1          -- Signalanalyse: +10 % Entdeckungs-Chance je Stufe (Kolonien)
 }
 
 -- Wartezeiten durch den Zeitraffer der Einstellung `nh-time-scale` teilen (Test: z. B. 60 = 60-mal schneller).

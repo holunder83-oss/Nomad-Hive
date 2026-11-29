@@ -9,7 +9,25 @@ local sites = require("scripts.hive-sites")
 
 local sats = {}
 
-local LAUNCHER, ITEM, EYE = "nh-satellite-launcher", "nh-recon-satellite", "nh-satellite-eye"
+local LAUNCHER, ITEM = "nh-satellite-launcher", "nh-recon-satellite"
+local TOOL = "nh-satellite-control"
+
+-- Stufe einer Forschungsreihe (0 = nichts erforscht).
+local function level(force, name, max)
+  local l = 0
+  for i = 1, max do
+    local t = force.technologies[name .. "-" .. i]
+    if t and t.researched then l = i end
+  end
+  return l
+end
+
+-- Auge passend zu den Forschungen der Force.
+local function eye_name(force)
+  return "nh-satellite-eye-" .. (1 + level(force, "nh-sat-optics", 3)) .. "-" .. (1 + level(force, "nh-sat-scan", 2))
+end
+local function speed(force) return config.SAT_SPEED[1 + level(force, "nh-sat-drive", 3)] end
+function sats.signal_bonus(force) return level(force, "nh-sat-signal", 2) * config.SAT_SIGNAL_BONUS end
 
 local function data()
   storage.nh_sats = storage.nh_sats or {}
@@ -35,9 +53,8 @@ local function deploy(force, platform, location)
   local pos = {x = 0, y = 0}
   local site = parent and sites.get(parent)
   if site and site.base_at then pos = {x = site.base_at.x + (site.no_land or 60) + 20, y = site.base_at.y} end
-  -- Das Radar deckt nur erzeugte Chunks auf: ganzen Bereich erzeugen lassen (im Hintergrund).
-  surface.request_to_generate_chunks(pos, config.SAT_RADIUS_CHUNKS)
-  local eye = surface.create_entity{name = EYE, position = pos, force = force}
+  surface.request_to_generate_chunks(pos, 4)
+  local eye = surface.create_entity{name = eye_name(force), position = pos, force = force}
   if not eye then return false end
   eye.destructible = false
   local s = {
@@ -60,6 +77,65 @@ local function lose(k, s, message)
     force.print({message, loc_name(s.location)})
     force.play_sound{path = "utility/alert_destroyed"}
   end
+end
+
+-- Auge an eine neue Stelle setzen (neu erzeugen; Radare lassen sich nicht zuverlässig teleportieren).
+local function place_eye(s, pos, name)
+  local old = s.eye
+  local surface = old.surface
+  local force = old.force
+  surface.request_to_generate_chunks(pos, 2)
+  local eye = surface.create_entity{name = name or old.name, position = pos, force = force}
+  if not eye then return false end
+  eye.destructible = false
+  old.destroy()
+  s.eye = eye
+  return true
+end
+
+-- Jede Sekunde: gesteuerte Satelliten fliegen ein Stück zum Ziel (Antrieb-Forschung = schneller).
+function sats.move()
+  for _, s in pairs(data()) do
+    if s.dest and s.eye and s.eye.valid then
+      local p = s.eye.position
+      local dx, dy = s.dest.x - p.x, s.dest.y - p.y
+      local d = math.sqrt(dx * dx + dy * dy)
+      local step = speed(s.eye.force)
+      if d <= step then
+        place_eye(s, s.dest)
+        s.dest = nil
+      else
+        place_eye(s, {x = p.x + dx / d * step, y = p.y + dy / d * step})
+      end
+    end
+  end
+end
+
+-- Steuer-Werkzeug: Klick/Ziehen auf der Karte → der Satellit über diesem Planeten fliegt dorthin.
+function sats.on_selected(event)
+  if event.item ~= TOOL then return false end
+  local player = game.get_player(event.player_index)
+  local surface = event.surface
+  local planet = surface and surface.planet and surface.planet.name or (surface and surface.name)
+  local s = player and planet and data()[key(player.force, planet)]
+  if not (s and s.eye and s.eye.valid) then
+    if player then player.print({"nomad-hive.sat-no-satellite"}) end
+    return true
+  end
+  local a = event.area
+  s.dest = {x = (a.left_top.x + a.right_bottom.x) / 2, y = (a.left_top.y + a.right_bottom.y) / 2}
+  player.print({"nomad-hive.sat-moving", loc_name(s.location),
+    string.format("%d, %d", math.floor(s.dest.x), math.floor(s.dest.y))})
+  return true
+end
+
+-- Knopf im Kampf-Fenster: Fernansicht über dem Satelliten, Steuer-Werkzeug in die Hand.
+function sats.take_control(player, location)
+  local s = data()[key(player.force, location)]
+  if not (s and s.eye and s.eye.valid) then return end
+  player.set_controller{type = defines.controllers.remote, surface = s.eye.surface, position = s.eye.position}
+  player.clear_cursor()
+  if player.cursor_stack then player.cursor_stack.set_stack{name = TOOL} end
 end
 
 -- Alle 5 s: Startrampen aussetzen lassen, Scan, Abschuss, Verschleiß.
@@ -95,6 +171,8 @@ function sats.tick()
     elseif game.tick >= s.ends_at then
       lose(k, s, "nomad-hive.sat-failed")
     else
+      local want = eye_name(force)
+      if s.eye.name ~= want then place_eye(s, s.eye.position, want) end
       if not s.warned and game.tick >= s.ends_at - config.SAT_WARN then
         s.warned = true
         force.print({"nomad-hive.sat-failing", loc_name(s.location), tostring(math.ceil(config.SAT_WARN / 3600))})
