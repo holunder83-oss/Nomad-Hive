@@ -190,6 +190,7 @@ local config = {
     ship_distance = {40, 80},         -- Abstand des Landeplatzes zu deinen Gebaeuden (+ Schiffsgroesse)
     land_wait = 45 * 60,              -- bis das Schiff unten ist (T.H.U.D-Abstieg)
     survivors = 6, wave = 2, wave_every = 90 * 60, max_units = 40,
+    stuck_ticks = 20 * 60,            -- Trupp 20 s ohne Bewegung und ohne Kampf = festgefahren, neues Ziel
     squad = 3,                        -- Einheiten je Trupp, wenn sie sich neue Ziele suchen
     search = {40, 120, 300, 1000, 3000, 10000},  -- Suchradien nach Zielen, nacheinander (klein = schnell)
     crash_loot = {{name = "nh-hive-core", count = 5}},

@@ -225,5 +225,10 @@
   ~2 min. Neutrale Force lässt sich nicht zum Feind machen (set_cease_fire wirkungslos) – nicht nötig.
   Invasions-Befehl meldet Gründe (invasion-fail-*), Anker = jedes feste Bauwerk der Force. Wracks der Kapseln
   gehören der Hive.
+- **Festhängende Trupps** (User: „viele stecken nach dem ersten Gebäude fest“): regroup erfasst jetzt alle
+  Hive-Einheiten auf Spieler-Planeten (nicht nh-hive-*, keine Plattformen), nicht nur gemerkte. Trupps in
+  storage.nh_squads (Gruppe, Ziel, letzte Bewegung); frei = keine Gruppe, Gruppe fertig/ohne Befehl, Ziel weg, oder
+  20 s ohne Bewegung und ohne Kampf (stuck_ticks) → Gruppe auflösen, neu verteilen. Headless: dichte Ofen-/Band-
+  Blöcke an zwei Orten (220 Felder auseinander, 182 Öfen, 364 Bänder) von 18 Einheiten in 10 min ganz zerstört.
 - Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.

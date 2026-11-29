@@ -137,30 +137,65 @@ local function attack(surface, units, from, taken)
     group.set_command{type = defines.command.attack, target = target, distraction = defines.distraction.by_enemy}
   end
   group.start_moving()
+  -- Trupp merken: Ziel und letzte Bewegung, damit regroup festhängende Trupps erkennt.
+  storage.nh_squads = storage.nh_squads or {}
+  storage.nh_squads[group.unique_id] = {group = group, target = target, military = military,
+    pos = group.position, since = game.tick}
 end
 inv.attack = attack
 
--- Alle 5 s: Hive-Einheiten der Invasionen ohne Gruppe suchen sich ein neues Ziel (sonst stünden Kapsel-
--- Einheiten nach ihrem ersten Angriff herum).
+-- Ist dieser Trupp fertig oder hängt er fest? (Ziel weg, Auftrag beendet, oder 20 s nicht bewegt, ohne zu kämpfen.)
+local FIGHTING = {[defines.group_state.attacking_target] = true, [defines.group_state.attacking_distraction] = true}
+local function squad_done(group)
+  if not (group and group.valid) then return true end
+  if group.state == defines.group_state.finished or group.state == defines.group_state.wander_in_group
+    or not group.command then return true end
+  local sq = storage.nh_squads and storage.nh_squads[group.unique_id]
+  if not sq then return true end  -- fremde Gruppe (z. B. alte Welle): übernehmen
+  if not sq.military and not (sq.target and sq.target.valid) then return true end
+  local p = group.position
+  if (p.x - sq.pos.x) ^ 2 + (p.y - sq.pos.y) ^ 2 > 4 then
+    sq.pos, sq.since = p, game.tick
+  elseif not FIGHTING[group.state] and game.tick - sq.since > config.INVASION.stuck_ticks then
+    return true
+  end
+  return false
+end
+
+-- Alle 5 s: Jede Hive-Einheit auf einem Planeten der Spieler (nicht an Hive-Orten, dort verteidigt die Basis)
+-- ohne Trupp, mit fertigem oder festhängendem Trupp sucht sich ein neues Ziel. Erfasst Kapsel-Einheiten,
+-- Überlebende, Wellen der Vorposten und was die Kasernen der Vorposten von selbst ausspucken.
 function inv.regroup()
-  storage.nh_raiders = storage.nh_raiders or {}
   local by_surface = {}
-  for i = #storage.nh_raiders, 1, -1 do
-    local u = storage.nh_raiders[i]
-    if not u.valid then
-      table.remove(storage.nh_raiders, i)
-    else
-      local c = u.commandable
-      local g = c and c.parent_group
-      -- frei: ohne Gruppe, oder die Gruppe ist mit ihrem Auftrag fertig / hat keinen mehr
-      local free = c and (not g or not g.valid or g.state == defines.group_state.finished or not g.command
-        or g.state == defines.group_state.wander_in_group)
-      if free then
-        local list = by_surface[u.surface.index] or {}
-        by_surface[u.surface.index] = list
-        list[#list + 1] = u
+  local checked = {}
+  for _, surface in pairs(game.surfaces) do
+    if not surface.platform and not surface.name:find("^nh%-hive%-") then
+      for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE}) do
+        local c = u.commandable
+        local g = c and c.parent_group
+        local free
+        if not g then
+          free = true
+        else
+          local id = g.valid and g.unique_id or 0
+          if checked[id] == nil then checked[id] = squad_done(g) end
+          free = checked[id]
+        end
+        if free then
+          if g and g.valid and checked[g.unique_id] then
+            if storage.nh_squads then storage.nh_squads[g.unique_id] = nil end
+            pcall(g.destroy)
+          end
+          local list = by_surface[surface.index] or {}
+          by_surface[surface.index] = list
+          list[#list + 1] = u
+        end
       end
     end
+  end
+  -- Verwaiste Trupp-Einträge aufräumen.
+  for id, sq in pairs(storage.nh_squads or {}) do
+    if not (sq.group and sq.group.valid) then storage.nh_squads[id] = nil end
   end
   storage.nh_no_target = storage.nh_no_target or {}
   for index, list in pairs(by_surface) do
@@ -186,11 +221,7 @@ function inv.regroup()
   end
 end
 
-local function track(units)
-  storage.nh_raiders = storage.nh_raiders or {}
-  for _, u in pairs(units) do storage.nh_raiders[#storage.nh_raiders + 1] = u end
-  return units
-end
+local function track(units) return units end  -- regroup erfasst alle Hive-Einheiten selbst
 
 local function spawn_units(surface, pos, count)
   local units = {}
