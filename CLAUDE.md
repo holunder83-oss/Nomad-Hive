@@ -296,3 +296,25 @@
 - Headless (Nomad, Zeitraffer 60, 10 Radare auf Nauvis): Gleba-Hive nach Besuch aufgedeckt, Kolonien nach 3, 10,
   15, 20 min (Vulkanus, Nauvis, Aquilo, Fulgora), Kolonieschiff sichtbar, Nauvis-Kolonie per Radar entdeckt,
   Kolonien wachsen (z. B. Aquilo 90 → 452 Gebäude).
+
+## >>> WEITERMACHEN HIER (Stand 2026-11-29, Ende der Sitzung) <<<
+- Alles bis „Zwei Mütter, Kolonien“ ist gebaut, headless getestet und lokal committet (nicht gepusht, nicht
+  veröffentlicht; Version 1.0.0 enthält SW-Schiffe aus test-ships → so nicht veröffentlichbar).
+- **Parallel arbeitet eine andere Claude-Sitzung** am Hive-Kraftwerk: control.lua, data.lua, scripts/hive-ships.lua,
+  locale/*/nomad-hive.cfg, prototypes/power-core.lua, scripts/hive-power.lua und ihr CLAUDE.md-Abschnitt
+  „Kraftwerke auf Hive-Schiffen“ – nicht anfassen, nicht mitcommitten. Eigene CLAUDE.md-Abschnitte wurden per
+  `git hash-object` + `git update-index --cacheinfo` gestagt (HEAD + eigener Abschnitt), damit ihr Teil draußen bleibt.
+  Deshalb laufen neue Ticks über bestehende Aufrufe (sites.tick, invasions.regroup) statt über control.lua.
+- Headless-Test dieser Sitzung: Scratchpad `hivetest` (eigener Port 34217 in run.ps1, weil der andere Test-Server
+  den Standardport belegt). Mods dort: Thud, nomad, nomad-hive (Junction), nh-test, AAI-Fahrzeuge, robotarmy.
+- **Nächster Schritt: Missions-Planeten** (User: „dazu wären super cool“): vorab 6–8 versteckte Planeten-Prototypen
+  (Lage/Name fest, Gelände von vorhandenen Planeten, wie hive-planets.lua), zur Laufzeit per Signal (Satellit/
+  Ereignis) freischalten, Oberfläche frisch erzeugen (Seed), Aufgabe: Vorposten zerstören / Werft vor Fertigstellung
+  / Wrack bergen / Station in Zeit X; gewonnen → Beute, lock_space_location, game.delete_surface, Platz frei.
+  User mag, dass Hive-Orte aussehen wie „nur Orbit wechseln und auf dem gleichen Planeten landen“.
+- Weitere offene Punkte: Schiffskampf feuert fremde Munition nicht (config.AMMO_SHOTS erweitern / aus Munitions-
+  schaden ableiten); Raketensilo-Start des Satelliten; eigene Grafik der Startrampe; Schiffe sichtbar vor Abflug
+  beim Hive; Generator (tools/shipgen) erst nach allen Gebäuden wieder aufnehmen; Bob's Warfare ungetestet
+  (braucht boblibrary); Drohnen bauen Fundament/Todesgeister nicht selbst (assist-Notlösung, Ursache offen).
+- Im Spiel noch nicht geprüft (headless geht nicht): Satelliten-Live-Sicht, Aussehen der Hive-Fahrzeuge (Turm dreht
+  mit Wanne), Baudrohnen, Sternenkarte mit Mutter-/Kolonie-Orten.
