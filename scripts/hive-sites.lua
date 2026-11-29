@@ -38,9 +38,21 @@ function sites.is_mother(parent)
   return false
 end
 
+function sites.is_mission(parent)
+  for _, m in pairs(config.MISSIONS) do if m == parent then return true end end
+  return false
+end
+
+-- Start-Aufbau: Mütter groß (SITES), Missionen und Kolonien klein (wachsen mit den Drohnen).
+local function seed_of(parent, what)
+  if sites.is_mother(parent) then return def_of(parent)[what] end
+  if sites.is_mission(parent) then return config.MISSION[what == "base" and "seed" or "station"] end
+  return config.COLONY[what == "base" and "seed" or "station"]
+end
+
 local function build_station(parent, site)
   if site.station_spawned then return end  -- besiegt ist besiegt, nicht neu bauen
-  local kind = pick(sites.is_mother(parent) and def_of(parent).station or config.COLONY.station)
+  local kind = pick(seed_of(parent, "station"))
   if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
   site.station = ships.spawn(kind, sites.location(parent), nil,
     {station = true, name = "Hive-Station " .. parent, loot = config.STATION_LOOT})
@@ -51,7 +63,7 @@ local function build_base(parent, site)
   if site.base_built then return end
   local planet = game.planets[sites.location(parent)]
   if not planet then return end
-  local kind = pick(sites.is_mother(parent) and def_of(parent).base or config.COLONY.seed)
+  local kind = pick(seed_of(parent, "base"))
   local def = kind and config.SHIPS[kind]
   if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
   local surface = planet.surface or planet.create_surface()
@@ -189,6 +201,11 @@ local function check_destroyed(parent, site)
       if not (s and s.destroyed) then all = false end
     end
     if all then sites.victory() end
+  elseif sites.is_mission(parent) then
+    for _, item in pairs(config.MISSION.loot) do
+      surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
+    end
+    site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
   else
     site.free_at = game.tick + config.ticks(config.COLONY.cooldown)
   end
@@ -445,6 +462,45 @@ local function colonize_tick()
   end
 end
 
+-- Missionen: solange eine Mutter lebt, in Abständen einen freien Platz öffnen (für alle sichtbar).
+local function mission_tick()
+  local st = colony_state()
+  if #sites.mothers() == 0 then return end
+  local cfg = config.MISSION
+  st.mission_at = st.mission_at or (game.tick + rand_minutes(cfg.first))
+  if game.tick < st.mission_at then return end
+  st.mission_at = game.tick + rand_minutes(cfg.every)
+  local open, free = 0, {}
+  for _, m in pairs(config.MISSIONS) do
+    if prototypes.space_location[sites.location(m)] then
+      local site = data()[m]
+      if site and site.founded and not site.destroyed then
+        open = open + 1
+      elseif not (site and site.free_at and game.tick < site.free_at) and not (site and site.lock_pending) then
+        free[#free + 1] = m
+      end
+    end
+  end
+  if open >= cfg.max_open or #free == 0 then return end
+  local m = free[math.random(#free)]
+  if data()[m] then
+    local planet = game.planets[sites.location(m)]
+    if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+    data()[m] = nil
+  end
+  if not found(m, nil) then return end
+  for _, f in pairs(forces()) do
+    f.unlock_space_location(sites.location(m))
+    f.print({"nomad-hive.mission-opened", {"space-location-name." .. sites.location(m)}})
+    f.play_sound{path = "utility/new_objective"}
+  end
+end
+sites.open_mission = function()  -- Test
+  local st = colony_state()
+  st.mission_at = game.tick
+  mission_tick()
+end
+
 -- Alle scan_every: Radare/Satelliten suchen versteckte Kolonien und Kolonieschiffe.
 local function scan_tick()
   local st = colony_state()
@@ -489,8 +545,9 @@ end
 function sites.colony_tick()
   if game.tick % 1800 < 300 then mother_reveal_tick() end
   colonize_tick()
+  mission_tick()
   for parent, site in pairs(data()) do
-    if site.destroyed and not sites.is_mother(parent) then recycle(parent, site) end
+    if site.destroyed and not sites.is_mother(parent) and not sites.is_mission(parent) then recycle(parent, site) end
   end
   local st = colony_state()
   st.next_scan = st.next_scan or (game.tick + config.COLONY.scan_every)

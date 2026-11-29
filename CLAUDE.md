@@ -307,10 +307,8 @@
   Deshalb laufen neue Ticks über bestehende Aufrufe (sites.tick, invasions.regroup) statt über control.lua.
 - Headless-Test dieser Sitzung: Scratchpad `hivetest` (eigener Port 34217 in run.ps1, weil der andere Test-Server
   den Standardport belegt). Mods dort: Thud, nomad, nomad-hive (Junction), nh-test, AAI-Fahrzeuge, robotarmy.
-- **Nächster Schritt: Missions-Planeten** (User: „dazu wären super cool“): vorab 6–8 versteckte Planeten-Prototypen
-  (Lage/Name fest, Gelände von vorhandenen Planeten, wie hive-planets.lua), zur Laufzeit per Signal (Satellit/
-  Ereignis) freischalten, Oberfläche frisch erzeugen (Seed), Aufgabe: Vorposten zerstören / Werft vor Fertigstellung
-  / Wrack bergen / Station in Zeit X; gewonnen → Beute, lock_space_location, game.delete_surface, Platz frei.
+- **Missions-Planeten: Grundform gebaut** (siehe Abschnitt „Missionen“). Nächster Schritt: mehr Aufgaben-Arten
+  (Werft vor Fertigstellung zerstören, Wrack bergen, Station in Zeit X), eigene Belohnungen je Art.
   User mag, dass Hive-Orte aussehen wie „nur Orbit wechseln und auf dem gleichen Planeten landen“.
 - Weitere offene Punkte: Schiffskampf feuert fremde Munition nicht (config.AMMO_SHOTS erweitern / aus Munitions-
   schaden ableiten); Raketensilo-Start des Satelliten; eigene Grafik der Startrampe; Schiffe sichtbar vor Abflug
@@ -318,3 +316,16 @@
   (braucht boblibrary); Drohnen bauen Fundament/Todesgeister nicht selbst (assist-Notlösung, Ursache offen).
 - Im Spiel noch nicht geprüft (headless geht nicht): Satelliten-Live-Sicht, Aussehen der Hive-Fahrzeuge (Turm dreht
   mit Wanne), Baudrohnen, Sternenkarte mit Mutter-/Kolonie-Orten.
+
+## Missionen (2026-11-29, Grundform)
+- prototypes/hive-planets.lua: sechs Orte nh-hive-mission-1 … 6 („Hive-Signal Alpha … Zeta“, violett), je am
+  Rand eines Planeten (Gelände wie dieser, ohne Gegner/Heizpflicht), Verbindung 4000 km. Sind normale Hive-Orte
+  (Parent "mission-N", nicht in HIVE_ORDER → bauen keine Schiffe), nutzen Station, Basis, Wachstum, Sperrzone,
+  Bodenabwehr, Fahrzeug-Wachen.
+- sites.mission_tick: solange eine Mutter lebt, nach 1–1,5 h, dann alle 2–3 h (config.MISSION, Zeitraffer) ein
+  freier Platz: alte Oberfläche löschen, Vorposten (seed breaker/raider, Station scout) gründen, für alle Forces
+  freischalten + Meldung mission-opened. Höchstens 2 offen. Zerstört → BASE_LOOT + 30 Hive-Daten, Ort gesperrt,
+  nach 2 h Sperre wieder verfügbar. sites.open_mission() zum Testen (nicht als Remote, control.lua gehört gerade
+  der anderen Sitzung).
+- Headless: Mission öffnet sich und wächst; zerstört → 110 Beutehaufen, Ort von der Karte. Achtung Test:
+  Der erste Termin wird bei Tick 0 geplant, ein später gesetzter Zeitraffer gilt erst ab dem nächsten.

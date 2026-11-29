@@ -32,6 +32,8 @@ Date: 2026-11-29
       the other Hive locations (Nauvis too). Intercept the ship in orbit, or find and destroy the colony before
       it grows. Radars on a planet raise the chance to discover colonies there, a satellite finds them for sure.
       Destroy both mothers to win.
+    - Missions: while a mother Hive lives, Hive signals (Alpha … Zeta) appear next to planets with a growing
+      outpost. Destroy it for loot (Hive data) and the location disappears again.
     - Hive bases grow: red construction drones slowly build new turret nests, mortars, rockets, barracks and
       roboports at the edge, foundation over water first, and rebuild what you destroy. Take out the roboports.
     - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of

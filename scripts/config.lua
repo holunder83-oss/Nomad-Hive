@@ -173,7 +173,7 @@ local config = {
     aquilo   = {station = {"sw-enforcer", "warship"}, base = {"sw-calamity", "warship"}, tier_bonus = 3},
     prime    = {station = {"sw-catastrophe", "warship"}, base = {"sw-catastrophe", "warship"}, tier_bonus = 4,
                 prod_bonus = 3},
-    default  = {station = {"raider"}, base = {"warship"}}
+    default  = {station = {"raider"}, base = {"warship"}, tier_bonus = 1}
   },
   -- Hives, die Schiffe bauen, vom schwaechsten zum staerksten (tier_bonus in SITES: Stufen extra je Hive).
   HIVE_ORDER = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo", "prime"},
@@ -224,6 +224,12 @@ local config = {
   COLONY = {first = {120, 180}, again = {240, 360}, travel = 10 * 3600, cooldown = 6 * 60 * 3600,
     seed = {"scout"}, station = {"sw-drone", "scout"}, ship = {"raider"},
     scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6},
+  -- Missionen (Hive-Signal Alpha … Zeta): solange eine Mutter lebt, öffnet sich alle `every` Minuten (Zeitraffer
+  -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
+  -- Zerstört → Beute (BASE_LOOT + loot), Ort weg, nach `cooldown` wieder frei. Höchstens `max_open` gleichzeitig.
+  MISSIONS = {"mission-1", "mission-2", "mission-3", "mission-4", "mission-5", "mission-6"},
+  MISSION = {first = {60, 90}, every = {120, 180}, max_open = 2, cooldown = 2 * 60 * 3600,
+    seed = {"breaker", "raider"}, station = {"scout"}, loot = {{name = "nh-hive-data", count = 30}}},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 

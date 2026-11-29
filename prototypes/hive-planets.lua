@@ -127,3 +127,66 @@ do
     }
   end
 end
+
+-- Missions-Plätze (User: „Missionen dazu wären super cool“): sechs versteckte Orte „Hive-Signal Alpha … Zeta“,
+-- je am Rand eines Planeten, Gelände wie dieser Planet (Planeten lassen sich nur beim Laden anlegen). Zur Laufzeit
+-- öffnet ein Signal einen freien Platz mit frischer Oberfläche und einem Hive-Vorposten; zerstört → Platz weg.
+local MISSIONS = {
+  {"mission-1", "nauvis", 2.0, -0.02}, {"mission-2", "vulcanus", 2.2, 0.03}, {"mission-3", "gleba", 2.0, -0.03},
+  {"mission-4", "fulgora", 2.4, 0.025}, {"mission-5", "aquilo", 2.6, -0.02}, {"mission-6", "nauvis", 3.0, 0.04}
+}
+local violet = {r = 0.8, g = 0.4, b = 1}
+for _, m in pairs(MISSIONS) do
+  local key, near_name, dd, dor = m[1], m[2], m[3], m[4]
+  local near = data.raw.planet[near_name]
+  if near then
+    local name = "nh-hive-" .. key
+    local planet = table.deepcopy(near)
+    planet.name = name
+    planet.localised_name = nil
+    planet.localised_description = {"space-location-description.nh-hive-mission"}
+    planet.order = (near.order or near_name) .. "-zz[" .. key .. "]"
+    planet.distance = near.distance + dd
+    planet.orientation = (near.orientation + dor) % 1
+    planet.magnitude = (near.magnitude or 1) * 0.35
+    planet.gravity_pull = 0
+    planet.draw_orbit = false
+    planet.auto_save_on_first_trip = false
+    planet.asteroid_spawn_influence = 0
+    planet.entities_require_heating = false
+    planet.icons = {{icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, tint = violet}}
+    planet.icon = nil
+    if near.starmap_icon then
+      planet.starmap_icons = {{icon = near.starmap_icon, icon_size = near.starmap_icon_size or 512, tint = violet}}
+      planet.starmap_icon = nil
+    end
+    local mgs = planet.map_gen_settings
+    if mgs then
+      if mgs.autoplace_controls then
+        mgs.autoplace_controls["enemy-base"] = nil
+        mgs.autoplace_controls["gleba_enemy_base"] = nil
+      end
+      local ent = mgs.autoplace_settings and mgs.autoplace_settings.entity and mgs.autoplace_settings.entity.settings
+      if ent then
+        for entity_name in pairs(ent) do
+          if entity_name:find("spawner") or entity_name:find("egg%-raft") or entity_name:find("worm") or
+             entity_name:find("demolisher") then
+            ent[entity_name] = nil
+          end
+        end
+      end
+    end
+    data:extend{
+      planet,
+      {
+        type = "space-connection", name = near_name .. "-" .. name, subgroup = "planet-connections",
+        from = near_name, to = name, order = "z[nh-mission]-" .. key, length = 4000,
+        icons = {
+          {icon = "__space-age__/graphics/icons/planet-route.png"},
+          {icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, scale = 0.333, shift = {-6, -6}},
+          {icon = planet.icons[1].icon, icon_size = planet.icons[1].icon_size, tint = violet, scale = 0.333, shift = {6, 6}}
+        }
+      }
+    }
+  end
+end
