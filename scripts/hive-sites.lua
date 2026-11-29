@@ -59,6 +59,15 @@ local function build_base(parent, site)
     if e.valid then e.destroy() end
   end
   ships.build(surface, def, at)
+  -- Kasernen im Ring um die Basis (Soldaten und Drohnen gegen Landungen): 2 + tier_bonus.
+  local bonus = def_of(parent).tier_bonus or 0
+  local count = 2 + bonus
+  local ring = clear - 6
+  for i = 1, count do
+    local a = (i - 0.5) / count * 2 * math.pi
+    local pos = surface.find_non_colliding_position("nh-barracks", {at.x + math.cos(a) * ring, at.y + math.sin(a) * ring}, 12, 1)
+    if pos then surface.create_entity{name = "nh-barracks", position = pos, force = config.FORCE} end
+  end
   site.surface = surface
   site.base_built = true
   site.base_at = at
@@ -184,10 +193,73 @@ local function try_lock(parent, site)
   if not open then site.lock_pending = nil end
 end
 
--- Alle 5 s: Landeplätze, Munition der Basis, Zerstörung, Sperren.
+-- Abwehr am Boden (Wunsch des Users: „wehrt sich mit allen Mitteln“): Steht etwas einer Gegner-Force im
+-- Umkreis der Basis (gelandeter Hub, Figur, Gebäude), schickt die Basis Wellen aus Soldaten und Drohnen –
+-- die Einheiten um die Basis plus neue aus den Kasernen. Je stärker der Hive und je näher der Gegner, desto mehr.
+local function defend(parent, site)
+  if site.destroyed or not (site.base_built and site.surface and site.surface.valid) then return end
+  local surface, at = site.surface, site.base_at
+  local cfg = config.DEFENCE
+  local watch = (site.no_land or 60) + cfg.watch
+  local area = {{at.x - watch, at.y - watch}, {at.x + watch, at.y + watch}}
+  local target, best
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then
+      for _, e in pairs(surface.find_entities_filtered{area = area, force = force}) do
+        if e.valid and e.prototype.is_military_target ~= false and e.type ~= "electric-pole" then
+          local dx, dy = e.position.x - at.x, e.position.y - at.y
+          local d = dx * dx + dy * dy
+          if not best or d < best then target, best = e, d end
+        end
+      end
+    end
+  end
+  if not target then site.alerted = nil return end
+  if not site.alerted then
+    site.alerted = true
+    target.force.print({"nomad-hive.hive-defends", {"space-location-name." .. sites.location(parent)}})
+    target.force.play_sound{path = "utility/alert_destroyed"}
+  end
+  if site.next_wave and game.tick < site.next_wave then return end
+  local bonus = def_of(parent).tier_bonus or 0
+  site.next_wave = game.tick + math.floor(cfg.every * (1 - 0.1 * bonus))
+  -- Neue Einheiten aus den Kasernen.
+  local close = math.sqrt(best) < (site.no_land or 60) + cfg.close
+  local extra = math.floor((cfg.wave + cfg.per_tier * bonus) * (close and 1.5 or 1))
+  local barracks = surface.find_entities_filtered{name = "nh-barracks", force = config.FORCE}
+  local alive = surface.count_entities_filtered{type = "unit", force = config.FORCE}
+  extra = math.max(0, math.min(extra, cfg.max_units - alive))
+  local units = {}
+  if #barracks > 0 then
+    for i = 1, extra do
+      local b = barracks[(i - 1) % #barracks + 1]
+      local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+      local pos = surface.find_non_colliding_position(name, b.position, 8, 0.5)
+      local u = pos and surface.create_entity{name = name, position = pos, force = config.FORCE}
+      if u then units[#units + 1] = u end
+    end
+  end
+  -- Einheiten, die schon um die Basis stehen (aus den Kasernen von selbst), gehen mit.
+  local home = (site.no_land or 60)
+  for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE,
+    area = {{at.x - home, at.y - home}, {at.x + home, at.y + home}}}) do
+    units[#units + 1] = u
+  end
+  if #units == 0 then return end
+  local group = surface.create_unit_group{position = units[1].position, force = config.FORCE}
+  for _, u in pairs(units) do
+    if u.valid then pcall(group.add_member, u) end
+  end
+  group.set_command{type = defines.command.attack_area, destination = target.position, radius = 30,
+    distraction = defines.distraction.by_anything}
+  group.start_moving()
+end
+
+-- Alle 5 s: Landeplätze, Abwehr, Munition der Basis, Zerstörung, Sperren.
 function sites.tick()
   for parent, site in pairs(data()) do
     guard_landing(parent, site)
+    defend(parent, site)
     check_destroyed(parent, site)
     try_lock(parent, site)
     local surface = site.surface

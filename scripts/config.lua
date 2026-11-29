@@ -177,6 +177,9 @@ local config = {
   -- Eigene Fertigung der Hives (Minuten, Zeitraffer gilt): erste nach `first`, Bauzeit `prep`, danach Pause `pause`.
   -- `faster`: je Stufe tier_bonus des Hives 10 % kuerzere Pausen. `age_step`: alle 3 h aktiv +1 Stufe.
   IDLE = {first = {20, 40}, prep = {15, 25}, pause = {25, 40}, faster = 0.1, age_step = 3 * 60 * 60 * 60},
+  -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
+  -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
+  DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 80},
   STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
   BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
 

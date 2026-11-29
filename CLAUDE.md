@@ -189,5 +189,12 @@
   sonst das größte. Meldung threat-idle-started, sonst wie Forschungs-Angriffe (Erinnerungen, Abbruch).
   Headless (Zeitraffer 60): Nauvis Späher → später Plünderer, Vulkanus Plünderer → Mauerbrecher, kommen
   abwechselnd. Im Zeitraffer stapeln sich unbesiegte Schiffe (Verweildauer wird nicht geteilt), im Spiel nicht.
-- Noch nicht: Raketensilo-Start, Soldaten der Basis,
+- **Bodenabwehr** (User: „wehrt sich mit allen Mitteln“): beim Bau 2 + tier_bonus Kasernen im Ring um die Basis
+  (zählen für „zerstört“). sites.defend alle 5 s: nächstes Ziel einer Gegner-Force im Umkreis Sperrzone + 200
+  (kein Strommast) → Meldung einmal, jede Minute (−10 % je tier_bonus) eine Welle: 4 + 2 × tier_bonus neue
+  Einheiten aus den Kasernen (×1,5 näher als Sperrzone + 40; max. 80 Einheiten) plus alle Einheiten um die Basis,
+  als Gruppe attack_area aufs Ziel (config.DEFENCE). Headless Vulkanus-Hive (3 Kasernen) gegen 4 Geschütze in
+  110 Feldern: Wellen kommen an (7 bzw. 4 Einheiten am Ziel), nach 4 min 2 Geschütze weg; heimkehrende
+  Einheiten sammeln sich bis zur nächsten Welle bei der Basis.
+- Noch nicht: Raketensilo-Start,
   Haupt-Hive nach Aquilo, Ausbau-KI.

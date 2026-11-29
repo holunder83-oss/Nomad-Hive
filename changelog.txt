@@ -18,6 +18,8 @@ Date: 2026-11-29
       everything it was building; with no Hive left, no more attacks come.
     - Hives also build ships on their own once they know you: one at a time per Hive, with build time and a pause
       in between, getting stronger the longer the Hive lives. Only destroying it stops this.
+    - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
+      yours nearby, bigger for stronger Hives and when you come close.
 ---------------------------------------------------------------------------------------------------
 Version: 0.1.0
 Date: 2026-11-28
