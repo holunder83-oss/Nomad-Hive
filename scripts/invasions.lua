@@ -401,6 +401,8 @@ function inv.start(force, t)
   end
 
   -- Schiff landet (weich) oder stürzt ab.
+  -- "class:<klasse>" oder Liste erlaubt (Befehl /c … invade …): auf einen echten Entwurf auflösen.
+  t.kind = config.resolve(t.kind) or t.kind
   local def = config.SHIPS[t.kind]
   if not def then return false, "no-ship" end
   if not remote.interfaces["thud"] then return false, "no-thud" end
