@@ -393,3 +393,13 @@
 - Headless: 153 Öfen + 153 Bänder von Kapseln + Vorposten in ~5 min zerstört; Haupt-Hive wächst (Roboport-Kette,
   Geschützstellungen, Sperrzone 150 → 167).
 - Offen: Balance braucht Spiel-Rückmeldung; Mehrspieler ungetestet; Drohnen-Ursache (Fundament/Todesgeister) offen.
+
+## Mehrspieler und Drohnen-Ursache (2026-11-29)
+- Mehrere Spieler-Forces headless geprüft („player“ + „blau“): beide gleichzeitig per Kapseln angegriffen, beide
+  Basen zerstört, Hive-Schiffe kommen zu den Schiffen beider Forces. Keine Fehler.
+- Drohnen und Todes-Geister: Hive-Roboport/-Drohnen/-Lager bauen ein zerstörtes Geschütz allein (ohne Feinde, ohne
+  Basis drumherum) in ~20 s wieder auf – in allen Kombinationen mit Vanilla-Teilen. Der Prototyp ist also nicht
+  schuld; in den Hive-Basen blockiert vermutlich etwas den Platz (Wachen/Einheiten) oder die Aufträge stauen sich.
+  Notlösung assist (90 s) bleibt. Fundament auf dem Ammoniak-Ozean weiter ungeklärt.
+- Testumgebung: Die Junctions nomad-hive/nomad im Test-Mod-Ordner können verschwinden („Missing required dependency
+  nomad-hive“) → mit New-Item -ItemType Junction neu anlegen.
