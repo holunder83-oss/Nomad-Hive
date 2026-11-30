@@ -180,7 +180,7 @@ local function objective_line(parent, obj, phase_state, st)
   local mark_ = row.add{type = "label", caption = done and mark("done") or mark("todo")}
   mark_.style.width = 18
   local key = obj.k == "orbit" and (obj.station and "orbit-station" or ("orbit-" .. (obj.label or "escort")))
-    or (obj.k == "kill" and ("kill-" .. obj.label) or obj.k)
+    or ((obj.k == "kill" or obj.k == "seize") and (obj.k .. "-" .. obj.label) or obj.k)
   local text = colored(row, {"nomad-hive-mobj." .. key}, done and C_DIM or nil)
   text.style.width = 230
   if done then
@@ -211,6 +211,16 @@ local function objective_line(parent, obj, phase_state, st)
     if phase_state ~= "active" then colored(row, {"nomad-hive.win-obj-later"}, C_DIM) end
   elseif obj.k == "base" then
     colored(row, {"nomad-hive.win-buildings", st.base or 0}, C_WARN)
+  elseif obj.k == "seize" then
+    bar(row, (obj.have or 0) / math.max(1, obj.need or 1), C_CHARGE)
+    colored(row, {"", clock(obj.have or 0), " / ", clock(obj.need or 0)})
+    if obj.contested then colored(row, {"nomad-hive.win-obj-contested"}, C_BAD) end
+    local icons = row.add{type = "flow", direction = "horizontal"}
+    for _, it in pairs(obj.vault or {}) do
+      if prototypes.item[it[1]] then
+        icons.add{type = "sprite", sprite = "item/" .. it[1], tooltip = {"", prototypes.item[it[1]].localised_name, " x", it[2]}}
+      end
+    end
   end
 end
 

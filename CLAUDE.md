@@ -609,3 +609,23 @@
   Test-Hinweis: run.ps1-Marker ist case-insensitiv („DONE“ traf „done“) → eigenes Endwort (TESTENDE).
 - Vorschau „Hive-Werft“ (Artifact) mit 200/200 Entwürfen, Filtern Planet/Charakter, Missions-Akten (Basis +
   Wachstation, Phasen, Beute); preview.py liest Phasen aus missions.lua und Texte aus den Locale-Dateien.
+
+## Missionen mit Truppen und Hive-Tresoren (2026-11-30)
+- User: „arbeite mit dem, was die andere Sitzung gemacht hat (Missionen), und mache sie spannender“.
+- Neues Missionsziel `seize` (scripts/missions.lua): Hive-Tresor nh-hive-vault (rote Stahlkiste ×2,6, unzerstörbar,
+  nicht abbaubar) wird beim Öffnen 7 Felder südlich der Basis-Mitte gesetzt (Karten-Markierung), Inhalt = `vault`.
+  Eigene Truppen/Figur/besetzte Fahrzeuge in 10 Feldern und keine Hive-Einheit/kein Geschütz/Fahrzeug in 14 Feldern
+  → Fortschritt, 45 s (SEIZE, ohne Zeitraffer), umkämpft = Pause (Fortschritt bleibt). Danach gehört er dem Spieler.
+  Zählt auch vor seiner Phase. Neue Phasen: Werft 3 (Bauplan-Tresor: 4 Hive-Gatling + 20 Daten), Labor 3
+  (Datenarchiv: 40 Daten + 2 Hive-Laser), Depot 4 (Waffenkammer: 6 Gatling + 2 Laser), Bunker 3 (Kommandotresor:
+  4 Laser + 30 Daten). Phasen-Texte in locale/*/missions.cfg umnummeriert, Fenster zeigt Balken, „umkämpft“, Inhalt.
+- Hive-Waffen (prototypes/hive-weapons.lua, nur Fund, keine Rezepte): nh-hive-gatling (Gun-Turret rot, Feuerrate ×2,
+  Schaden ×1,5, +4 Reichweite, 1500 Leben), nh-hive-laser (Laser-Turm rot, Schaden ×2,5, +6 Reichweite). Texte
+  locale/*/hive-weapons.cfg. Im Schiffskampf zählen sie nach Typ wie normale Geschütze (noch ohne Bonus).
+- „Am Boden aushalten“ zählt eigene Truppen (Einheiten der Force) mit. Bodenabwehr der Hive-Basen (sites.defend)
+  greift Truppen zuerst an.
+- Headless: Werft-Mission legt Tresor mit Inhalt an; 20 Soldaten ohne Abwehr ringsum → nach 45 s gehört er dem
+  Spieler; mit Kasernen/Fahrzeug-Wachen in der Nähe umkämpft, Soldaten fallen (Basis wehrt sich, gewollt).
+  Ladetest mit allen Mods des Users (qol-Export) fehlerfrei, Icons rot.
+- Offen/Ideen: Hive-Waffen im Schiffskampf stärker werten; Gefangene befreien (werden eigene Soldaten);
+  Decoder (Hive-Daten) verrät Missionsinhalt/Tresor-Lage; Hive-Wissenschaft.

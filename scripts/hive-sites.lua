@@ -333,18 +333,25 @@ local function defend(parent, site)
   local cfg = config.DEFENCE
   local watch = (site.no_land or 60) + cfg.watch
   local area = {{at.x - watch, at.y - watch}, {at.x + watch, at.y + watch}}
-  local target, best
+  -- Truppen zuerst (User, 2026-11-30): gelandete Einheiten, Figuren, besetzte Fahrzeuge vor Gebäuden.
+  local target, best, troop, tbest
+  local TROOP = {unit = true, character = true, car = true, ["spider-vehicle"] = true}
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
       for _, e in pairs(surface.find_entities_filtered{area = area, force = force, limit = 300}) do
         if e.valid and e.prototype.is_military_target ~= false and e.type ~= "electric-pole" then
           local dx, dy = e.position.x - at.x, e.position.y - at.y
           local d = dx * dx + dy * dy
-          if not best or d < best then target, best = e, d end
+          if TROOP[e.type] and ((e.type ~= "car" and e.type ~= "spider-vehicle") or e.get_driver() or e.get_passenger()) then
+            if not tbest or d < tbest then troop, tbest = e, d end
+          elseif not best or d < best then
+            target, best = e, d
+          end
         end
       end
     end
   end
+  if troop then target, best = troop, tbest end
   if not target then site.alerted = nil return end
   if not site.alerted then
     site.alerted = true

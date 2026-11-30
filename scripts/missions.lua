@@ -10,6 +10,9 @@
 --   camps  Außenposten rund um die Basis (beim Öffnen gebaut, kleine Kolonie-Basen des Geländes) ausschalten.
 --   hold   Minuten mit eigenen Leuten/gelandetem Hub auf dem Boden des Orts aushalten (die Basis schickt Wellen).
 --   base   Basis ganz zerstören (alle Geschütze, Kasernen, Hangars, Depots, auch die der Außenposten).
+--   seize  Hive-Tresor in der Basis einnehmen (User, 2026-11-30: Hive-Waffen nur als Fund): eigene Leute (Truppen,
+--          Figur, besetzte Fahrzeuge) in SEIZE.near Feldern, keine Hive-Einheit/kein Geschütz in SEIZE.clear
+--          Feldern → Fortschritt; nach `seconds` gehört der Tresor (Inhalt `vault`) dem Spieler. Zählt immer.
 -- Ziele am Boden zählen auch vor ihrer Phase (wer früher zerstört, ist schneller). Ist alles erfüllt: Missions-Beute
 -- (config.MISSION.loot + Entwurf `loot`), Ort wird gesperrt, nach der Sperrzeit wieder frei.
 
@@ -20,6 +23,8 @@ local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
 
 local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
+local SEIZE = {near = 10, clear = 14, seconds = 45}
+local TROOPS = {"unit", "character", "car", "spider-vehicle"}
 local SPAWNERS = {"nh-barracks", "nh-hangar", "nh-vehicle-depot"}
 
 -- Phasen je Missions-Art. Phasen-Namen/Texte: Locale [nomad-hive-mphase] <art>-<n>, Ziele [nomad-hive-mobj].
@@ -30,6 +35,7 @@ missions.TYPES = {
     {{k = "orbit", ships = {"@station"}}},
     {{k = "kill", label = "halls", names = {"assembling-machine-3", "chemical-plant"}}, {k = "camps", n = 1},
       loot = {{"low-density-structure", 20}}},
+    {{k = "seize", label = "plans", vault = {{"nh-hive-gatling", 4}, {"nh-hive-data", 20}}}},
     {{k = "base"}},
     {{k = "orbit", label = "hull", ships = {"class:frigate", "@type"}, delay = 2}, loot = {{"nh-hive-core", 15}}},
   },
@@ -44,6 +50,7 @@ missions.TYPES = {
     icon = "item/lab",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 4}},
     {{k = "kill", label = "labs", names = {"lab"}}, loot = {{"nh-hive-data", 20}}},
+    {{k = "seize", label = "archive", vault = {{"nh-hive-data", 40}, {"nh-hive-laser", 2}}}},
     {{k = "base"}},
     {{k = "orbit", label = "flee", ships = {"class:corvette"}, delay = 1}, loot = {{"nh-hive-data", 30}}},
   },
@@ -52,6 +59,7 @@ missions.TYPES = {
     {{k = "orbit", ships = {"@station"}}},
     {{k = "camps", n = 2}, loot = {{"engine-unit", 20}}},
     {{k = "kill", label = "depots", names = {"nh-vehicle-depot"}}, loot = {{"steel-plate", 100}}},
+    {{k = "seize", label = "armory", vault = {{"nh-hive-gatling", 6}, {"nh-hive-laser", 2}}}},
     {{k = "base"}},
   },
   brut = {
@@ -96,6 +104,7 @@ missions.TYPES = {
     icon = "item/stone-wall",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 5}},
     {{k = "hold", minutes = 3}, {k = "camps", n = 1}},
+    {{k = "seize", label = "command", vault = {{"nh-hive-laser", 4}, {"nh-hive-data", 30}}}},
     {{k = "base"}},
     {{k = "orbit", label = "flagship", ships = {"class:destroyer", "class:frigate"}, delay = 2},
       loot = {{"low-density-structure", 30}, {"nh-hive-core", 20}}},
@@ -196,7 +205,7 @@ local function present(site)
   local s = site.surface
   if not (s and s.valid) then return false end
   for _, f in pairs(forces()) do
-    if s.count_entities_filtered{force = f, type = "character", limit = 1} > 0 then return true end
+    if s.count_entities_filtered{force = f, type = {"character", "unit"}, limit = 1} > 0 then return true end
     if prototypes.entity["thud-landed-hub"] and s.count_entities_filtered{force = f, name = "thud-landed-hub", limit = 1} > 0 then
       return true
     end
@@ -237,6 +246,57 @@ local function build_camps(parent, site, n)
       log("[nomad-hive] Außenposten nicht gebaut: " .. tostring(err))
     end
   end
+end
+
+-- Hive-Tresor in die Basis stellen (Inhalt = vault des Ziels), auf der Karte markieren.
+local function place_vault(parent, site, obj, o)
+  local s = site.surface
+  if not (s and s.valid and site.base_at) then return end
+  local at = {site.base_at.x, site.base_at.y + 7}
+  local pos = s.find_non_colliding_position("nh-hive-vault", at, 30, 1)
+  local v = pos and s.create_entity{name = "nh-hive-vault", position = pos, force = config.FORCE}
+  if not v then return end
+  v.destructible = false
+  v.minable_flag = false
+  local inv = v.get_inventory(defines.inventory.chest)
+  for _, it in pairs(obj.vault or {}) do
+    if prototypes.item[it[1]] then inv.insert{name = it[1], count = it[2]} end
+  end
+  o.vault, o.have = v, 0
+  for _, f in pairs(forces()) do
+    if f.is_space_location_unlocked(location(parent)) then
+      o.tag = f.add_chart_tag(s, {position = v.position, icon = {type = "item", name = "nh-hive-gatling"},
+        text = "Hive-Tresor"})
+    end
+  end
+end
+
+-- Einnehmen: eigene Leute nah dran, keine Hive-Verteidiger in der Nähe.
+local function seize_step(site, o)
+  local v = o.vault
+  if not (v and v.valid) then return true end
+  local s, p = v.surface, v.position
+  local mine
+  for _, f in pairs(forces()) do
+    for _, e in pairs(s.find_entities_filtered{position = p, radius = SEIZE.near, force = f, type = TROOPS, limit = 20}) do
+      if (e.type ~= "car" and e.type ~= "spider-vehicle") or e.get_driver() or e.get_passenger() then mine = f break end
+    end
+    if mine then break end
+  end
+  o.contested = nil
+  if not mine then return false end
+  local foes = s.count_entities_filtered{position = p, radius = SEIZE.clear, force = config.FORCE,
+    type = {"unit", "ammo-turret", "electric-turret", "fluid-turret", "car", "spider-vehicle"}, limit = 1}
+  if foes > 0 then o.contested = true return false end
+  o.have = (o.have or 0) + 300
+  if o.have < SEIZE.seconds * 60 then return false end
+  v.force = mine
+  v.destructible = true
+  v.minable_flag = false
+  mine.print({"nomad-hive.mission-vault-taken", string.format("[gps=%d,%d,%s]", p.x, p.y, s.name)})
+  mine.play_sound{path = "utility/research_completed"}
+  if o.tag and o.tag.valid then o.tag.destroy() end
+  return true
 end
 
 -- Ziele der aktuellen Phase anlegen (Zeitpunkte, Zählstände).
@@ -283,6 +343,16 @@ function missions.start(parent, site)
     for _, obj in ipairs(phase) do if obj.k == "camps" then n = n + obj.n end end
   end
   if n > 0 and site.surface and site.surface.valid then build_camps(parent, site, n) end
+  -- Tresore gleich beim Öffnen (Ziel zählt schon vor seiner Phase).
+  for idx, phase in ipairs(missions.TYPES[def.mission]) do
+    for i, obj in ipairs(phase) do
+      if obj.k == "seize" then
+        site.mission.state[idx] = site.mission.state[idx] or {}
+        site.mission.state[idx][i] = site.mission.state[idx][i] or {}
+        place_vault(parent, site, obj, site.mission.state[idx][i])
+      end
+    end
+  end
   begin_phase(parent, site)
 end
 
@@ -326,6 +396,8 @@ local function check(parent, site, obj, o, active)
     if o.have >= config.ticks(obj.minutes * 3600) then o.done = true end
   elseif obj.k == "base" then
     if site.destroyed then o.done = true end
+  elseif obj.k == "seize" then
+    if seize_step(site, o) then o.done = true end
   end
   return o.done == true
 end
@@ -409,6 +481,11 @@ function missions.status(site)
       elseif obj.k == "hold" then
         e.have = o.have or 0
         e.need = config.ticks(obj.minutes * 3600)
+      elseif obj.k == "seize" then
+        e.have = o.have or 0
+        e.need = SEIZE.seconds * 60
+        e.contested = o.contested
+        e.vault = obj.vault
       end
       p.objectives[#p.objectives + 1] = e
     end
