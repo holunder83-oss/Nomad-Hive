@@ -523,3 +523,22 @@
   storage.nh_hub_down markiert das Schiff → Sieg mit Beute (statt „keine Geschütze mehr“). Spieler-Hubs bleiben
   gegen Schiffskampf-Beschuss geschützt. Remote spawn_ship versteht "class:<klasse>".
 - Headless: Korvette gegen 16 Uran-Gatlings fiel nach ~40 s, als der Hub (5000) zerstört war – mit 5 Geschützen übrig.
+
+## Eigene Truppen (User, 2026-11-30)
+- Wünsche: Angriff auf Hive-Orte **und** Verteidigung daheim; keine Soldaten auf dem Schiff, dafür später ein
+  **Drohnen-Werfer** auf dem Schiff; Herstellung in eigener Kaserne; Steuerung automatisch **plus** Befehls-Werkzeug;
+  Arten Soldaten, Kampfdrohnen, Fahrzeuge. Plan: 1 Kaserne + Verteidigung (gebaut), 2 Befehls-Werkzeug/Angriff
+  auf Hive-Orte, 3 eigene Fahrzeuge, 4 Drohnen-Werfer.
+- Invasionen treffen nur echte Planeten (HIVE_ORDER, meiste Gebäude), nie die Plätze Nauvis 1–3 usw.
+- **Stufe 1 gebaut:** prototypes/allies.lua – Kaserne nh-ally-barracks (Assembler 4x4, blauer Roboport, 400 kW,
+  Kategorie nh-ally-training), Rezepte nh-ally-soldier (10 Magazine, 5 Stahl, 2 Schaltkreise, 20 s) und
+  nh-ally-drone (5 Stahl, 3 rote Schaltkreise, 4 Batterien, 30 s) liefern Items; Einheiten nh-ally-soldier/-drone
+  (blaue Kopien, Leben ×1,25, heilen langsam). Forschungen „Nomad Hive: Kaserne“ (nach Militär 2) und
+  „Nomad Hive: Kampfdrohnen“ (nach Laser + Batterie). Texte in locale/*/allies.cfg.
+- scripts/allies.lua (allies.tick jede Sekunde aus control.lua): Kasernen per Suche alle 5 s (keine Bau-Ereignisse),
+  Items im Ausgang → Einheit 3 Felder südlich; config.ALLIES per_barracks 12, per_force 150 (voll → Kaserne stockt).
+  Wache alle 5 s: nächstes Hive-Militär oder Beißer-Einheit (keine Nester) im Umkreis guard 80 um die Kaserne →
+  attack_area, sonst heim (home_radius 12). u.order ist für das Befehls-Werkzeug reserviert.
+- Headless (eigener Test scratchpad allytest, Port 34218, ohne Nomad): Soldaten/Drohne werden ausgebildet,
+  12er-Grenze hält, 9 Hive-Einheiten in 40 s besiegt, angreifende Beißer bekämpft, Nest außerhalb bleibt, alle
+  kehren heim. Im Spiel prüfen: Aussehen (blau), Kaserne-Grafik, Rezeptwahl.

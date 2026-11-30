@@ -14,6 +14,7 @@ local sats = require("scripts.satellites")
 local invasions = require("scripts.invasions")
 local windows = require("scripts.windows")
 local power = require("scripts.hive-power")
+local allies = require("scripts.allies")
 combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
@@ -38,6 +39,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   combat.tick()
   sats.move()
   windows.tick()
+  allies.tick(event.tick)
   if event.tick % 300 == 0 then invasions.regroup() end
   threat.tick()
   if event.tick % 300 == 0 then
@@ -185,6 +187,7 @@ remote.add_interface("nomad-hive", {
     sites.ensure(parent)
   end,
   site_status = function(parent) return sites.status(parent) end,
+  allies_status = function() return allies.status() end,
   sat_status = function(force) return sats.status(game.forces[force]) end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
 
