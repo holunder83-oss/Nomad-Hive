@@ -15,6 +15,7 @@ local invasions = require("scripts.invasions")
 local windows = require("scripts.windows")
 local power = require("scripts.hive-power")
 local allies = require("scripts.allies")
+local allybar = require("scripts.ally-bar")
 combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
@@ -40,6 +41,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   sats.move()
   windows.tick()
   allies.tick(event.tick)
+  allybar.tick()
   if event.tick % 300 == 0 then invasions.regroup() end
   threat.tick()
   if event.tick % 300 == 0 then
@@ -58,6 +60,7 @@ end)
 script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
 script.on_event(defines.events.on_gui_opened, gui.on_opened)
 script.on_event(defines.events.on_gui_click, function(event)
+  if allybar.on_click(event) then return end
   if windows.on_click(event) then return end
   gui.on_click(event)
 end)
@@ -70,6 +73,10 @@ local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
 script.on_event(defines.events.on_entity_died, power.on_died, died_filter)
 script.on_event(defines.events.on_robot_built_entity, power.on_robot_built, died_filter)
+script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, allybar.on_input)
+script.on_event(defines.events.on_gui_location_changed, allybar.on_moved)
+script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed},
+  allybar.on_display)
 script.on_event(defines.events.on_entity_cloned, allies.on_cloned, {{filter = "name", name = "nh-ally-barracks"}})
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
@@ -189,6 +196,10 @@ remote.add_interface("nomad-hive", {
   end,
   site_status = function(parent) return sites.status(parent) end,
   allies_status = function() return allies.status() end,
+  -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
+  ally_order = function(force, surface, kind, pos, queue)
+    return allies.order({force = game.forces[force], surface = surface, index = 0}, {all = true}, kind, pos, queue)
+  end,
   sat_status = function(force) return sats.status(game.forces[force]) end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
 

@@ -629,3 +629,21 @@
   Ladetest mit allen Mods des Users (qol-Export) fehlerfrei, Icons rot.
 - Offen/Ideen: Hive-Waffen im Schiffskampf stärker werten; Gefangene befreien (werden eigene Soldaten);
   Decoder (Hive-Daten) verrät Missionsinhalt/Tresor-Lage; Hive-Wissenschaft.
+
+## Truppen-Leiste statt Markieren (User, 2026-11-30)
+- User: „Markieren ist mühsam – feste Knöpfe über der Hotbar für die Truppen, vielleicht sogar Kasernen“; Ziel per
+  Klick mit Optionen Angriff, Halten, Patrouille und Umschalt-Klick für weitere Befehle wie AoE4. Eigene Leiste gewählt.
+- scripts/ally-bar.lua: Fenster nh_ally_bar (screen, über der Hotbar, verschiebbar, Platz je Spieler gemerkt), nur
+  wenn die Force auf der aktuellen (Boden-)Oberfläche Kasernen/Truppen hat. Oben je Kaserne ein Knopf (Zahl = Truppen
+  draußen, darunter „Kaserne n“, „(an Bord)“), „ohne Kaserne“, „Alle“ – Klick wählt, Umschalt-Klick ergänzt. Unten
+  Angriff, Patrouille (scharf schalten → Klick in Welt/Karte = Ziel, Umschalt-Klick = weiterer Wegpunkt, Rechtsklick
+  = fertig; Kreise/Linien nur für den Spieler), Halten, Folgen, Wache, Einsteigen, Aussteigen. Neu gebaut nur bei
+  geänderter Signatur (jede Sekunde geprüft). Custom-Inputs nh-troops-click/-queue/-cancel (consuming none, in_gui
+  wird ignoriert).
+- scripts/allies.lua: Kasernen haben Nummern (s.next_no, bleiben bei T.H.U.D-Klon). u.order: attack (Wegpunkte,
+  danach Halten), patrol (Start + Punkte im Kreis), hold, follow (Spielfigur), board (zur Kaserne, dann in die
+  Besatzung). Weiter zum nächsten Punkt, wenn in 6 Feldern und kein Feind in 18 (attack_area endet nicht von selbst).
+  b.boarded: Kaserne am Boden behält Besatzung/Ausbildung an Bord (fürs Abheben), Aussteigen hebt es auf.
+  Remote ally_order(force, surface, kind, pos, queue) für Tests.
+- Headless: Angriff mit Wegpunkt (130,0 → 130,60) und 4 Hive-Soldaten, Halten, Patrouille pendelt, Einsteigen (9 in
+  die Besatzung), Aussteigen. Leiste selbst nur im Spiel prüfbar (Stile per Daten-Export geprüft).

@@ -33,7 +33,10 @@ end
 local function rescan(s)
   for _, surface in pairs(game.surfaces) do
     for _, b in pairs(surface.find_entities_filtered{name = "nh-ally-barracks"}) do
-      if not s.barracks[b.unit_number] then s.barracks[b.unit_number] = {entity = b, units = {}, garrison = {}} end
+      if not s.barracks[b.unit_number] then
+        s.next_no = (s.next_no or 0) + 1
+        s.barracks[b.unit_number] = {entity = b, units = {}, garrison = {}, no = s.next_no}
+      end
     end
   end
   for id, b in pairs(s.barracks) do
@@ -74,7 +77,8 @@ local function release(s, id, b)
   local c = cfg()
   b.garrison = b.garrison or {}
   local out = e.get_output_inventory()
-  if e.surface.platform then
+  -- Im All oder eingestiegen (Befehl „Einsteigen“): fertige Items in die Besatzung, niemand steigt aus.
+  if e.surface.platform or b.boarded then
     if out and not out.is_empty() then
       for item in pairs(UNIT_OF) do
         local have = out.get_item_count(item)
@@ -127,7 +131,11 @@ function allies.on_cloned(event)
   local entry = {entity = dst, units = {}, garrison = {}}
   if old then
     entry.garrison = old.garrison or {}
+    entry.no = old.no
     old.garrison = {}
+  else
+    s.next_no = (s.next_no or 0) + 1
+    entry.no = s.next_no
   end
   s.barracks[dst.unit_number] = entry
 end
@@ -193,9 +201,183 @@ local function guard(s, b)
   end
 end
 
+-- ===== Befehle aus der Truppen-Leiste (scripts/ally-bar.lua) =====
+-- u.order = {kind = "attack" | "patrol" | "hold" | "follow" | "board", points = {...}, idx, pos, player}
+-- Angriff: Wegpunkte nacheinander (Gebiet angreifen), danach Halten am letzten Punkt. Patrouille: Start + Punkte im
+-- Kreis. Halten: bleibt am Ort (schiesst, kehrt nach Verfolgung zurueck). Folgen: hinter der Spielfigur her.
+-- Einsteigen: zur Kaserne laufen und in die Besatzung. Ohne order bewachen die Einheiten ihre Kaserne.
+
+local UNIT_ITEM = {["nh-ally-soldier"] = "nh-ally-soldier", ["nh-ally-drone"] = "nh-ally-drone"}
+
+-- Schluessel einer Einheit fuer die Auswahl: Nummer ihrer Kaserne, sonst "free".
+local function group_key(s, u)
+  local b = u.barracks and s.barracks[u.barracks]
+  return (b and b.entity.valid) and b.no or "free"
+end
+
+-- Einheiten der Auswahl `sel` ({[nummer] = true, free = true} oder {all = true}) auf `surface`.
+function allies.selected_units(force, surface, sel)
+  local s = state()
+  local out = {}
+  for _, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and ent.force == force and ent.surface == surface and (sel.all or sel[group_key(s, u)]) then
+      out[#out + 1] = u
+    end
+  end
+  return out
+end
+
+-- Gruppen fuer die Leiste: je Kaserne der Force auf `surface` (Nummer, Truppen, Besatzung) und Truppen ohne Kaserne.
+function allies.groups(force, surface)
+  local s = state()
+  local groups, by_no = {}, {}
+  for _, b in pairs(s.barracks) do
+    local e = b.entity
+    if e.valid and e.force == force and e.surface == surface then
+      local g = {no = b.no, units = 0, garrison = garrison_count(b), boarded = b.boarded, entity = e}
+      groups[#groups + 1] = g
+      by_no[b.no] = g
+    end
+  end
+  local free = 0
+  for _, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and ent.force == force and ent.surface == surface then
+      local key = group_key(s, u)
+      if by_no[key] then by_no[key].units = by_no[key].units + 1 else free = free + 1 end
+    end
+  end
+  table.sort(groups, function(a, b) return a.no < b.no end)
+  return groups, free
+end
+
+-- Ziel je Einheit leicht verteilt, damit nicht alle auf denselben Punkt drängen.
+local function spread(pos, i, n)
+  if n <= 1 then return {x = pos.x, y = pos.y} end
+  local a = i * 2.4
+  local r = 1 + math.sqrt(i) * 1.2
+  return {x = pos.x + math.cos(a) * r, y = pos.y + math.sin(a) * r}
+end
+
+local function attack_cmd(ent, p)
+  ent.commandable.set_command{type = defines.command.attack_area, destination = p, radius = 12,
+    distraction = defines.distraction.by_enemy}
+end
+
+-- Befehl an die Auswahl. `queue` (Umschalt) haengt Wegpunkte an statt zu ersetzen. Gibt die Anzahl Einheiten.
+function allies.order(player, sel, kind, pos, queue)
+  local s = state()
+  local list = allies.selected_units(player.force, player.surface, sel)
+  local n = #list
+  for i, u in ipairs(list) do
+    local ent = u.entity
+    local o = u.order
+    if kind == "attack" or kind == "patrol" then
+      local p = spread(pos, i, n)
+      if queue and o and (o.kind == "attack" or o.kind == "patrol") then
+        o.points[#o.points + 1] = p
+      else
+        local pts = kind == "patrol" and {{x = ent.position.x, y = ent.position.y}, p} or {p}
+        u.order = {kind = kind, points = pts, idx = kind == "patrol" and 2 or 1}
+        u.issued = u.order.idx
+        attack_cmd(ent, p)
+      end
+    elseif kind == "hold" then
+      u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+      ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.by_enemy}
+    elseif kind == "follow" then
+      u.order = {kind = "follow", player = player.index, slot = i, n = n}
+      u.issued = nil
+    elseif kind == "guard" then
+      u.order = nil
+      u.target = nil
+      ent.commandable.set_command{type = defines.command.go_to_location, destination = u.home, radius = 4,
+        distraction = defines.distraction.by_enemy}
+    elseif kind == "board" then
+      local b = u.barracks and s.barracks[u.barracks]
+      if b and b.entity.valid then
+        u.order = {kind = "board"}
+        u.issued = nil
+      end
+    end
+  end
+  if kind == "board" or kind == "unboard" then
+    for _, b in pairs(s.barracks) do
+      local e = b.entity
+      if e.valid and e.force == player.force and e.surface == player.surface and not e.surface.platform
+        and (sel.all or sel[b.no]) then
+        b.boarded = (kind == "board") or nil
+      end
+    end
+  end
+  return n
+end
+
+local function near(a, b, r) return dist2(a, b) <= r * r end
+
+-- Jede Sekunde: laufende Befehle weiterfuehren.
+local function run_orders(s)
+  for id, u in pairs(s.units) do
+    local ent = u.entity
+    local o = u.order
+    if o and ent.valid then
+      local cmd = ent.commandable
+      if o.kind == "attack" or o.kind == "patrol" then
+        local p = o.points[o.idx]
+        if not p then
+          u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+        elseif near(ent.position, p, 6)
+          and not ent.surface.find_nearest_enemy{position = ent.position, max_distance = 18, force = ent.force} then
+          -- Am Punkt und kein Feind mehr in der Nähe: weiter (Gebiet angreifen endet nicht von selbst).
+          o.idx = o.idx + 1
+          if o.idx > #o.points then
+            if o.kind == "patrol" then o.idx = 1 else u.order = {kind = "hold", pos = p} end
+          end
+          u.issued = nil
+        elseif not cmd.has_command or u.issued ~= o.idx then
+          u.issued = o.idx
+          attack_cmd(ent, p)
+        end
+      elseif o.kind == "hold" then
+        if not cmd.has_command and not near(ent.position, o.pos, 6) then
+          cmd.set_command{type = defines.command.go_to_location, destination = o.pos, radius = 2,
+            distraction = defines.distraction.by_enemy}
+        end
+      elseif o.kind == "follow" then
+        local pl = game.get_player(o.player)
+        local ch = pl and pl.character
+        if not (ch and ch.valid and ch.surface == ent.surface) then
+          u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+        elseif not near(ent.position, ch.position, 8) and (not cmd.has_command or (u.issued or 0) + 180 < game.tick) then
+          u.issued = game.tick
+          cmd.set_command{type = defines.command.go_to_location, destination = spread(ch.position, o.slot, o.n),
+            radius = 2, distraction = defines.distraction.by_enemy}
+        end
+      elseif o.kind == "board" then
+        local b = u.barracks and s.barracks[u.barracks]
+        if not (b and b.entity.valid) then
+          u.order = nil
+        elseif near(ent.position, b.entity.position, 6) then
+          local item = UNIT_ITEM[ent.name]
+          if item then b.garrison[item] = (b.garrison[item] or 0) + 1 end
+          b.units[id] = nil
+          s.units[id] = nil
+          ent.destroy()
+        elseif not cmd.has_command or not u.issued then
+          u.issued = game.tick
+          cmd.set_command{type = defines.command.go_to_location, destination = b.entity.position, radius = 3,
+            distraction = defines.distraction.none}
+        end
+      end
+    end
+  end
+end
+
 -- Aus control.lua jede Sekunde.
 function allies.tick(tick)
   local s = state()
+  run_orders(s)
   if tick % 300 == 0 then rescan(s) end
   for id, b in pairs(s.barracks) do
     if b.entity.valid then

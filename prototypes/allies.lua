@@ -167,3 +167,11 @@ data:extend{
       {"military-science-pack", 1}, {"chemical-science-pack", 1}}, time = 30}
   }
 }
+
+-- Maus-Eingaben der Truppen-Leiste (scripts/ally-bar.lua): wirken nur, wenn dort Angriff/Patrouille gewählt ist,
+-- und blockieren sonst nichts.
+data:extend{
+  {type = "custom-input", name = "nh-troops-click", key_sequence = "mouse-button-1", consuming = "none"},
+  {type = "custom-input", name = "nh-troops-queue", key_sequence = "SHIFT + mouse-button-1", consuming = "none"},
+  {type = "custom-input", name = "nh-troops-cancel", key_sequence = "mouse-button-2", consuming = "none"}
+}
