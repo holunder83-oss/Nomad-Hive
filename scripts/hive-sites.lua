@@ -10,6 +10,7 @@ local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
 local growth = require("scripts.hive-growth")
 local travel = require("scripts.hive-travel")
+local missions = require("scripts.missions")
 
 local sites = {}
 
@@ -48,8 +49,10 @@ local function generated(parent)
   local role = sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony")
   local look = config.LOOK[parent] or sites.planet_of(parent)
   local hits = {}
+  local want = role == "mission" and storage.nh_mission_want or nil  -- Befehl/Test: bestimmte Missions-Art
   for name, def in pairs(config.SHIPS) do
-    if def.class == "base" and (def.role or "colony") == role and (not def.planet or def.planet == look) then
+    if def.class == "base" and (def.role or "colony") == role and (not def.planet or def.planet == look)
+      and (not want or def.mission == want) then
       hits[#hits + 1] = name
     end
   end
@@ -68,24 +71,27 @@ local function seed_of(parent, what)
   return config.COLONY[what == "base" and "seed" or "station"]
 end
 
+-- Basis-Art eines Orts: einmal gewählt, dann fest (Missionen brauchen sie schon für ihre eigene Wachstation).
+local function base_kind_of(parent, site)
+  site.base_pick = site.base_pick or pick(seed_of(parent, "base"))
+  return site.base_pick
+end
+
 local function build_station(parent, site)
   if site.station_spawned then return end  -- besiegt ist besiegt, nicht neu bauen
-  local kind = pick(seed_of(parent, "station"))
+  local kind
+  local bdef = sites.is_mission(parent) and config.SHIPS[base_kind_of(parent, site) or ""]
+  if bdef and bdef.station and config.SHIPS[bdef.station] then kind = bdef.station end  -- eigene Wachstation
+  kind = kind or pick(seed_of(parent, "station"))
   if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
   site.station = ships.spawn(kind, sites.location(parent), nil,
     {station = true, name = "Hive-Station " .. parent, loot = config.STATION_LOOT})
   site.station_spawned = site.station ~= nil
 end
 
-local function build_base(parent, site)
-  if site.base_built then return end
-  local planet = game.planets[sites.location(parent)]
-  if not planet then return end
-  local kind = pick(seed_of(parent, "base"))
-  local def = kind and config.SHIPS[kind]
-  if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
-  local surface = planet.surface or planet.create_surface()
-  local at = def_of(parent).base_position or {x = 0, y = 0}
+-- Basis-Entwurf `def` bei `at` auf den Boden setzen: Chunks erzeugen, Bäume/Felsen/Klippen räumen, Fundament nur
+-- dort, wo der Boden nicht trägt (Wasser, Lava, Ozean), dann bauen. Auch für Außenposten der Missionen.
+function sites.lay_base(surface, def, at)
   local clear = ships.extent(def) + 10
   surface.request_to_generate_chunks(at, math.ceil(clear / 32) + 1)
   surface.force_generate_chunk_requests()
@@ -97,7 +103,6 @@ local function build_base(parent, site)
     if e.valid then e.destroy() end
   end
   if def.class == "base" then
-    -- Generierte Basis am Boden: Fundament nur, wo der Boden nicht trägt (Wasser, Lava, Ozean).
     local tiles = {}
     local rows = def.tile_rows
     if rows and prototypes.tile["foundation"] then
@@ -119,6 +124,19 @@ local function build_base(parent, site)
   else
     ships.build(surface, def, at)
   end
+end
+
+local function build_base(parent, site)
+  if site.base_built then return end
+  local planet = game.planets[sites.location(parent)]
+  if not planet then return end
+  local kind = base_kind_of(parent, site)
+  local def = kind and config.SHIPS[kind]
+  if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
+  local surface = planet.surface or planet.create_surface()
+  local at = def_of(parent).base_position or {x = 0, y = 0}
+  local clear = ships.extent(def) + 10
+  sites.lay_base(surface, def, at)
   -- Kasernen im Ring um die Basis (Soldaten und Drohnen gegen Landungen): 2 + tier_bonus.
   local bonus = def_of(parent).tier_bonus or 0
   local count = 2 + bonus
@@ -141,9 +159,11 @@ local function build_base(parent, site)
   site.no_land = math.ceil(reach + config.NO_LAND_MARGIN)
   -- Fahrzeug-Wachen: Einheiten stehen um die Basis (gehen mit den Wellen mit), Spinnen an der Leine.
   local vcfg = config.VEHICLES
+  site.vehicles = def.vehicles  -- Fahrzeug-Stil der Basis (Generator: leicht, panzer, flammen, droiden, spinnen)
   for k = 1, vcfg.garrison + bonus do
     local a = (k + 0.25) / (vcfg.garrison + bonus) * 2 * math.pi
-    veh.spawn(surface, {x = at.x + math.cos(a) * (ring + 8), y = at.y + math.sin(a) * (ring + 8)}, veh.pick(bonus),
+    veh.spawn(surface, {x = at.x + math.cos(a) * (ring + 8), y = at.y + math.sin(a) * (ring + 8)},
+      veh.pick(bonus, site.vehicles),
       at, site.no_land + config.DEFENCE.watch)
   end
   site.zone = rendering.draw_circle{surface = surface, target = at, radius = site.no_land,
@@ -241,9 +261,18 @@ local function check_destroyed(parent, site)
       if not (s and s.destroyed) then all = false end
     end
     if all then sites.victory() end
+  elseif site.mission then
+    -- Mehrstufige Mission (scripts/missions.lua): Beute und Sperre erst, wenn alle Phasen erledigt sind.
+    site.lock_pending = nil
   elseif sites.is_mission(parent) then
-    for _, item in pairs(config.MISSION.loot) do
-      surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
+    -- Grundbeute jeder Mission + die eigene der Missions-Art (Generator: def.loot)
+    local def = site.base_kind and config.SHIPS[site.base_kind]
+    for _, list in pairs{config.MISSION.loot, def and def.loot or {}} do
+      for _, item in pairs(list) do
+        if prototypes.item[item.name] then
+          surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
+        end
+      end
     end
     site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
   else
@@ -422,9 +451,14 @@ function sites.tick()
     if site.surface and site.surface.valid then growth.tick(site.surface, site) end
     if site.surface and site.surface.valid and site.base_built and not site.destroyed then
       veh.depot_tick(site.surface, def_of(parent).tier_bonus or 0, site.base_at,
-        (site.no_land or 60) + config.DEFENCE.watch)
+        (site.no_land or 60) + config.DEFENCE.watch, site.vehicles)
     end
     check_destroyed(parent, site)
+    if site.role == "mission" then
+      -- Offene Missionen aus älteren Versionen bekommen ihre Phasen nachträglich.
+      if not site.mission and not site.destroyed and site.base_built then missions.start(parent, site) end
+      if site.mission then missions.tick(parent, site) end
+    end
     try_lock(parent, site)
     local surface = site.surface
     if surface and surface.valid and not site.destroyed then
@@ -502,6 +536,7 @@ local function free_slots()
       local site = data()[parent]
       local busy = false
       for _, cs in pairs(colony_state().ships) do if cs.parent == parent then busy = true end end
+      if site and site.mission and not site.mission.done then busy = true end  -- Mission läuft noch (Endphase)
       if not busy and not (site and (site.founded and not site.destroyed)) and not (site and site.free_at
         and game.tick < site.free_at) then
         out[#out + 1] = parent
@@ -629,23 +664,34 @@ local function mission_tick(forced)
     if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
     data()[m] = nil
   end
-  if not found(m, nil, "mission") then return end
+  local site = found(m, nil, "mission")
+  if not site then return end
+  missions.start(m, site)
+  local def = site.base_kind and config.SHIPS[site.base_kind]
   for _, f in pairs(forces()) do
     f.unlock_space_location(sites.location(m))
     f.print({"nomad-hive.mission-opened", {"space-location-name." .. sites.location(m)}})
+    if def and def.mission then  -- Generator-Mission: Name und Lagebericht
+      f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
+        {"nomad-hive-mission-text." .. site.base_kind}})
+    end
     f.play_sound{path = "utility/new_objective"}
   end
 end
 -- Befehl /nh-mission: sofort ein Hive-Signal öffnen (auch vor dem Erwachen der Mütter). Gibt den Ort zurück.
-sites.open_mission = function()
+-- `kind` (optional): Missions-Art (werft, labor, …).
+sites.open_mission = function(kind)
   local st = colony_state()
   local before = {}
   for _, m in pairs(config.SLOTS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
   st.mission_at = game.tick
   local open = config.MISSION.max_open
   config.MISSION.max_open = 99  -- Befehl darf über die Höchstzahl hinaus
-  mission_tick(true)
+  storage.nh_mission_want = kind
+  local ok, err = pcall(mission_tick, true)
+  storage.nh_mission_want = nil
   config.MISSION.max_open = open
+  if not ok then error(err) end
   for _, m in pairs(config.SLOTS) do
     local s = data()[m]
     if s and s.founded and not s.destroyed and not before[m] then return m end
@@ -733,6 +779,10 @@ function sites.status(parent)
     base = site.surface and site.surface.valid and
       site.surface.count_entities_filtered{force = config.FORCE} or 0,
     base_kind = site.base_kind,
+    mission = site.base_kind and config.SHIPS[site.base_kind] and config.SHIPS[site.base_kind].mission
+      and site.base_kind or nil,
+    vehicles = site.vehicles,
+    progress = missions.status(site),
     no_land = site.no_land,
     destroyed = site.destroyed or false,
     growth = growth.status(site),
@@ -760,4 +810,19 @@ function sites.spotted_ships(force)
   return out
 end
 
+-- Nächstes Hive-Signal (Ticks bis dahin) und offene Missionen, für das Fenster.
+function sites.mission_overview()
+  local st = colony_state()
+  local open = 0
+  for _, m in pairs(config.SLOTS) do
+    local s = data()[m]
+    if s and s.role == "mission" and s.founded and not (s.mission and s.mission.done) and not (s.destroyed and not s.mission) then
+      open = open + 1
+    end
+  end
+  return {open = open, max = config.MISSION.max_open,
+    next_in = (#sites.mothers() > 0 and next(st.mothers) ~= nil and st.mission_at) and math.max(0, st.mission_at - game.tick) or nil}
+end
+
+missions.sites = sites
 return sites

@@ -54,6 +54,8 @@ ENT = {
     "chemical-plant": (3, 3, True),
     "radar": (3, 3, True),
     "small-lamp": (1, 1, True),
+    "lab": (3, 3, True),
+    "electric-furnace": (3, 3, True),
     # Kraftwerke (laufen nicht wirklich: Strom kommt per Skript aus nh-hive-power-core an Turbine/Generator)
     "nuclear-reactor": (5, 5, False),
     "heat-exchanger": (3, 2, False),
@@ -142,7 +144,8 @@ MIRROR_DIR = {NORTH: NORTH, SOUTH: SOUTH, EAST: WEST, WEST: EAST}
 DRAIN = {"bob-laser-turret-2": 35, "bob-laser-turret-3": 40, "bob-laser-turret-4": 45, "bob-laser-turret-5": 50,
          "bob-plasma-turret-1": 80, "bob-plasma-turret-2": 90, "bob-plasma-turret-3": 100, "bob-plasma-turret-4": 110,
          "w93-plaser-turret2": 60, "w93-tlaser-turret2": 90, "w93-beam-turret2": 70, "nh-vehicle-depot": 500, "repair-turret": 100, "nh-shield-generator": 100, "w93-plaser-turret": 50, "w93-tlaser-turret": 80, "w93-beam-turret": 60, "laser-turret": 30, "tesla-turret": 60, "railgun-turret": 100, "asteroid-collector": 20, "crusher": 20,
-         "assembling-machine-3": 15, "chemical-plant": 10, "radar": 300, "small-lamp": 5}
+         "assembling-machine-3": 15, "chemical-plant": 10, "radar": 300, "small-lamp": 5, "lab": 60,
+         "electric-furnace": 180}
 SOLAR_KW = 60
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -150,26 +153,31 @@ SOLAR_KW = 60
 
 CLASSES = {
     #             Laenge/Halbbreite in 2er-Bloecken, Stufe, Feuerrate, Dauer (min), Masttyp, Anzahl Entwuerfe
-    "scout":     dict(L=(9, 11), HW=(4, 5), tier=1, fire=0.4, minutes=6, pole="medium-electric-pole", count=12,
+    "scout":     dict(L=(9, 11), HW=(4, 5), tier=1, fire=0.4, minutes=6, pole="medium-electric-pole", count=24,
                       title="Späher"),
-    "corvette":  dict(L=(11, 14), HW=(5, 6), tier=2, fire=0.55, minutes=7, pole="medium-electric-pole", count=14,
+    "corvette":  dict(L=(11, 14), HW=(5, 6), tier=2, fire=0.55, minutes=7, pole="medium-electric-pole", count=28,
                       title="Korvette"),
-    "frigate":   dict(L=(14, 18), HW=(6, 8), tier=3, fire=0.7, minutes=8, pole="medium-electric-pole", count=18,
+    "frigate":   dict(L=(14, 18), HW=(6, 8), tier=3, fire=0.7, minutes=8, pole="medium-electric-pole", count=32,
                       title="Fregatte", power=("kern", 1, 1)),
-    "destroyer": dict(L=(18, 23), HW=(8, 10), tier=4, fire=0.85, minutes=9, pole="substation", count=18,
+    "destroyer": dict(L=(18, 23), HW=(8, 10), tier=4, fire=0.85, minutes=9, pole="substation", count=34,
                       title="Zerstörer", power=("kern", 2, 1)),
-    "cruiser":   dict(L=(23, 29), HW=(10, 12), tier=5, fire=1.0, minutes=10, pole="substation", count=18,
+    "cruiser":   dict(L=(23, 29), HW=(10, 12), tier=5, fire=1.0, minutes=10, pole="substation", count=32,
                       title="Kreuzer", power=("fusion", 2, 1)),
+    # Wachstationen der Missionen (je Mission eine eigene, basegen.MISSIONS), nicht in der Angriffs-Leiter
+    "mission":   dict(L=(13, 17), HW=(6, 7), tier=3, fire=0.65, minutes=8, pole="medium-electric-pole", count=0,
+                      title="Wachstation", power=("kern", 1, 1)),
     # power = (Art, Modul-Paare gewuenscht, mindestens); ohne power: Solar + Akkus
 }
 SHAPES_EN = {"keil": "Wedge", "pfeil": "Arrow", "nadel": "Needle", "hammer": "Hammer", "katamaran": "Catamaran",
-             "schwarm": "Swarm", "sichel": "Sickle", "gabel": "Fork", "kreuz": "Cross"}
+             "schwarm": "Swarm", "sichel": "Sickle", "gabel": "Fork", "kreuz": "Cross", "rochen": "Manta",
+             "turm": "Tower"}
 ROLES_EN = {"jaeger": "Hunter", "belagerer": "Besieger", "traeger": "Carrier", "festung": "Fortress",
             "laser": "Laser Boat", "railgun": "Railgun Boat"}
 CLASSES_EN = {"scout": "Scout", "corvette": "Corvette", "frigate": "Frigate", "destroyer": "Destroyer",
-              "cruiser": "Cruiser"}
+              "cruiser": "Cruiser", "mission": "Guard Station"}
 SHAPES = {"keil": "Keil", "pfeil": "Pfeil", "nadel": "Nadel", "hammer": "Hammer", "katamaran": "Katamaran",
-          "schwarm": "Schwarm", "sichel": "Sichel", "gabel": "Gabel", "kreuz": "Kreuz"}
+          "schwarm": "Schwarm", "sichel": "Sichel", "gabel": "Gabel", "kreuz": "Kreuz", "rochen": "Rochen",
+          "turm": "Turm"}
 ROLES = {"jaeger": "Jäger", "belagerer": "Belagerer", "traeger": "Träger", "festung": "Festung",
          "laser": "Laserboot", "railgun": "Railgun-Boot"}
 ROLES_BY_CLASS = {
@@ -355,6 +363,13 @@ def profile(shape, t, p):
         return max(0.3, math.sin(math.pi * min(1.0, t ** p["k"] * 1.15)) ** 0.7)
     if shape == "kreuz":
         return 1.0 if p["w0"] - 0.08 < t < p["w0"] + 0.1 else 0.3 + 0.1 * t
+    if shape == "rochen":
+        # Raute: spitzer Bug, breiteste Stelle in der Mitte, schmaler Schwanz
+        m = p["w0"]
+        return max(0.25, t / m if t < m else 1.0 - (t - m) / (1.0 - m) * 0.75)
+    if shape == "turm":
+        # schmaler Bug, breiter kantiger Block hinten
+        return 0.35 + 0.05 * t if t < p["head"] + 0.25 else 0.9
     raise ValueError(shape)
 
 
@@ -862,9 +877,9 @@ def place_walls(ship):
             ship._place("stone-wall", c[0], c[1], 1, 1, NORTH)
 
 
-def place_deco(ship, rng, fill):
+def place_deco(ship, rng, fill, names=None):
     """Hive-Fabrik als Deko im Inneren (nimmt Treffer auf, sieht nach Fabrik aus)."""
-    names = ["assembling-machine-3", "chemical-plant", "storage-tank", "crusher", "assembling-machine-3"]
+    names = names or ["assembling-machine-3", "chemical-plant", "storage-tank", "crusher", "assembling-machine-3"]
     free_tiles = [c for c in ship.tiles if c not in ship.occ and c not in ship.reserved]
     target = int(len(free_tiles) * fill)
     used, tries = 0, 0
@@ -1076,20 +1091,36 @@ def combat_fields(cls, role, ship):
             "boarding": boarding, "loot": loot}
 
 
+def pack_entities(ents):
+    """Gebaeude als ein String (spart Speicher und Ladezeit bei Hunderten Entwuerfen, config.unpack entpackt):
+    Eintraege mit ';' getrennt, Felder mit ',': name,u,v,richtung[,alt[,m]] (m = Gebaeude einer optionalen Mod)."""
+    out = []
+    for e in ents:
+        f = [e["name"], lua_value(e["u"]), lua_value(e["v"]), str(e["direction"])]
+        if e.get("alt") or e.get("mod"):
+            f.append(e.get("alt") or "")
+        if e.get("mod"):
+            f.append("m")
+        out.append(",".join(f))
+    return ";".join(out)
+
+
 def write_lua(path, designs, seed):
     lines = ["-- Von tools/shipgen/shipgen.py erzeugt (--seed %d). Nicht von Hand aendern, neu erzeugen." % seed,
              "-- tile_rows: rows[i] Zeichen j = Kachel (u0 + j - 1, v0 + i - 1), '#' = Fundament.",
-             "-- entities: u/v = Mitte relativ zum Hub (0, 0), direction = defines.direction.",
+             "-- ents: gepackte Gebaeude (config.unpack): name,u,v,richtung[,alt[,m]] je Eintrag, ';' dazwischen;",
+             "-- u/v = Mitte relativ zum Hub (0, 0), richtung = defines.direction.",
              "return {"]
     for key, e in designs.items():
         pub = {k: v for k, v in e.items() if not k.startswith("_")}
         lines.append(f"  [{lua_value(key)}] = {{")
         for k, v in pub.items():
             if k == "entities":
-                lines.append("    entities = {")
-                for ent in v:
-                    lines.append("      " + lua_value(ent) + ",")
-                lines.append("    },")
+                packed = pack_entities(v)
+                # Liste von Stuecken zu ~200 Zeichen (lesbare Zeilen; kein langer ..-Ausdruck, der stoesst an
+                # Lua-Registergrenzen), config.unpack verbindet sie mit table.concat
+                chunks = [packed[i:i + 200] for i in range(0, len(packed), 200)] or [""]
+                lines.append("    ents = {\n" + ",\n".join("      " + lua_value(c) for c in chunks) + "\n    },")
             elif k == "tile_rows":
                 rows = ",\n".join("        " + lua_value(r) for r in v["rows"])
                 lines.append(f"    tile_rows = {{u0 = {v['u0']}, v0 = {v['v0']}, rows = {{\n{rows}\n      }}}},")
@@ -1107,6 +1138,11 @@ def write_locale(designs):
         path = os.path.join(MOD, "locale", lang, "ship-designs.cfg")
         lines = ["; Von tools/shipgen/shipgen.py erzeugt. Nicht von Hand aendern.", "[nomad-hive-ship]"]
         lines += [f"{k}={v.get(field) or v['title']}" for k, v in designs.items()]
+        # Missionen: Name und Lagebericht je Basis (Mod: Meldung beim Öffnen, Missions-Fenster)
+        lines.append("[nomad-hive-mission]")
+        lines += [f"{k}={v['_mission'][lang][0]}" for k, v in designs.items() if v.get("_mission")]
+        lines.append("[nomad-hive-mission-text]")
+        lines += [f"{k}={v['_mission'][lang][1]}" for k, v in designs.items() if v.get("_mission")]
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
 
@@ -1117,13 +1153,16 @@ def main():
     args = ap.parse_args()
     master = random.Random(args.seed)
     designs, report = {}, []
+    import basegen
     for cls, c in CLASSES.items():
+        if cls not in ROLES_BY_CLASS:
+            continue
         roles = ROLES_BY_CLASS[cls]
         shapes = list(SHAPES)
         if cls == "scout":
             shapes.remove("katamaran")
         n, idx, fails = 0, 0, 0
-        while n < c["count"] and fails < 50:
+        while n < c["count"] and fails < 150:
             role = roles[idx % len(roles)]
             shape = shapes[(idx * 7 + idx // len(roles)) % len(shapes)]
             idx += 1
@@ -1149,10 +1188,38 @@ def main():
             entry["_stats"] = ship_stats(ship)
             entry["_size"] = [u1 - u0 + 1, v1 - v0 + 1]
             entry["_blueprint"] = blueprint_string(key, ship)
+    # Wachstationen der Missionen: je Mission (Art x Planet) eine eigene, passend zur Art
+    shapes = list(SHAPES)
+    for i, m in enumerate(basegen.mission_plan()):
+        key = f"mission-{m['type']}-{m['planet']}"
+        t = basegen.MISSION_TYPES[m["type"]]
+        role, arche = t["ship"]
+        ship = None
+        for k in range(24):
+            shape = shapes[(i * 5 + 3 + k // 3) % len(shapes)]  # Form wechseln, wenn sie nicht passt
+            seed = master.randrange(1 << 30)
+            ship, attempts = generate("mission", shape, role, seed, arche)
+            if ship:
+                break
+        if not ship:
+            report.append(f"FEHLER {key} seed={seed}")
+            continue
+        entry = {"_title_en": f"Guard Station {m['code']}", "_theme": arche, "title": f"Wachstation {m['code']}",
+                 "class": "mission", "tier": 3, "role": role, "shape": shape,
+                 "mission": m["type"], "seed": seed}
+        entry.update(combat_fields("mission", role, ship))
+        entry["tile_rows"] = tile_rows(ship)
+        entry["entities"] = lua_entities(ship)
+        u0, v0, u1, v1 = bounds(ship.tiles)
+        entry["_stats"] = ship_stats(ship)
+        entry["_size"] = [u1 - u0 + 1, v1 - v0 + 1]
+        entry["_blueprint"] = blueprint_string(key, ship)
+        designs[key] = entry
+        report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
+                      f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
     write_lua(os.path.join(MOD, "scripts", "ship-designs.lua"), designs, args.seed)
     # Basen und Wachstums-Bauteile (basegen.py)
-    import basegen
-    bases, brep = basegen.build(master)
+    bases, brep = basegen.build(master, set(designs))
     report += brep
     write_lua(os.path.join(MOD, "scripts", "base-designs.lua"), bases, args.seed)
     write_locale({**designs, **bases})
@@ -1166,7 +1233,11 @@ def main():
         for k, v in designs.items():
             f.write(f"{k}  ({v['title']}, {v['_size'][0]}x{v['_size'][1]})\n{v['_blueprint']}\n\n")
     print("\n".join(report))
-    print(f"{len(designs)} Schiffe")
+    n_ships = sum(1 for v in designs.values() if v.get("class") not in ("base", "module"))
+    n_bases = sum(1 for v in designs.values() if v.get("class") == "base")
+    n_missions = sum(1 for v in designs.values() if v.get("class") == "base" and v.get("role") == "mission")
+    fails = sum(1 for r in report if r.startswith("FEHLER"))
+    print(f"{n_ships} Schiffe, {n_bases} Basen (davon {n_missions} Missionen), Fehlversuche {fails}")
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ local function load_generated()
   if loaded then return end
   loaded = true
   for name, def in pairs(config.SHIPS) do
-    if def.class == "module" and def.entities then
+    if def.class == "module" and config.unpack(def).entities then
       local parts, r = {}, 0
       for _, e in pairs(def.entities) do
         parts[#parts + 1] = {e.name or e[1], e.u or e[2], e.v or e[3], e.direction or e[4]}

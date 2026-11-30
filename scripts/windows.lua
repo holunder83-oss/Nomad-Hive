@@ -7,6 +7,7 @@ local shields = require("scripts.shields")
 local sats = require("scripts.satellites")
 local sites = require("scripts.hive-sites")
 local threat = require("scripts.threat")
+local missions = require("scripts.missions")
 
 local windows = {}
 
@@ -109,26 +110,252 @@ local function site_row(parent, player, name, st)
   end
 end
 
+-- Missions-Karten (mehrstufige Missionen, scripts/missions.lua) --------------------------------------------------
+
+local C_DIM = {r = 0.70, g = 0.70, b = 0.70}
+local C_HEAD = {r = 1.00, g = 0.85, b = 0.55}
+
+local function clock(ticks)
+  local s = math.max(0, math.floor(ticks / 60))
+  if s >= 3600 then
+    return string.format("%d:%02d:%02d", math.floor(s / 3600), math.floor((s % 3600) / 60), s % 60)
+  end
+  return string.format("%d:%02d", math.floor(s / 60), s % 60)
+end
+
+local function sprite_ok(path) return path and helpers.is_valid_sprite_path(path) end
+
+-- Zeichen für Phasen/Ziele als Rich-Text-Bild, sonst einfacher Text (falls ein Sprite fehlt).
+local MARKS = {done = {"utility/check_mark_green", "virtual-signal/signal-check", "+"},
+  active = {"virtual-signal/right-arrow", "virtual-signal/signal-right-arrow", ">"},
+  todo = {"virtual-signal/signal-dot", "-"}}
+local mark_cache = {}
+local function mark(state)
+  if not mark_cache[state] then
+    local opts = MARKS[state]
+    mark_cache[state] = opts[#opts]
+    for i = 1, #opts - 1 do
+      if sprite_ok(opts[i]) then mark_cache[state] = "[img=" .. opts[i] .. "]" break end
+    end
+  end
+  return mark_cache[state]
+end
+
+local function wrap(label, width)
+  label.style.single_line = false
+  label.style.maximal_width = width or 760
+  return label
+end
+
+-- Beute als Symbole mit Anzahl.
+local function loot_row(parent, list, caption)
+  if not list or #list == 0 then return end
+  local row = parent.add{type = "flow", direction = "horizontal"}
+  row.style.vertical_align = "center"
+  row.style.horizontal_spacing = 2
+  if caption then colored(row, caption, C_OK) end
+  for _, it in pairs(list) do
+    local name, count = it.name or it[1], it.count or it[2]
+    if prototypes.item[name] then
+      row.add{type = "sprite-button", sprite = "item/" .. name, number = count, style = "transparent_slot",
+        tooltip = {"", prototypes.item[name].localised_name, " × ", tostring(count)}}
+    end
+  end
+end
+
+local function bar(parent, value, color, width)
+  local b = parent.add{type = "progressbar", value = math.max(0, math.min(1, value))}
+  b.style.width = width or 180
+  if color then b.style.color = color end
+  return b
+end
+
+-- Eine Zeile je Ziel: Text, Zustand, ggf. Fortschrittsbalken.
+local function objective_line(parent, obj, phase_state, st)
+  local row = parent.add{type = "flow", direction = "horizontal"}
+  row.style.vertical_align = "center"
+  row.style.horizontal_spacing = 8
+  row.style.left_padding = 26
+  local done = obj.done
+  local mark_ = row.add{type = "label", caption = done and mark("done") or mark("todo")}
+  mark_.style.width = 18
+  local key = obj.k == "orbit" and (obj.station and "orbit-station" or ("orbit-" .. (obj.label or "escort")))
+    or (obj.k == "kill" and ("kill-" .. obj.label) or obj.k)
+  local text = colored(row, {"nomad-hive-mobj." .. key}, done and C_DIM or nil)
+  text.style.width = 230
+  if done then
+    colored(row, {"nomad-hive.win-obj-done"}, C_OK)
+    return
+  end
+  if obj.k == "orbit" then
+    if obj.eta then
+      colored(row, phase_state == "active" and {"nomad-hive.win-obj-eta", clock(obj.eta)} or {"nomad-hive.win-obj-later"}, C_WARN)
+    elseif phase_state ~= "active" and not obj.station then
+      colored(row, {"nomad-hive.win-obj-later"}, C_DIM)
+    else
+      colored(row, {"nomad-hive.win-obj-ships", obj.alive or 0}, C_BAD)
+    end
+  elseif obj.k == "kill" then
+    local total = math.max(1, obj.total or 0)
+    local gone = math.max(0, (obj.total or 0) - (obj.left or 0))
+    bar(row, gone / total, C_BAD)
+    colored(row, {"nomad-hive.win-obj-count", gone, obj.total or 0})
+  elseif obj.k == "camps" then
+    local total = math.max(1, obj.total or 0)
+    local gone = math.max(0, (obj.total or 0) - (obj.alive or 0))
+    bar(row, gone / total, C_BAD)
+    colored(row, {"nomad-hive.win-obj-count", gone, obj.total or 0})
+  elseif obj.k == "hold" then
+    bar(row, (obj.have or 0) / math.max(1, obj.need or 1), C_CHARGE)
+    colored(row, {"", clock(obj.have or 0), " / ", clock(obj.need or 0)})
+    if phase_state ~= "active" then colored(row, {"nomad-hive.win-obj-later"}, C_DIM) end
+  elseif obj.k == "base" then
+    colored(row, {"nomad-hive.win-buildings", st.base or 0}, C_WARN)
+  end
+end
+
+-- Schiff, das „Kurs setzen“ bewegt: das, auf dem der Spieler steht, sonst das größte der Force.
+local function course_platform(player)
+  local p = player.surface.platform
+  if p and p.valid and p.force == player.force then return p end
+  local best, n
+  for _, q in pairs(player.force.platforms) do
+    if q.valid and q.hub and q.surface then
+      local c = q.surface.count_entities_filtered{force = q.force}
+      if not n or c > n then best, n = q, c end
+    end
+  end
+  return best
+end
+
+local function mission_card(parent, player, name, st)
+  local pr = st.progress
+  local card = parent.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
+  card.style.horizontally_stretchable = true
+  card.style.vertical_spacing = 6
+  -- Kopf: Symbol, Name, Ort, Phase, Knöpfe
+  local top = card.add{type = "flow", direction = "horizontal"}
+  top.style.vertical_align = "center"
+  top.style.horizontal_spacing = 10
+  local icon = (pr and sprite_ok(pr.icon)) and pr.icon or "item/nh-hive-data"
+  top.add{type = "sprite-button", sprite = icon, style = "slot_button", enabled = false}
+  local names = top.add{type = "flow", direction = "vertical"}
+  names.style.vertical_spacing = 0
+  colored(names, st.mission and {"nomad-hive-mission." .. st.mission} or loc_name(name), C_HEAD, "default-large-bold")
+  local sub = {"", loc_name(name)}
+  if pr then
+    sub[#sub + 1] = "  ·  "
+    sub[#sub + 1] = pr.done and {"nomad-hive.win-mission-done"} or {"nomad-hive.win-phase-of", math.min(pr.phase, pr.count), pr.count}
+  end
+  if st.founded_at then
+    sub[#sub + 1] = "  ·  "
+    sub[#sub + 1] = {"nomad-hive.win-since", minutes(game.tick - st.founded_at)}
+  end
+  colored(names, sub, C_DIM)
+  local fill = top.add{type = "empty-widget"}
+  fill.style.horizontally_stretchable = true
+  if not (pr and pr.done) then
+    top.add{type = "button", caption = {"nomad-hive.win-course"}, tooltip = {"nomad-hive.win-course-tooltip"},
+      tags = {nh = "win_course", location = sites.location(name)}}
+  end
+  if st.surface and st.surface.valid and st.base_at then
+    top.add{type = "button", caption = {"nomad-hive.win-view"}, tooltip = {"nomad-hive.win-view-tooltip"},
+      tags = {nh = "win_view", surface = st.surface.index, x = st.base_at.x, y = st.base_at.y}}
+  end
+  -- Lagebericht
+  if st.mission then wrap(colored(card, {"nomad-hive-mission-text." .. st.mission}, C_DIM)) end
+  if not pr then
+    colored(card, {"nomad-hive.win-reward"}, C_OK)
+    return
+  end
+  -- Gesamtfortschritt
+  local done_phases = pr.done and pr.count or (pr.phase - 1)
+  local total_bar = bar(card, done_phases / pr.count, C_OK)
+  total_bar.style.horizontally_stretchable = true
+  total_bar.style.maximal_width = 4000
+  -- Phasen
+  local list = card.add{type = "flow", direction = "vertical"}
+  list.style.vertical_spacing = 2
+  for idx, ph in ipairs(pr.phases) do
+    local head = list.add{type = "flow", direction = "horizontal"}
+    head.style.vertical_align = "center"
+    head.style.horizontal_spacing = 6
+    local sym = mark(ph.state)
+    local m = head.add{type = "label", caption = sym}
+    m.style.width = 18
+    if ph.state == "active" then m.style.font_color = C_WARN end
+    colored(head, {"", {"nomad-hive.win-phase", idx}, ": ", {"nomad-hive-mphase." .. ph.key}},
+      ph.state == "done" and C_DIM or (ph.state == "active" and C_WARN or nil), "default-bold")
+    if ph.loot then
+      local f2 = head.add{type = "empty-widget"}
+      f2.style.horizontally_stretchable = true
+      loot_row(head, ph.loot, ph.state == "done" and {"nomad-hive.win-phase-loot-got"} or {"nomad-hive.win-phase-loot"})
+    end
+    if ph.state == "active" then
+      local t = wrap(colored(list, {"nomad-hive-mphase-text." .. ph.key}, C_DIM), 700)
+      t.style.left_padding = 26
+    end
+    if ph.state ~= "done" then
+      for _, obj in ipairs(ph.objectives) do objective_line(list, obj, ph.state, st) end
+    end
+  end
+  -- Belohnung und Lage
+  local def = st.base_kind and config.SHIPS[st.base_kind]
+  local final = {}
+  for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
+  for _, it in pairs(def and def.loot or {}) do final[#final + 1] = it end
+  loot_row(card, final, {"nomad-hive.win-mission-reward"})
+  local info = card.add{type = "flow", direction = "horizontal"}
+  info.style.horizontal_spacing = 16
+  colored(info, {"nomad-hive.win-buildings", st.base}, C_DIM)
+  colored(info, st.station and {"nomad-hive.win-station-up"} or {"nomad-hive.win-station-down"}, st.station and C_BAD or C_OK)
+  if st.no_land then colored(info, {"nomad-hive.win-zone", st.no_land}, C_DIM) end
+  if st.growth then colored(info, {"nomad-hive.win-growth", st.growth.modules, st.growth.max}, C_DIM) end
+end
+
 local function fill_missions(body, player)
   local force = player.force
   local shown = {mother = {}, mission = {}, colony = {}}
   for _, name in pairs(sites.list()) do
     local st = sites.status(name)
-    if st and not st.destroyed and force.is_space_location_unlocked(sites.location(name)) then
+    local running = st and st.progress and not st.progress.done
+    if st and (not st.destroyed or running) and force.is_space_location_unlocked(sites.location(name)) then
       table.insert(shown[st.role], {name = name, st = st})
     end
   end
-  local any = false
-  for _, role in ipairs{"mission", "colony", "mother"} do
+  -- Missionen: aktive zuerst, dann nach Phase
+  table.sort(shown.mission, function(a, b)
+    local pa, pb = a.st.progress, b.st.progress
+    return (pa and pa.phase or 0) > (pb and pb.phase or 0)
+  end)
+  local ov = sites.mission_overview()
+  local mb = section(body, {"nomad-hive.win-head-missions", ov.open, ov.max})
+  if ov.next_in then colored(mb, {"nomad-hive.win-next-signal", minutes(ov.next_in)}, C_DIM) end
+  if #shown.mission == 0 then
+    colored(mb, {"nomad-hive.win-no-missions"})
+  end
+  for _, e in ipairs(shown.mission) do mission_card(mb, player, e.name, e.st) end
+  for _, role in ipairs{"colony", "mother"} do
     if #shown[role] > 0 then
-      any = true
       local b = section(body, {"nomad-hive.win-head-" .. role, #shown[role]})
       for _, e in ipairs(shown[role]) do site_row(b, player, e.name, e.st) end
     end
   end
-  if not any then
-    local b = section(body, {"nomad-hive.win-head-mission", 0})
-    colored(b, {"nomad-hive.win-no-missions"})
+  -- Abgeschlossene Missionen
+  local log_ = missions.log()
+  if #log_ > 0 then
+    local lb = section(body, {"nomad-hive.win-head-done", #log_})
+    for _, e in ipairs(log_) do
+      local row = lb.add{type = "flow", direction = "horizontal"}
+      row.style.vertical_align = "center"
+      row.style.horizontal_spacing = 10
+      row.add{type = "label", caption = mark("done")}
+      local n = colored(row, {"nomad-hive-mission." .. e.kind}, nil, "default-bold")
+      n.style.width = 200
+      local w = colored(row, {"nomad-hive.win-done-line", loc_name(e.parent), minutes(e.took), minutes(game.tick - e.done)}, C_DIM)
+      w.style.width = 330
+      loot_row(row, e.loot)
+    end
   end
   local ships = sites.spotted_ships(force)
   if #ships > 0 then
@@ -409,6 +636,24 @@ function windows.on_click(event)
     local surface = game.surfaces[tags.surface]
     if surface then
       player.set_controller{type = defines.controllers.remote, surface = surface, position = {tags.x, tags.y}}
+    end
+  elseif tags.nh == "win_course" then
+    -- Vorübergehender Halt im Flugplan des Schiffs (Spieler steht darauf, sonst das größte), sofort losfliegen.
+    local p = course_platform(player)
+    if not p then
+      player.print({"nomad-hive.win-course-none"})
+    else
+      local ok = pcall(function()
+        local sch = p.get_schedule()
+        local idx = sch.add_record{station = tags.location, temporary = true}
+        sch.go_to_station(idx)
+        p.paused = false
+      end)
+      if ok then
+        player.print({"nomad-hive.win-course-set", p.name, {"space-location-name." .. tags.location}})
+      else
+        player.print({"nomad-hive.win-course-fail", p.name})
+      end
     end
   else
     return false

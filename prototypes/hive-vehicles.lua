@@ -128,7 +128,7 @@ for name, car in pairs(data.raw.car) do
       unit.vision_distance = math.max(30, (ap.range or 20) + 10)
       unit.has_belt_immunity = true
       unit.working_sound = car.working_sound
-      list[#list + 1] = {name = unit.name, kind = "unit", source = name,
+      list[#list + 1] = {name = unit.name, kind = "unit", source = name, cat = ap.ammo_category,
         score = unit.max_health + 20 * (ap.range or 20)}
       data:extend{unit}
     end
@@ -145,7 +145,9 @@ end
 for _, name in pairs(OTHER_UNITS) do
   local u = data.raw.unit[name]
   if u then
+    local uap = u.attack_parameters
     list[#list + 1] = {name = name, kind = "unit", source = name,
+      cat = uap and (uap.ammo_category or (uap.ammo_type and uap.ammo_type.category)),
       score = (u.max_health or 200) + 20 * (u.attack_parameters and u.attack_parameters.range or 15)}
   end
 end

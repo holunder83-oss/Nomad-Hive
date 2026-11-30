@@ -557,6 +557,27 @@
   Befehls-Werkzeug. Headless: 25 an Bord, soft_land → 25 ausgestiegen, 6 Hive-Soldaten in ~15 s ohne Verluste.
   Nächstes: Befehls-Werkzeug (Trupp markieren, Ziel klicken), dann Fahrzeuge, dann Drohnen-Werfer im All.
 
+## Generator: 200 Schiffe, 200 Basen, 50 Missionen (2026-11-30)
+- User: „von beiden 200, 50 davon speziell für Missionen … denk an die Fahrzeug-Mods, gib den Basen Charakter“.
+- Schiffe: scout 24, corvette 28, frigate 32, destroyer 34, cruiser 32 (neue Formen Rochen, Turm) + 50 Wachstationen
+  `class = "mission"` (`mission-<art>-<planet>`, nicht in der Angriffs-Leiter). Basen: Kolonien 24 je Planet (jetzt
+  auch Gleba), Gleba-Hive 16, Haupt-Hive 14, Missionen 50. Laufzeit ~70 s.
+- Basis-Charaktere (basegen.CHARS): Bollwerk, Brutstätte (Kasernen), Artilleriestellung, Schmiede (Elektroöfen),
+  Schildburg, Garnison (Depots), Igel. Feld `vehicles` = Fahrzeug-Stil: veh.pick(bonus, style) mit leicht / panzer /
+  flammen (Kategorie flamethrower, mod-data `cat`) / droiden (Robot Army) / spinnen (Spinnen erst ab
+  spider_min_bonus); passt nichts → ganze Liste. Gilt für Wachen und Depots (site.vehicles).
+- Missionen (basegen.MISSION_TYPES x 5 Gelände, Decknamen CODENAMES): Werft, Artilleriestellung, Forschungslabor,
+  Panzerdepot, Brutkammer, Schildfestung, Hive-Kraftwerk, Schmelzwerk, Horchposten, Kommandobunker. Basis hat
+  `mission`, `station` (eigene Wachstation), `loot` (zusätzlich zu MISSION.loot). sites: Basis-Art wird zuerst gewählt
+  (site.base_pick), Station = def.station; Meldung mission-briefing + Lagebericht (Locale [nomad-hive-mission],
+  [nomad-hive-mission-text] in ship-designs.cfg); Missions-Fenster zeigt beides (im Spiel prüfen).
+- Factorio-Grenzen: Gebäude gepackt als `ents = {"name,u,v,dir[,alt[,m]];…", …}` (Text-Stücke statt Tabellen,
+  kein langer ..-Ausdruck wegen Lua-Registergrenze), config.unpack(def) entpackt bei Bedarf (ships.build/extent,
+  growth). Dateien 1,2 MB + 2,4 MB statt ~10 MB.
+- Headless (Scratchpad hivetest dieser Sitzung, Port 34219, alle Waffen-/Fahrzeug-Mods): 200 Schiffe und 200 Basen
+  ohne Fehler (71 154 Gebäude), 8 Missionen mit eigener Station, Fahrzeuge je Stil, Strom überall, zerstörte
+  Mission lässt eigene Beute fallen.
+
 ## Hive-Daten: Verwendung (User, 2026-11-30, noch nicht gebaut)
 - Neue Icons (prototypes/loot.lua, aus Space-Age-Grafiken zusammengesetzt): Hive-Kern = roter Promethium-Kristall mit
   Quantenchip, Hive-Daten = violetter Quantenchip mit Kern-Splitter (auch Forschung Hive-Analyse). Im Spiel gerendert
@@ -565,3 +586,26 @@
   **Entschlüsseln** (Decoder-Gebäude verbraucht Daten, verrät nächstes Hive-Schiff, Kolonie-Orte, Missionsinhalt).
 - **Hive-Waffen nur als Fund** (User: „sollte nur gefunden werden können, cool wenn man Hive-Waffen finden kann“):
   keine Rezepte, sondern Beute aus besiegten Schiffen/Basen/Missionen. Störsender verworfen.
+
+## Mehrstufige Missionen und Missions-Fenster (2026-11-30)
+- User: „Missionen dürfen mehr als einen Schiffs- und einen Landkampf haben, du kannst dich austoben; Interface gut
+  durchbauen“. scripts/missions.lua: missions.TYPES je Art 3–4 Phasen; Ziele orbit (@station / @type / class:…,
+  delay Minuten), kill (Gebäude-Namen in der Hauptbasis, Radius no_land), camps (Außenposten = Kolonie-Basen des
+  Geländes im Ring no_land + 60 + Ausdehnung, beim Öffnen gebaut), hold (Figur oder thud-landed-hub am Boden,
+  Minuten), base (site.destroyed). Bodenziele zählen auch vor ihrer Phase. Phasen-Beute (`loot`) und End-Beute
+  (MISSION.loot + def.loot) in den Hub eines eigenen Schiffs im Orbit, sonst auf den Boden. Verlauf
+  storage.nh_mission_log (12).
+- hive-sites: sites.lay_base (Bau am Boden, auch für Außenposten), missions.start nach dem Öffnen, missions.tick in
+  sites.tick; check_destroyed sperrt Missionen mit Phasen nicht (lock/free_at setzt missions.finish), free_slots hält
+  laufende Missionen fest. sites.open_mission(kind) / /nh-mission <art> / Remote open_mission(kind) (2 Zeilen in
+  control.lua). sites.status(...).progress, sites.mission_overview().
+- Fenster (windows.lua, Reiter Missionen): Karte je Mission mit Symbol, Name, Ort, Phase x/y, Lagebericht,
+  Gesamtbalken, Phasenliste (erledigt/aktiv/offen, Text der aktiven Phase, Ziele mit Balken/Zeit/Schiffen,
+  Phasen-Beute als Symbole), Belohnung, Knöpfe „Kurs setzen“ (temporärer Halt im Flugplan: get_schedule().add_record
+  {temporary} + go_to_station) und „Ansehen“; darunter Kolonien/Mütter, abgeschlossene Missionen. Im Spiel prüfen!
+- Locale: locale/*/missions.cfg ([nomad-hive-mphase], [nomad-hive-mphase-text], [nomad-hive-mobj], Meldungen).
+  Lageberichte im Generator um einen Gelände-Satz je Planet ergänzt (basegen.PLANET_FLAVOR).
+- Headless (Zeitraffer 60, Ziele per Testskript erfüllt): alle 10 Arten bis zum Ende, Beute je Art korrekt.
+  Test-Hinweis: run.ps1-Marker ist case-insensitiv („DONE“ traf „done“) → eigenes Endwort (TESTENDE).
+- Vorschau „Hive-Werft“ (Artifact) mit 200/200 Entwürfen, Filtern Planet/Charakter, Missions-Akten (Basis +
+  Wachstation, Phasen, Beute); preview.py liest Phasen aus missions.lua und Texte aus den Locale-Dateien.

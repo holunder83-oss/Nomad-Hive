@@ -37,16 +37,154 @@ SPEC = {
 # Strom je Rolle und Planet: Liste (Modul-Art, Paare); leer = Solar + Akkus
 POWER = {
     ("colony", "nauvis"): [("dampf", 1)], ("colony", "vulcanus"): [("dampf", 1)], ("colony", "fulgora"): [("dampf", 1)],
-    ("colony", "aquilo"): [("kern", 1)],
+    ("colony", "aquilo"): [("kern", 1)], ("colony", "gleba"): [("dampf", 1)],
     ("mission", "nauvis"): [("dampf", 1)], ("mission", "vulcanus"): [("kern", 1)], ("mission", "gleba"): [("dampf", 1)],
     ("mission", "fulgora"): [("kern", 1)], ("mission", "aquilo"): [("fusion", 1)],
     ("gleba", "gleba"): [("kern", 2)], ("prime", "vulcanus"): [("kern", 2), ("fusion", 1)],
 }
 
-# Was gebaut wird: (Art, Rolle fuer die Mod, Planet, Anzahl Entwuerfe)
-PLAN = ([("colony", "colony", p, 3) for p in ("nauvis", "vulcanus", "fulgora", "aquilo")] +
-        [("mission", "mission", p, 3) for p in ("nauvis", "vulcanus", "gleba", "fulgora", "aquilo")] +
-        [("gleba", "mother", "gleba", 3), ("prime", "mother", "vulcanus", 3)])
+PLANETS = ("nauvis", "vulcanus", "gleba", "fulgora", "aquilo")
+
+# Was gebaut wird (ohne Missionen): (Art, Rolle fuer die Mod, Planet, Anzahl Entwuerfe)
+PLAN = ([("colony", "colony", p, 24) for p in PLANETS] +
+        [("gleba", "mother", "gleba", 16), ("prime", "mother", "vulcanus", 14)])
+
+# ---------------------------------------------------------------------------------------------------------------
+# Charakter je Basis: veraendert Bewaffnung, Mauern, Hangars, Depots, Deko und die Fahrzeug-Truppe.
+#   mul:  Faktoren fuer Anzahlen (gun, rocket, laser, mortar, hangars, deco, R)
+#   add:  Zuschlaege (walls, rail, tesla, shields, depots, hangars, barracks, radars, power)
+#   arche: bevorzugte Waffenfamilie (ab Stufe), deco: Deko-Gebaeude, vehicles: Fahrzeug-Stil fuer die Mod
+#   (scripts/hive-vehicles.lua: leicht, panzer, flammen, droiden, spinnen, gemischt)
+CHARS = {
+    "bollwerk":   dict(de="Bollwerk", en="Bulwark", mul=dict(gun=1.3, rocket=1.2, hangars=0.5, deco=0.6),
+                       add=dict(walls=1), vehicles="panzer"),
+    "brut":       dict(de="Brutstätte", en="Brood Nest", mul=dict(gun=0.75, hangars=2.0),
+                       add=dict(hangars=2, barracks=1), arche=("sturm", 1), vehicles="droiden"),
+    "artillerie": dict(de="Artilleriestellung", en="Artillery Post", mul=dict(mortar=2.0, gun=0.8),
+                       add=dict(mortar=2, rail=1), arche=("artillerie", 3), vehicles="leicht"),
+    "schmiede":   dict(de="Schmiede", en="Forge", mul=dict(deco=2.2, gun=0.85),
+                       deco=["electric-furnace", "electric-furnace", "assembling-machine-3", "chemical-plant"],
+                       vehicles="flammen"),
+    "schildburg": dict(de="Schildburg", en="Shield Keep", mul=dict(laser=1.5), add=dict(shields=2),
+                       arche=("laser", 3), vehicles="spinnen"),
+    "garnison":   dict(de="Garnison", en="Garrison", mul=dict(gun=0.9), add=dict(depots=2), vehicles="panzer"),
+    "igel":       dict(de="Igel", en="Hedgehog", mul=dict(R=0.88, gun=1.4, deco=0.5, hangars=0.5),
+                       add=dict(walls=1), vehicles="leicht"),
+}
+
+# ---------------------------------------------------------------------------------------------------------------
+# Missionen: 10 Arten x 5 Gelaende = 50, jede mit eigenem Decknamen, eigener Wachstation (shipgen, Klasse
+# "mission"), eigener Beute (`loot`, zusaetzlich zu config.MISSION.loot) und Lagebericht (Locale).
+#   ship = (Rolle, Waffenfamilie) der Wachstation; sonst wie CHARS.
+MISSION_TYPES = {
+    "werft": dict(de="Werft", en="Shipyard", mul=dict(deco=2.0, hangars=1.5),
+                  deco=["assembling-machine-3", "assembling-machine-3", "chemical-plant", "storage-tank"],
+                  add=dict(hangars=2), ship=("traeger", "sturm"), vehicles="leicht",
+                  loot=[("low-density-structure", 50), ("processing-unit", 30)],
+                  text=("Hier schweißt die Hive neue Schiffsrümpfe zusammen. In den Hallen lagert Leichtbau-Material.",
+                        "The Hive welds new hulls here. Its halls are full of low density structures.")),
+    "artillerie": dict(de="Artilleriestellung", en="Artillery Battery", mul=dict(mortar=2.5, gun=0.8),
+                       add=dict(mortar=4, rail=2), arche=("artillerie", 3), ship=("belagerer", "artillerie"),
+                       vehicles="panzer", loot=[("explosives", 150), ("artillery-shell", 10)],
+                       text=("Schwere Mörser und Railguns – Mauern helfen hier wenig. Im Munitionslager liegt Sprengstoff.",
+                             "Heavy mortars and railguns – walls won't help much here. The magazine holds explosives.")),
+    "labor": dict(de="Forschungslabor", en="Research Lab", mul=dict(laser=1.5, deco=1.5), add=dict(shields=2),
+                  deco=["lab", "lab", "assembling-machine-3", "chemical-plant"], arche=("laser", 3),
+                  ship=("laser", "laser"), vehicles="droiden", loot=[("nh-hive-data", 40), ("processing-unit", 20)],
+                  text=("Die Hive erforscht hier etwas. Die Labore sind von Schilden und Lasern geschützt – viele Hive-Daten.",
+                        "The Hive researches something here. Shields and lasers guard the labs – lots of Hive data.")),
+    "depot": dict(de="Panzerdepot", en="Tank Depot", mul=dict(gun=0.9), add=dict(depots=3), arche=("kanonen", 2),
+                  ship=("jaeger", "kanonen"), vehicles="panzer", loot=[("engine-unit", 60), ("steel-plate", 300)],
+                  text=("Ein Depot voller roter Panzer. Die Hallen spucken laufend neue Fahrzeuge aus.",
+                        "A depot full of red tanks. Its halls keep spitting out new vehicles.")),
+    "brut": dict(de="Brutkammer", en="Brood Chamber", mul=dict(hangars=2.5, gun=0.8), add=dict(hangars=4, barracks=2),
+                 ship=("traeger", "sturm"), vehicles="droiden", loot=[("nh-hive-core", 30)],
+                 text=("Hier schlüpfen Hive-Soldaten und Drohnen. Erst die Kasernen und Hangars, sonst hört es nie auf.",
+                       "Hive soldiers and drones hatch here. Take out barracks and hangars first or it never stops.")),
+    "schild": dict(de="Schildfestung", en="Shield Fortress", mul=dict(laser=1.5), add=dict(shields=4, walls=1),
+                   arche=("laser", 3), ship=("festung", "laser"), vehicles="spinnen",
+                   loot=[("battery", 150), ("accumulator", 20)],
+                   text=("Mehrere Schildgeneratoren decken sich gegenseitig. Erst das Kraftwerk, dann die Schilde.",
+                         "Several shield generators cover each other. Power plant first, then the shields.")),
+    "kraftwerk": dict(de="Hive-Kraftwerk", en="Hive Power Plant", add=dict(power=1), mul=dict(deco=0.6),
+                      arche=("raketen", 2), ship=("festung", "raketen"), vehicles="flammen",
+                      loot=[("uranium-fuel-cell", 20), ("steel-plate", 200)],
+                      text=("Die Hive versorgt von hier ihre Vorposten mit Strom. Die Reaktoren sind gut bewacht.",
+                            "The Hive powers its outposts from here. The reactors are well guarded.")),
+    "schmelze": dict(de="Schmelzwerk", en="Smelter", mul=dict(deco=2.4),
+                     deco=["electric-furnace", "electric-furnace", "electric-furnace", "storage-tank"],
+                     ship=("jaeger", "sturm"), vehicles="flammen", loot=[("steel-plate", 400), ("copper-plate", 400)],
+                     text=("Reihen von Elektroöfen. Die Hive schmilzt hier Metall für ihre Schiffe – viel Beute.",
+                           "Rows of electric furnaces. The Hive smelts metal for its ships here – plenty of loot.")),
+    "horchposten": dict(de="Horchposten", en="Listening Post", mul=dict(R=0.9, gun=0.9), add=dict(radars=3),
+                        arche=("scharf", 2), ship=("jaeger", "scharf"), vehicles="leicht",
+                        loot=[("nh-hive-data", 30), ("radar", 10)],
+                        text=("Radaranlagen, die deine Schiffe verfolgen. Klein, aber mit Scharfschützen-Geschützen.",
+                              "Radar arrays that track your ships. Small, but guarded by sniper turrets.")),
+    "bunker": dict(de="Kommandobunker", en="Command Bunker", mul=dict(R=0.85, gun=1.5, deco=0.4), add=dict(walls=2),
+                   arche=("kanonen", 2), ship=("festung", "kanonen"), vehicles="panzer",
+                   loot=[("nh-hive-core", 20), ("low-density-structure", 20)],
+                   text=("Dicke Mauern, dicht an dicht Geschütze. Mauerbrecher-Mörser oder Railgun mitbringen.",
+                         "Thick walls, turrets packed tight. Bring breaker mortars or a railgun.")),
+}
+CODENAMES = ["Ashkar", "Brakk", "Corvex", "Draal", "Eskar", "Fenrik", "Gorrath", "Hesk", "Ithra", "Jorn",
+             "Kael", "Lurak", "Morva", "Nyxar", "Orrin", "Pyrr", "Quelk", "Rask", "Sorn", "Thrax",
+             "Ulmar", "Vexa", "Wyrak", "Xalt", "Yrrin", "Zarn", "Ankor", "Belgrav", "Cindra", "Duskar",
+             "Embrak", "Fangor", "Grimm", "Huskar", "Irrak", "Jinxa", "Knell", "Lashar", "Mirk", "Nullar",
+             "Omenra", "Pikor", "Riftan", "Skorn", "Talonar", "Umbrak", "Vilmar", "Wrathe", "Zelka", "Glomar"]
+
+
+# Ein Satz zum Gelaende, damit sich die 50 Lageberichte unterscheiden
+PLANET_FLAVOR = {
+    "nauvis": ("Das Gelände ist grün und offen – gut zum Landen, aber die Beißer der Gegend mischen mit.",
+               "Green, open terrain – easy to land, but local biters join the fight."),
+    "vulcanus": ("Lavafelder und Klippen engen die Landezone ein.",
+                 "Lava fields and cliffs narrow the landing zone."),
+    "gleba": ("Sumpf und Wasser: Die Hive hat Fundament gelegt, dein Landeplatz ist knapp.",
+              "Swamp and water: the Hive laid foundation, landing space is tight."),
+    "fulgora": ("Zwischen den Schrott-Inseln liegt Ölsee – die Basis steht auf Fundament.",
+                "Oil seas between the scrap islands – the base stands on foundation."),
+    "aquilo": ("Eisiger Ammoniak-Ozean, fast nur Fundament der Hive. Landungen sind heikel.",
+               "Icy ammonia ocean, almost only Hive foundation. Landings are tricky."),
+}
+
+
+def mission_plan():
+    """Die 50 Missionen in fester Reihenfolge: Art, Gelaende, Deckname."""
+    out = []
+    for i, (t, p) in enumerate((t, p) for t in MISSION_TYPES for p in PLANETS):
+        out.append({"type": t, "planet": p, "code": CODENAMES[i]})
+    return out
+
+
+def apply_char(spec, ch):
+    """Spezifikation + Charakter → neue Spezifikation (Bereiche als (lo, hi))."""
+    s = dict(spec)
+    mul, add = ch.get("mul", {}), ch.get("add", {})
+
+    def scale(key, f, plus=0):
+        v = s[key]
+        if isinstance(v, tuple):
+            s[key] = (max(0, round(v[0] * f) + plus), max(0, round(v[1] * f) + plus))
+        else:
+            s[key] = max(0, round(v * f) + plus)
+
+    for key in ("gun", "rocket", "laser", "mortar"):
+        scale(key, mul.get(key, 1.0), add.get(key, 0))
+    scale("hangars", mul.get("hangars", 1.0), add.get("hangars", 0))
+    s["deco"] = s["deco"] * mul.get("deco", 1.0)
+    if "R" in mul:
+        s["R"] = (round(s["R"][0] * mul["R"]), round(s["R"][1] * mul["R"]))
+    s["walls"] = s["walls"] + add.get("walls", 0)
+    s["rail"] = s["rail"] + (add.get("rail", 0) if s["tier"] >= 3 else 0)
+    s["tesla"] = s["tesla"] + add.get("tesla", 0)
+    s["shields"] = s["shields"] + add.get("shields", 0)
+    s["depots"] = (s["depots"][0] + add.get("depots", 0), s["depots"][1] + add.get("depots", 0))
+    s["barracks"] = add.get("barracks", 0)
+    s["radars"] = add.get("radars", 0)
+    s["power_extra"] = add.get("power", 0)
+    s["deco_names"] = ch.get("deco")
+    return s
 
 # Grundrisse: Kreis mit Ausbuchtungen, Zellen-Cluster, Sternfestung
 LAYOUTS = ("blob", "zellen", "stern")
@@ -225,11 +363,12 @@ def reserve_ring(ship, depth):
             ship.reserved.add(c)
 
 
-def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
-    s = SPEC[kind]
+def generate_base(kind, planet, seed, layout="blob", theme="vanilla", char=None):
+    s = apply_char(SPEC[kind], char or {})
     rng = random.Random(seed)
     for attempt in range(30):
-        R = rng.randint(*s["R"])
+        # mehr Mauern brauchen mehr Platz; misslingt es oft, waechst der Grundriss langsam mit
+        R = rng.randint(*s["R"]) + 2 * (s["walls"] - SPEC[kind]["walls"]) + attempt // 6
         if layout == "zellen":
             tiles = make_cells(rng, R + 2)
         elif layout == "stern":
@@ -239,6 +378,9 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
         ship = Ship(tiles)
         reserve_ring(ship, s["walls"])
         plants = POWER.get((kind, planet), [])
+        if s["power_extra"]:
+            plants = plants or [("dampf", 0)]
+            plants = [(plants[0][0], plants[0][1] + s["power_extra"])] + plants[1:]
         want_depots = rng.randint(*s["depots"])
         early = kind == "colony" and want_depots
         if early and place_depots(ship, rng, want_depots) < 1 and attempt < 20:
@@ -275,7 +417,13 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla"):
             tgt = targets[(i + 1) % len(targets)]
             if not sg.place_interior(ship, rng, "nh-hangar", 1, tgt, min_d=depth):
                 sg.place_interior(ship, rng, "nh-hangar", 1, tgt, min_d=max(2, depth - 2))
-        sg.place_deco(ship, rng, s["deco"])
+        # Zusaetzliche Kasernen (Brut) und Radaranlagen (Horchposten), paarweise
+        if s["barracks"] and sg.place_interior(ship, rng, "nh-barracks", s["barracks"], (0, R0 * 0.3),
+                                               min_d=depth) < 1:
+            continue
+        if s["radars"]:
+            sg.place_interior(ship, rng, "radar", s["radars"], (0, -R0 * 0.3), min_d=depth)
+        sg.place_deco(ship, rng, s["deco"], s["deco_names"])
         demand = sum(sg.DRAIN.get(e["name"], 0) for e in ship.ents) + 100 * sum(
             1 for e in ship.ents if "shield-generator" in e["name"])
         if not plants:
@@ -367,43 +515,92 @@ def module_entities(parts, gap=(-1, 0)):
     return ents
 
 
-def build(master):
+def pick_theme(kind, ch, master):
+    """Waffenfamilie: Muetter gemischt, sonst die des Charakters (wenn die Stufe reicht) oder zufaellig."""
+    if kind in ("gleba", "prime"):
+        return "gemischt"
+    tier = SPEC[kind]["tier"]
+    want = ch.get("arche")
+    if want and tier >= want[1]:
+        return want[0]
+    return sg.choose_arche("festung", tier, master)
+
+
+def make_one(kind, planet, layout, theme, ch, master, report, label):
+    seed = master.randrange(1 << 30)
+    ship, attempts = generate_base(kind, planet, seed, layout, theme, ch)
+    for _ in range(10):
+        if ship:
+            break
+        seed = master.randrange(1 << 30)
+        ship, attempts = generate_base(kind, planet, seed, layout, theme, ch)
+    if not ship:
+        report.append(f"FEHLER Basis {label} seed={seed}")
+    return ship, attempts, seed
+
+
+def base_entry(key, kind, role, planet, ship, seed, layout, theme, ch, de, en):
+    u0, v0, u1, v1 = sg.bounds(ship.tiles)
+    return {"_title_en": en, "_theme": theme, "_layout": layout, "title": de, "class": "base", "role": role,
+            "planet": planet, "tier": SPEC[kind]["tier"], "character": ch.get("key"), "vehicles": ch["vehicles"],
+            "seed": seed, "tile_rows": sg.tile_rows(ship), "entities": sg.lua_entities(ship),
+            "_stats": sg.ship_stats(ship), "_size": [u1 - u0 + 1, v1 - v0 + 1],
+            "_blueprint": sg.blueprint_string(key, ship)}
+
+
+def build(master, ship_keys=()):
     designs, report = {}, []
     idx = 0
+    char_keys = list(CHARS)
     for kind, role, planet, count in PLAN:
         for n in range(1, count + 1):
-            seed = master.randrange(1 << 30)
             layout = LAYOUTS[(idx + n) % len(LAYOUTS)]
-            theme = "gemischt" if kind in ("gleba", "prime") else sg.choose_arche("festung", SPEC[kind]["tier"], master)
+            ck = char_keys[(n - 1 + idx // 3) % len(char_keys)]
+            ch = dict(CHARS[ck], key=ck)
+            theme = pick_theme(kind, ch, master)
             idx += 1
-            ship, attempts = generate_base(kind, planet, seed, layout, theme)
-            for _ in range(10):
-                if ship:
-                    break
-                seed = master.randrange(1 << 30)
-                ship, attempts = generate_base(kind, planet, seed, layout, theme)
+            ship, attempts, seed = make_one(kind, planet, layout, theme, ch, master, report, f"{kind} {planet} {n}")
             if not ship:
-                report.append(f"FEHLER Basis {kind} {planet} seed={seed}")
                 continue
             if kind == "prime":
                 key, de, en = f"base-prime-{n:02d}", f"Haupt-Hive {n}", f"Prime Hive {n}"
             elif kind == "gleba":
                 key, de, en = f"base-gleba-mother-{n:02d}", f"Gleba-Hive {n}", f"Gleba Hive {n}"
-            elif kind == "mission":
-                key = f"base-{planet}-mission-{n:02d}"
-                de, en = f"Hive-Vorposten {PLANET_DE[planet]} {n}", f"Hive Outpost {PLANET_EN[planet]} {n}"
             else:
                 key = f"base-{planet}-colony-{n:02d}"
                 de, en = f"Hive-Kolonie {PLANET_DE[planet]} {n}", f"Hive Colony {PLANET_EN[planet]} {n}"
+            de = f"{de}: {ch['de']} ({LAYOUTS_DE[layout]}, {sg.ARCHE_DE[theme]})"
+            en = f"{en}: {ch['en']} ({LAYOUTS_EN[layout]}, {sg.ARCHE_EN[theme]})"
+            designs[key] = base_entry(key, kind, role, planet, ship, seed, layout, theme, ch, de, en)
             u0, v0, u1, v1 = sg.bounds(ship.tiles)
-            de = f"{de} ({LAYOUTS_DE[layout]}, {sg.ARCHE_DE[theme]})"
-            en = f"{en} ({LAYOUTS_EN[layout]}, {sg.ARCHE_EN[theme]})"
-            designs[key] = {"_title_en": en, "_theme": theme, "_layout": layout, "title": de, "class": "base", "role": role, "planet": planet,
-                            "tier": SPEC[kind]["tier"], "seed": seed, "tile_rows": sg.tile_rows(ship),
-                            "entities": sg.lua_entities(ship), "_stats": sg.ship_stats(ship),
-                            "_size": [u1 - u0 + 1, v1 - v0 + 1], "_blueprint": sg.blueprint_string(key, ship)}
             report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
-                          f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
+                          f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1} {ck}")
+    # Missionen: 10 Arten x 5 Gelaende, je mit eigener Wachstation und Beute
+    for i, m in enumerate(mission_plan()):
+        t = MISSION_TYPES[m["type"]]
+        ch = dict(t, key=m["type"])
+        layout = LAYOUTS[i % len(LAYOUTS)]
+        theme = pick_theme("mission", ch, master)
+        ship, attempts, seed = make_one("mission", m["planet"], layout, theme, ch, master, report,
+                                        f"Mission {m['type']} {m['planet']}")
+        if not ship:
+            continue
+        key = f"base-mission-{m['type']}-{m['planet']}"
+        de = f"{t['de']} {m['code']} ({PLANET_DE[m['planet']]}, {LAYOUTS_DE[layout]}, {sg.ARCHE_DE[theme]})"
+        en = f"{t['en']} {m['code']} ({PLANET_EN[m['planet']]}, {LAYOUTS_EN[layout]}, {sg.ARCHE_EN[theme]})"
+        e = base_entry(key, "mission", "mission", m["planet"], ship, seed, layout, theme, ch, de, en)
+        e["mission"] = m["type"]
+        station = f"mission-{m['type']}-{m['planet']}"
+        if station in ship_keys:
+            e["station"] = station
+        e["loot"] = [{"name": n, "count": c} for n, c in t["loot"]]
+        fde, fen = PLANET_FLAVOR[m["planet"]]
+        e["_mission"] = {"de": (f"{t['de']} {m['code']}", f"{t['text'][0]} {fde}"),
+                         "en": (f"{t['en']} {m['code']}", f"{t['text'][1]} {fen}")}
+        designs[key] = e
+        u0, v0, u1, v1 = sg.bounds(ship.tiles)
+        report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
+                      f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
     for name, m in MODULES.items():
         ents = module_entities(m["parts"], m.get("gap", (-1, 0)))
         fake = Ship({(u, v) for u in range(-6, 6) for v in range(-6, 6)})

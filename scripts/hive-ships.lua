@@ -61,6 +61,7 @@ end
 
 -- Aufbau auf eine Flaeche setzen (Hive-Plattform oder Boden einer Hive-Basis), verschoben um `offset`.
 function ships.build(surface, def, offset)
+  config.unpack(def)
   local force = hive()
   local ox, oy = offset and offset.x or 0, offset and offset.y or 0
   local tiles, parts = {}, {}
@@ -166,6 +167,7 @@ end
 
 -- Größte Entfernung eines Feldes/Gebäudes vom Mittelpunkt (Blaupause oder Generator-Entwurf; sonst grob 30).
 function ships.extent(def)
+  config.unpack(def)
   if not def.blueprint then
     local r = 0
     for _, p in pairs(def.entities or {}) do r = math.max(r, math.abs(p.u or 0), math.abs(p.v or 0)) end

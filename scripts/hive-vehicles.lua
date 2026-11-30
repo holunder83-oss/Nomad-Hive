@@ -12,13 +12,39 @@ local function list()
   return md and md.data.list or {}
 end
 
+-- Fahrzeug-Stile der Basen (Generator, def.vehicles): Auswahl aus der ganzen Liste (nach Stärke sortiert).
+--   leicht = schwächere Hälfte, panzer = stärkere Hälfte (ohne Spinnen), flammen = Flammenwerfer,
+--   droiden = Robot-Army-Droiden/Terminator, spinnen = Spinnen und die stärksten Einheiten.
+local STYLES = {
+  leicht = function(v, i, n) return v.kind ~= "spider" and i <= math.ceil(n / 2) end,
+  panzer = function(v, i, n) return v.kind ~= "spider" and i > math.floor(n / 2) end,
+  flammen = function(v) return v.cat == "flamethrower" end,
+  droiden = function(v) return v.source ~= nil and (v.source:find("^droid") ~= nil or v.source == "terminator") end,
+  spinnen = function(v, i, n) return v.kind == "spider" or i > math.floor(n * 0.75) end,
+}
+
 -- Ein Fahrzeug passend zur Stärke des Hives (tier_bonus): schwache Hives die schwächeren, starke die stärkeren.
-function veh.pick(bonus)
+-- `style` (optional): Fahrzeug-Stil der Basis; passt nichts (Mod fehlt), gilt die ganze Liste.
+function veh.pick(bonus, style)
   local all = list()
   local cfg = config.VEHICLES
   local pool = {}
-  for _, v in ipairs(all) do
-    if v.kind ~= "spider" or bonus >= cfg.spider_min_bonus then pool[#pool + 1] = v end
+  local filter = style and STYLES[style]
+  if filter then
+    for i, v in ipairs(all) do
+      -- Spinnen auch hier erst ab spider_min_bonus (sonst wären frühe Kolonien zu stark)
+      if filter(v, i, #all) and (v.kind ~= "spider" or bonus >= cfg.spider_min_bonus) then
+        pool[#pool + 1] = v
+      end
+    end
+    -- Stil-Auswahl ist schon eng: nur bei langen Listen zusätzlich nach Stärke, sonst zufällig daraus
+    if #pool > 0 and #pool < 4 then return pool[math.random(#pool)] end
+    if #pool == 0 then pool = {} filter = nil end
+  end
+  if not filter then
+    for _, v in ipairs(all) do
+      if v.kind ~= "spider" or bonus >= cfg.spider_min_bonus then pool[#pool + 1] = v end
+    end
   end
   local n = #pool
   if n == 0 then return nil end
@@ -143,7 +169,7 @@ local function depots_state()
   return storage.nh_depots
 end
 
-function veh.depot_tick(surface, bonus, home, leash)
+function veh.depot_tick(surface, bonus, home, leash, style)
   local cfg = config.VEHICLES
   local out = {}
   local st = depots_state()
@@ -161,7 +187,7 @@ function veh.depot_tick(surface, bonus, home, leash)
       ds.spawned = alive
       local powered = d.energy >= d.electric_buffer_size * 0.5
       if powered and #alive < cfg.depot_max + math.floor(bonus / 2) then
-        local e, is_unit = veh.spawn(surface, {x = d.position.x, y = d.position.y + 5}, veh.pick(bonus), home, leash)
+        local e, is_unit = veh.spawn(surface, {x = d.position.x, y = d.position.y + 5}, veh.pick(bonus, style), home, leash)
         if e then
           alive[#alive + 1] = e
           if is_unit then out[#out + 1] = e end

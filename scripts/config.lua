@@ -310,6 +310,23 @@ end
 -- Space-Warfare-Schiffe (nur lokal) verlaengern die Stufenleiter der Angriffe nach oben.
 -- (Space-Warfare-Schiffe werden nicht mehr automatisch benutzt; mit /nh-ship sw-<name> weiter testbar.)
 
+-- Generator-Entwürfe speichern ihre Gebäude gepackt (`ents`, Liste von Text-Stücken, spart bei 400 Entwürfen viel
+-- Speicher und Ladezeit): "name,u,v,richtung[,alt[,m]]" je Gebäude, ';' dazwischen. Erst bei Bedarf entpackt
+-- (def.entities, bleibt danach im Entwurf). Gibt den Entwurf zurück.
+function config.unpack(def)
+  if not def or def.entities or not def.ents then return def end
+  local text = type(def.ents) == "table" and table.concat(def.ents) or def.ents
+  local out = {}
+  for rec in string.gmatch(text, "[^;]+") do
+    local f = {}
+    for part in string.gmatch(rec .. ",", "([^,]*),") do f[#f + 1] = part end
+    out[#out + 1] = {name = f[1], u = tonumber(f[2]), v = tonumber(f[3]), direction = tonumber(f[4]) or 0,
+      alt = (f[5] and f[5] ~= "") and f[5] or nil, mod = f[6] == "m" or nil}
+  end
+  def.entities = out
+  return def
+end
+
 -- Eintrag oder Liste auflösen: erster vorhandener Name; "class:<k>" = zufälliger Entwurf dieser Klasse.
 -- Nur zur Laufzeit aufrufen (math.random).
 local by_class
