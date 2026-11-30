@@ -41,7 +41,7 @@ local drone = ally_unit("nh-drone", "nh-ally-drone", "b")
 drone.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
 
 local port = data.raw.roboport["roboport"]
-local CHAR_ICON = "__base__/graphics/icons/character.png"
+local CHAR_ICON = "__core__/graphics/icons/entity/character.png"
 local DRONE_ICON = "__base__/graphics/icons/destroyer.png"
 
 local barracks = {
