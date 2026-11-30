@@ -70,6 +70,7 @@ local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
 script.on_event(defines.events.on_entity_died, power.on_died, died_filter)
 script.on_event(defines.events.on_robot_built_entity, power.on_robot_built, died_filter)
+script.on_event(defines.events.on_entity_cloned, allies.on_cloned, {{filter = "name", name = "nh-ally-barracks"}})
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
 local function on_aim(event, clear)

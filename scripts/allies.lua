@@ -1,6 +1,6 @@
--- Eigene Truppen des Spielers (User, 2026-11-30). Stufe 1: Kaserne + Verteidigung daheim.
--- Die Kaserne (Assembler nh-ally-barracks) stellt Ausbildungs-Items her; jede Sekunde wird daraus die Einheit
--- neben der Kaserne. Einheiten bewachen ihre Kaserne: Hive-Feinde (alles Militaerische) und angreifende Beisser
+-- Eigene Truppen des Spielers (User, 2026-11-30). Kaserne, Verteidigung daheim, Besatzung fuer Landungen.
+-- Die Kaserne (Assembler nh-ally-barracks) stellt Ausbildungs-Items her; am Boden wird daraus jede Sekunde die
+-- Einheit neben der Kaserne, auf Plattformen die Besatzung (steigt bei der T.H.U.D-Landung aus). Einheiten bewachen ihre Kaserne: Hive-Feinde (alles Militaerische) und angreifende Beisser
 -- (nur Einheiten, keine Nester) im Umkreis `guard` werden angegriffen, danach geht es heim.
 local config = require("scripts.config")
 
@@ -29,13 +29,11 @@ local function count_force(s, force)
   return n
 end
 
--- Kasernen auf allen Boden-Oberflaechen finden (keine Ereignisse noetig, auch fuer Blaupausen/Drohnenbau).
+-- Kasernen auf allen Oberflaechen finden, auch auf Plattformen (keine Bau-Ereignisse noetig).
 local function rescan(s)
   for _, surface in pairs(game.surfaces) do
-    if not surface.platform then
-      for _, b in pairs(surface.find_entities_filtered{name = "nh-ally-barracks"}) do
-        if not s.barracks[b.unit_number] then s.barracks[b.unit_number] = {entity = b, units = {}} end
-      end
+    for _, b in pairs(surface.find_entities_filtered{name = "nh-ally-barracks"}) do
+      if not s.barracks[b.unit_number] then s.barracks[b.unit_number] = {entity = b, units = {}, garrison = {}} end
     end
   end
   for id, b in pairs(s.barracks) do
@@ -49,27 +47,89 @@ local function rescan(s)
   end
 end
 
--- Fertige Ausbildungs-Items der Kaserne zu Einheiten machen (solange Platz im Kontingent ist).
+local function garrison_count(b)
+  local n = 0
+  for _, c in pairs(b.garrison or {}) do n = n + c end
+  return n
+end
+
+-- Eine Einheit neben der Kaserne erzeugen (Wache um `home`). Gibt false, wenn kein Platz ist.
+local function spawn(s, id, b, unit, radius)
+  local e = b.entity
+  local home = {e.position.x, e.position.y + 3}
+  local pos = e.surface.find_non_colliding_position(unit, home, radius, 0.5)
+  if not pos then return false end
+  local ent = e.surface.create_entity{name = unit, position = pos, force = e.force}
+  if not ent then return false end
+  s.units[ent.unit_number] = {entity = ent, home = home, barracks = id}
+  b.units[ent.unit_number] = true
+  return true
+end
+
+-- Jede Sekunde: Im All (User: „keine Truppen im All“) wandern fertige Items in die Besatzung der Kaserne
+-- (hoechstens `capacity`, voll → Kaserne stockt). Am Boden steigt zuerst die Besatzung aus (nach einer
+-- T.H.U.D-Landung), dann werden neue Items zu Einheiten – solange Kaserne und Force Platz haben.
 local function release(s, id, b)
   local e = b.entity
-  local out = e.get_output_inventory()
-  if not out or out.is_empty() then return end
   local c = cfg()
+  b.garrison = b.garrison or {}
+  local out = e.get_output_inventory()
+  if e.surface.platform then
+    if out and not out.is_empty() then
+      for item in pairs(UNIT_OF) do
+        local have = out.get_item_count(item)
+        local room = c.capacity - garrison_count(b)
+        local n = math.min(have, room)
+        if n > 0 then
+          out.remove{name = item, count = n}
+          b.garrison[item] = (b.garrison[item] or 0) + n
+        end
+      end
+    end
+    local n = garrison_count(b)
+    e.custom_status = {diode = n >= c.capacity and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
+      label = {"nomad-hive.ally-garrison", n, c.capacity}}
+    return
+  end
+  local landed = garrison_count(b) > 0
   for item, unit in pairs(UNIT_OF) do
-    local have = out.get_item_count(item)
-    while have > 0 do
-      if table_size(b.units) >= c.per_barracks or count_force(s, e.force) >= c.per_force then return end
-      local spot = {e.position.x, e.position.y + 3}
-      local pos = e.surface.find_non_colliding_position(unit, spot, 10, 0.5)
-      if not pos then return end
-      local ent = e.surface.create_entity{name = unit, position = pos, force = e.force}
-      if not ent then return end
-      out.remove{name = item, count = 1}
-      have = have - 1
-      s.units[ent.unit_number] = {entity = ent, home = spot, barracks = id}
-      b.units[ent.unit_number] = true
+    while (b.garrison[item] or 0) > 0 and count_force(s, e.force) < c.per_force do
+      if not spawn(s, id, b, unit, 25) then break end
+      b.garrison[item] = b.garrison[item] - 1
+    end
+    if b.garrison[item] == 0 then b.garrison[item] = nil end
+  end
+  if landed and garrison_count(b) == 0 then
+    e.force.print({"nomad-hive.ally-landed", table_size(b.units),
+      string.format("[gps=%d,%d,%s]", e.position.x, e.position.y, e.surface.name)})
+  end
+  if out and not out.is_empty() then
+    for item, unit in pairs(UNIT_OF) do
+      local have = out.get_item_count(item)
+      while have > 0 and table_size(b.units) < c.capacity and count_force(s, e.force) < c.per_force do
+        if not spawn(s, id, b, unit, 10) then break end
+        out.remove{name = item, count = 1}
+        have = have - 1
+      end
     end
   end
+  local n = table_size(b.units)
+  e.custom_status = {diode = n >= c.capacity and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
+    label = {"nomad-hive.ally-active", n, c.capacity}}
+end
+
+-- T.H.U.D-Landung/-Start kopiert die Kaserne (on_entity_cloned): Besatzung geht mit auf die Kopie.
+function allies.on_cloned(event)
+  local src, dst = event.source, event.destination
+  if not (dst and dst.valid and dst.name == "nh-ally-barracks") then return end
+  local s = state()
+  local old = src and src.valid and s.barracks[src.unit_number]
+  local entry = {entity = dst, units = {}, garrison = {}}
+  if old then
+    entry.garrison = old.garrison or {}
+    old.garrison = {}
+  end
+  s.barracks[dst.unit_number] = entry
 end
 
 local function dist2(a, b)
@@ -150,7 +210,9 @@ function allies.status()
   local s = state()
   local units = 0
   for _, u in pairs(s.units) do if u.entity.valid then units = units + 1 end end
-  return {barracks = table_size(s.barracks), units = units}
+  local garrison = 0
+  for _, b in pairs(s.barracks) do garrison = garrison + garrison_count(b) end
+  return {barracks = table_size(s.barracks), units = units, garrison = garrison}
 end
 
 return allies

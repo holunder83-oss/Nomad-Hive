@@ -548,3 +548,12 @@
   zu einem Gebäude abdrehen, sobald Truppen in Reichweite sind (sq.troop). Bodenabwehr der Hive-Basen
   (hive-sites.defend) noch unverändert (Datei gehört gerade der Generator-Sitzung).
   Headless: 10 Soldaten gegen Kapsel-Invasion (13 Einheiten) – Gefecht zuerst, danach Öfen/Kaserne, keine Fehler.
+- **Besatzung für Landungen** (User, 2026-11-30: „Kasernen funktionieren im All, Kapazität 25, spawnen bei Landung,
+  keine Truppen im All, nur Drohnen“): config.ALLIES.capacity 25 (ersetzt per_barracks). Kaserne auf einer Plattform
+  legt fertige Items in b.garrison (voll → Ausgang bleibt, Kaserne stockt), Status „Besatzung n/25“ (custom_status).
+  T.H.U.D klont die Kaserne auf den Boden → allies.on_cloned (control.lua, Filter Name) übernimmt die Besatzung →
+  alle steigen in 25 Feldern aus (Meldung ally-landed mit gps) und bewachen den Landeplatz (guard 80, Truppen zuerst).
+  Beim Abheben bleiben ausgestiegene Truppen am Boden (ohne Kaserne untätig) – Rückkehr an Bord kommt mit dem
+  Befehls-Werkzeug. Headless: 25 an Bord, soft_land → 25 ausgestiegen, 6 Hive-Soldaten in ~15 s ohne Verluste.
+  Nächstes: Befehls-Werkzeug (Trupp markieren, Ziel klicken), dann Fahrzeuge, dann Drohnen-Werfer im All.
+

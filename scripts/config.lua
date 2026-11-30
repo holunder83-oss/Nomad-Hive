@@ -194,9 +194,9 @@ local config = {
   -- `faster`: je Stufe tier_bonus des Hives 10 % kuerzere Pausen. `age_step`: alle 3 h aktiv +1 Stufe.
   IDLE = {first = {20, 40}, prep = {15, 25}, pause = {25, 40}, faster = 0.1, age_step = 3 * 60 * 60 * 60,
     age_max = 3},  -- höchstens +3 Stufen durch das Alter (sonst nach einem Tag nur noch Riesenschiffe),
-  -- Eigene Truppen des Spielers (scripts/allies.lua): Einheiten je Kaserne/Force, Wachradius um die Kaserne,
-  -- ab dieser Entfernung (Felder) geht eine Einheit ohne Feind heim.
-  ALLIES = {per_barracks = 12, per_force = 150, guard = 80, home_radius = 12},
+  -- Eigene Truppen des Spielers (scripts/allies.lua): Einheiten je Kaserne (am Boden aktiv, im All Besatzung)
+  -- und je Force, Wachradius um die Kaserne, ab dieser Entfernung (Felder) geht eine Einheit ohne Feind heim.
+  ALLIES = {capacity = 25, per_force = 150, guard = 80, home_radius = 12},
   -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
   -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
   DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 80},
