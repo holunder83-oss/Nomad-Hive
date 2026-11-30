@@ -77,7 +77,9 @@ local function dist2(a, b)
   return dx * dx + dy * dy
 end
 
--- Naechste Bedrohung um `pos`: Hive-Militaer oder Beisser-Einheiten.
+-- Naechste Bedrohung um `pos` (User: „Truppen greifen immer zuerst Truppen an“): erst Einheiten und Fahrzeuge
+-- der Hive oder angreifende Beisser, erst wenn keine da sind Hive-Gebaeude (Geschuetze, Kasernen ...).
+local TROOP_TYPES = {"unit", "car", "spider-vehicle"}
 local function threat_near(surface, force, pos, radius)
   local best, bd
   local function consider(list)
@@ -90,14 +92,17 @@ local function threat_near(surface, force, pos, radius)
   end
   local hive = game.forces[config.FORCE]
   if hive then
-    consider(surface.find_entities_filtered{position = pos, radius = radius, force = hive, type = HIVE_TYPES,
-      is_military_target = true, limit = 50})
+    consider(surface.find_entities_filtered{position = pos, radius = radius, force = hive, type = TROOP_TYPES,
+      limit = 50})
   end
   local enemy = game.forces["enemy"]
   if enemy and enemy ~= force then
     consider(surface.find_entities_filtered{position = pos, radius = radius, force = enemy, type = BITER_TYPES,
       limit = 50})
   end
+  if best or not hive then return best end
+  consider(surface.find_entities_filtered{position = pos, radius = radius, force = hive, type = HIVE_TYPES,
+    is_military_target = true, limit = 50})
   return best
 end
 

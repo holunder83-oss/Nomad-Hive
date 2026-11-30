@@ -146,9 +146,28 @@ local function nearest_military(surface, from, radius, forces)
   return best, bd
 end
 
+-- Truppen zuerst (User, 2026-11-30): Einheiten, Spielfiguren und besetzte Fahrzeuge einer Gegner-Force in
+-- TROOP_RANGE Feldern gehen vor Gebäuden. Leere Fahrzeuge zählen nicht als Truppe.
+local TROOP_RANGE = 40
+local TROOP_TYPES = {"unit", "character", "car", "spider-vehicle"}
+local function nearest_troop(surface, from, forces)
+  local best, bd
+  for _, e in pairs(surface.find_entities_filtered{position = from, radius = TROOP_RANGE, force = forces,
+    type = TROOP_TYPES, limit = 60}) do
+    if e.valid and ((e.type ~= "car" and e.type ~= "spider-vehicle") or e.get_driver() or e.get_passenger()) then
+      local dx, dy = e.position.x - from.x, e.position.y - from.y
+      local d = dx * dx + dy * dy
+      if not bd or d < bd then best, bd = e, d end
+    end
+  end
+  return best
+end
+
 local function nearest_target(surface, from, taken)
   local forces = target_forces()
   if #forces == 0 then return end
+  local troop = nearest_troop(surface, from, forces)
+  if troop then return troop, true end
   for _, radius in ipairs(config.INVASION.search) do
     local military, md = nearest_military(surface, from, radius, forces)
     local building, bd = nearest_structure(surface, from, radius, taken)
@@ -182,7 +201,9 @@ local function attack(surface, units, from, taken)
   group.start_moving()
   -- Trupp merken: Ziel und letzte Bewegung, damit regroup festhängende Trupps erkennt.
   storage.nh_squads = storage.nh_squads or {}
+  local t = target.type
   storage.nh_squads[group.unique_id] = {group = group, target = target, military = military,
+    troop = (t == "unit" or t == "character" or t == "car" or t == "spider-vehicle") or nil,
     pos = group.position, since = game.tick}
 end
 inv.attack = attack
@@ -306,8 +327,23 @@ function inv.regroup()
     storage.nh_raider_set = fresh
   end
   -- Verwaiste Trupp-Einträge aufräumen.
+  -- Trupps auf dem Weg zu einem Gebäude drehen ab, wenn gegnerische Truppen in Reichweite sind.
+  local forces
   for id, sq in pairs(storage.nh_squads or {}) do
-    if not (sq.group and sq.group.valid) then storage.nh_squads[id] = nil end
+    if not (sq.group and sq.group.valid) then
+      storage.nh_squads[id] = nil
+    elseif not (sq.troop and sq.target and sq.target.valid) then
+      forces = forces or target_forces()
+      local troop = #forces > 0 and nearest_troop(sq.group.surface, sq.group.position, forces)
+      if troop then
+        sq.target, sq.military, sq.troop = troop, true, true
+        sq.pos, sq.since = sq.group.position, game.tick
+        pcall(sq.group.set_command, {type = defines.command.attack_area, destination = troop.position, radius = 20,
+          distraction = defines.distraction.by_anything})
+      else
+        sq.troop = nil
+      end
+    end
   end
   storage.nh_no_target = storage.nh_no_target or {}
   for index, list in pairs(by_surface) do

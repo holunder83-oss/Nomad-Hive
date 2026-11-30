@@ -542,3 +542,9 @@
 - Headless (eigener Test scratchpad allytest, Port 34218, ohne Nomad): Soldaten/Drohne werden ausgebildet,
   12er-Grenze hält, 9 Hive-Einheiten in 40 s besiegt, angreifende Beißer bekämpft, Nest außerhalb bleibt, alle
   kehren heim. Im Spiel prüfen: Aussehen (blau), Kaserne-Grafik, Rezeptwahl.
+- **Truppen zuerst** (User, 2026-11-30): eigene Truppen nehmen erst Hive-Einheiten/-Fahrzeuge und Beißer im
+  Wachkreis, dann Hive-Gebäude. Hive-Invasionstrupps (invasions.nearest_target) nehmen gegnerische Einheiten,
+  Spielfiguren und besetzte Fahrzeuge in 40 Feldern (TROOP_RANGE) vor Gebäuden; regroup lässt Trupps auf dem Weg
+  zu einem Gebäude abdrehen, sobald Truppen in Reichweite sind (sq.troop). Bodenabwehr der Hive-Basen
+  (hive-sites.defend) noch unverändert (Datei gehört gerade der Generator-Sitzung).
+  Headless: 10 Soldaten gegen Kapsel-Invasion (13 Einheiten) – Gefecht zuerst, danach Öfen/Kaserne, keine Fehler.
