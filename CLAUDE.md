@@ -557,3 +557,11 @@
   Befehls-Werkzeug. Headless: 25 an Bord, soft_land → 25 ausgestiegen, 6 Hive-Soldaten in ~15 s ohne Verluste.
   Nächstes: Befehls-Werkzeug (Trupp markieren, Ziel klicken), dann Fahrzeuge, dann Drohnen-Werfer im All.
 
+## Hive-Daten: Verwendung (User, 2026-11-30, noch nicht gebaut)
+- Neue Icons (prototypes/loot.lua, aus Space-Age-Grafiken zusammengesetzt): Hive-Kern = roter Promethium-Kristall mit
+  Quantenchip, Hive-Daten = violetter Quantenchip mit Kern-Splitter (auch Forschung Hive-Analyse). Im Spiel gerendert
+  per /qol-Export geprüft.
+- Gewählt: **Hive-Wissenschaft** (eigenes Forschungspaket aus Hive-Daten, alle Nomad-Hive-Upgrades brauchen es) und
+  **Entschlüsseln** (Decoder-Gebäude verbraucht Daten, verrät nächstes Hive-Schiff, Kolonie-Orte, Missionsinhalt).
+- **Hive-Waffen nur als Fund** (User: „sollte nur gefunden werden können, cool wenn man Hive-Waffen finden kann“):
+  keine Rezepte, sondern Beute aus besiegten Schiffen/Basen/Missionen. Störsender verworfen.
