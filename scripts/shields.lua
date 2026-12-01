@@ -176,9 +176,20 @@ function shields.on_damaged(event, in_fight)
   local entity = event.entity
   if not (entity and entity.valid and event.force and event.force ~= entity.force) then return end
   local platform = entity.surface.platform
-  if not (platform and entity.health > 0 and in_fight(platform)) then return end
-  local rest = take(entity.surface, entity.force, entity.position, event.final_damage_amount)
-  local restored = event.final_damage_amount - rest
+  if not (platform and in_fight(platform)) then return end
+  local amount = event.final_damage_amount
+  if event.final_health <= 0 then
+    -- Tödlicher Treffer (vorher ging er ganz am Schild vorbei): Die Lebenspunkte vor dem Treffer kennt man nicht
+    -- (der Schaden wird nicht gekappt). Fängt der Schild den ganzen Treffer, überlebt das Gebäude mit höchstens
+    -- so viel Leben, wie der Treffer hatte (≥ dem Leben davor); reicht der Schild nicht, zahlt er nichts.
+    local g = cover(entity.surface, entity.force, entity.position)
+    if not (g and g.buf >= amount * config.SHIELD_JOULES) then return end
+    take(entity.surface, entity.force, entity.position, amount)
+    entity.health = math.min(entity.max_health, amount)
+    return
+  end
+  local rest = take(entity.surface, entity.force, entity.position, amount)
+  local restored = amount - rest
   if restored > 0 then entity.health = entity.health + restored end
 end
 
