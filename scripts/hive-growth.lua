@@ -287,6 +287,11 @@ end
 function growth.tick(surface, site)
   local g = site.growth
   if not g or site.destroyed then return end
+  -- Generator-Bauteile laden (nach dem Laden eines Spielstands kann ein „gen:“-Bauteil schon im Bau sein).
+  load_generated()
+  if g.current and not MODULES[g.current.name] then
+    g.current = nil  -- Bauteil gibt es nicht mehr (Entwurf oder Mod entfernt): abbrechen, nächstes wählen
+  end
   if game.tick % 1800 < 300 then assist(surface, site) end
   -- Lager: was Geister (auch wiederaufzubauende) brauchen, nachfüllen.
   if game.tick % 1800 < 300 then
