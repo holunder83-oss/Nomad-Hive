@@ -16,10 +16,16 @@ local unit_of_ready = false
 local function units_of()
   if not unit_of_ready then
     unit_of_ready = true
-    for name in pairs(prototypes.get_item_filtered{{filter = "subgroup", subgroup = "nh-ally-vehicles"}}) do
+    -- Die Untergruppen gibt es nur mit Fahrzeugen bzw. Robot Army; ein Filter auf eine fehlende Untergruppe
+    -- bricht ab (ohne Robot Army stürzte der Mod bei Tick 0 ab).
+    local function items_in(subgroup)
+      if not prototypes.item_subgroup[subgroup] then return {} end
+      return prototypes.get_item_filtered{{filter = "subgroup", subgroup = subgroup}}
+    end
+    for name in pairs(items_in("nh-ally-vehicles")) do
       if prototypes.entity[name] then UNIT_OF[name] = name end
     end
-    for name in pairs(prototypes.get_item_filtered{{filter = "subgroup", subgroup = "nh-ally-droids"}}) do
+    for name in pairs(items_in("nh-ally-droids")) do
       local unit = name:sub(7)
       if prototypes.entity[unit] then
         UNIT_OF[name] = unit
