@@ -647,3 +647,58 @@
   Remote ally_order(force, surface, kind, pos, queue) für Tests.
 - Headless: Angriff mit Wegpunkt (130,0 → 130,60) und 4 Hive-Soldaten, Halten, Patrouille pendelt, Einsteigen (9 in
   die Besatzung), Aussteigen. Leiste selbst nur im Spiel prüfbar (Stile per Daten-Export geprüft).
+
+## Balance-Runde 1 (User, 2026-11-30: „fixe was /balance gefunden hat“ + Bonus-Gebäude bei Missionen)
+- Werkzeug: Skill `/balance` (~/.claude/skills/balance/balance.py, Bericht %TEMP%\nh-balance\report\balance.md).
+- **Hive-Kerne je Angriffsschiff** nach Klasse (config.CLASS_LOOT: Späher 2, Korvette 4, Fregatte 7, Zerstörer 11,
+  Kreuzer 16), in combat.lua beim Sieg, nicht für Stationen/Missions-Schiffe. Vorher droppten Generator-Schiffe 0 Kerne.
+- **Weniger Hive-Beute:** STATION_LOOT 30 → 8 Kerne, BASE_LOOT 60 Kerne + 20 Daten → 15 + 25, MISSION.loot 30 → 20
+  Daten. Achtung: hive-sites schüttet STATION_LOOT und BASE_LOOT auch bei Missionen aus.
+- **Hive-Wissenschaft gebaut** (prototypes/hive-science.lua): Paket nh-hive-science-pack (1 Hive-Daten + 1 blauer
+  Chip → 10 Pakete, 20 s, Assembler 2+), Rezept mit „Hive-Analyse“. Alle Schild- und Satelliten-Forschungen brauchen
+  1 Paket je Einheit (Zutatenliste wird kopiert – die Schild-Forschungen teilen sich sonst eine Tabelle). Labore mit
+  Weltraum-Wissenschaft nehmen es an (data-final-fixes.lua). Bedarf aller Forschungen ≈ 350 Kern-Äq. ≈ 9 Missionen.
+- **Missionen angeglichen** (missions.TYPES, Hive-Beute je Aufwand jetzt 0,65–1,2 statt 0,1–0,8): Artillerie +40
+  Mauerbrecher-Granaten und 6 Kerne fürs Halten, Schild +20 Daten + 4 Schild-Akkus, Kraftwerk +5 Kerne, Schmelze
+  mehr Platten + 4 Kerne; Labor, Werft, Horchposten, Bunker, Brut, Depot etwas weniger (Tresore 1 Waffe weniger).
+- **Bonus-Gebäude** (config.MISSION.bonus, User-Wunsch): 1–3 verschiedene Gebäude (Kleiner Strommast … Railgun,
+  gewichtet, seltene teure), je 2–3 Stück, jedes in zufälliger Qualität (normal 40 … legendär 4). Beim Öffnen gewürfelt
+  (missions.bonus, alte Spielstände beim ersten Aufruf), im Missions-Fenster unter Belohnung mit Qualitäts-Symbol,
+  Lieferung mit der End-Beute. Headless: Würfeln und Qualität im Hub geprüft.
+- **Hive-Waffen schwächer:** Gatling Feuerrate ×2 ohne Schadensbonus, 1000 Leben (vorher ×3 Schaden, 1500); Laser
+  Schaden ×2, 1200 Leben (vorher ×2,5, 1500). Texte de/en angepasst.
+- **Satelliten-Forschungen teurer:** Upgrades 400/800/1200 statt 200/400/600, Aufklärungssatellit 500 statt 300.
+- Bewusst gelassen: Kernkraft löst Stufe 2 aus, spätere Weltraum-Auslöser nur Stufe 1 (Entscheidung des Users 2026-11-28).
+
+## Rückmeldungen aus dem Spiel (User, 2026-12-01)
+- **Fehler im Missions-Reiter** („Expected Table or Flow … but was Frame“): vertical_spacing an einem Frame →
+  mission_card nutzt jetzt einen Flow im Rahmen. Regel: Abstände (spacing) nur an Flows/Tabellen setzen.
+- **„Mit T.H.U.D gelandet und plötzlich auf Nauvis“**: Wahrscheinliche Ursache: Platz wurde neu belegt/zurückgesetzt
+  (game.delete_surface schiebt alle Spieler dort nach Nauvis, Basisbau räumt 40 Felder). Jetzt sites.occupied(parent):
+  Schiff im Orbit, Spieler auf der Oberfläche oder irgendein Gebäude/Einheit einer Spieler-Force → Platz wird weder
+  neu belegt (free_slots) noch zurückgesetzt (recycle); auch lock_pending hält ihn. Trümmer (neutral) zählen nicht und
+  verschwinden beim Zurücksetzen. Wer ein Wrack/Gebäude dort lässt, hält den Platz fest (gewollt).
+- **Missionen nur an freigeschalteten Planeten**: mission_tick nimmt nur Plätze, deren Planet (planet_of) eine Force
+  freigeschaltet hat; Freischalten/Meldung nur an diese Forces.
+- **Beute fliegt in den Hub** (scripts/loot-fly.lua, wie Space Warfare): Bilder je Sorte (max 3 je Sorte, 24 gesamt)
+  fliegen im Bogen 45 Felder aus der Gegner-Richtung (f.side) in den Hub, eingelagert erst bei Ankunft (Rest auf den
+  Boden). fly.on_tick aus control.lua (on_tick zusammen mit movers). Missions-Beute: Schiff im Orbit → gelandeter
+  T.H.U.D-Hub (cargo_landing_pad_main) → Figur am Boden → sonst **wartet im Orbit** (storage.nh_loot_wait) und fliegt
+  in das erste eigene Schiff am Ort oder am Planeten darunter (pending_tick aus sites.tick); Missions-Reiter zeigt sie.
+  Remote loot_fly/loot_wait für Tests.
+- **T.H.U.D von Anfang an**: Startup-Einstellung nh-early-thud (Standard an), data-updates.lua: thud-orbital-ascent
+  ohne Voraussetzungen, 50 rote Wissenschaft; Trägheitsdämpfer aus 50 Stahl, 40 Schaltkreisen, 40 Zahnrädern,
+  100 Kupferkabel, normal herstellbar. Notlandung ging ohnehin immer.
+- **Satelliten-Lebensdauer**: Grund 20 h (config.SAT_LIFE), Forschung nh-sat-life-1..4 je +20 h → 100 h, wirkt auch
+  auf Satelliten im Orbit (sats.life, im tick nachgeführt); braucht Hive-Wissenschaft.
+- **Truppen-Leiste**: links neben der Hotbar (HOTBAR_HALF 340 px + Leistenbreite 300, unten bündig, alter
+  Standardplatz verworfen per loc_v), Befehle in zwei Reihen. Oben Knöpfe je **Truppenart** (Soldaten, Drohnen,
+  Fahrzeuge; Zahl draußen, „+n an Bord“) statt je Kaserne, „Alle“ + Zahl der Kasernen. Einsteigen/Aussteigen gilt für
+  alle Kasernen der Oberfläche. Im Spiel prüfen (headless keine GUI).
+- **Fahrzeuge aus der Kaserne** (prototypes/ally-vehicles.lua in data-final-fixes): je Hive-Fahrzeug nh-v-<auto> mit
+  baubarem Item eine blaue Truppe nh-av-<auto> + Item + Rezept (1 Fahrzeug, 10 Stahl, 20 passende Munition, 40 s),
+  Forschung nh-ally-vehicles (nach Kaserne + Automobil). allies.lua erkennt sie über die Untergruppe nh-ally-vehicles.
+  Headless: 8 Fahrzeug-Truppen (Auto, Panzer, Bob-Panzer, AAI), Auto/Panzer/Laserpanzer + 2 Soldaten besiegen
+  4 Hive-Soldaten ohne Verluste. Spinnen nicht (bleiben echte Fahrzeuge).
+- Headless (eigener Test scratchpad t1, Port 34220, ohne Nomad): alles oben geprüft außer GUI.
+  Achtung: Junction nomad-hive im Test-Mods-Ordner verschwindet zwischen Aufrufen → vor jedem Lauf mit mklink /J anlegen.

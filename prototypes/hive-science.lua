@@ -1,0 +1,62 @@
+-- Hive-Wissenschaft (User, 2026-11-30 gewählt, gebaut mit /balance): eigenes Forschungspaket aus Hive-Daten.
+-- Alle Nomad-Hive-Upgrades (Schilde, Satellit) brauchen es – damit bleiben Hive-Kerne und -Daten lange wertvoll.
+-- Rezept kommt mit „Hive-Analyse“ (erste Hive-Daten). Labore bekommen das Paket in data-final-fixes.lua.
+
+local PACK = "nh-hive-science-pack"
+
+data:extend{
+  {
+    type = "tool",
+    name = PACK,
+    icons = {
+      {icon = "__base__/graphics/icons/utility-science-pack.png", icon_size = 64, tint = {r = 1, g = 0.4, b = 0.55}},
+      {icon = "__space-age__/graphics/icons/promethium-asteroid-chunk.png", icon_size = 64, scale = 0.22,
+        shift = {8, 8}, tint = {r = 1, g = 0.35, b = 0.25}}
+    },
+    subgroup = "science-pack",
+    order = "z[nomad-hive]-a[hive-science-pack]",
+    stack_size = 200,
+    weight = 1000,
+    durability = 1,
+    durability_description_key = "description.science-pack-remaining-amount-key",
+    durability_description_value = "description.science-pack-remaining-amount-value"
+  },
+  {
+    type = "recipe",
+    name = PACK,
+    categories = {"advanced-crafting"},
+    enabled = false,
+    energy_required = 20,
+    ingredients = {
+      {type = "item", name = "nh-hive-data", amount = 1},
+      {type = "item", name = "processing-unit", amount = 1}
+    },
+    results = {{type = "item", name = PACK, amount = 10}},
+    allow_productivity = true
+  }
+}
+
+local analysis = data.raw.technology["nh-hive-analysis"]
+if analysis then
+  analysis.effects = analysis.effects or {}
+  table.insert(analysis.effects, {type = "unlock-recipe", recipe = PACK})
+end
+
+-- Forschungen, die das Paket brauchen (1 je Einheit). Alle hängen über Schildgenerator bzw. Aufklärungssatellit
+-- an der Hive-Analyse.
+local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite"}
+for _, kind in pairs{"nh-shield-capacity-", "nh-shield-radius-", "nh-sat-optics-", "nh-sat-drive-", "nh-sat-scan-",
+  "nh-sat-signal-", "nh-sat-life-"} do
+  for level = 1, 4 do USERS[#USERS + 1] = kind .. level end
+end
+for _, name in pairs(USERS) do
+  local t = data.raw.technology[name]
+  if t and t.unit and t.unit.ingredients then
+    -- Kopie: mehrere Forschungen teilen sich dieselbe Zutaten-Tabelle (sonst steht das Paket mehrfach drin)
+    local list = table.deepcopy(t.unit.ingredients)
+    local has = false
+    for _, i in pairs(list) do if (i[1] or i.name) == PACK then has = true end end
+    if not has then table.insert(list, {PACK, 1}) end
+    t.unit.ingredients = list
+  end
+end

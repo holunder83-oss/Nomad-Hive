@@ -92,9 +92,11 @@ end
 local techs = {}
 -- Optik = Reichweite der Live-Sicht, Antrieb = Fluggeschwindigkeit, Weitwinkel = Scan-Tempo, Signal = Entdeckung.
 for _, t in pairs{{"nh-sat-optics", 3, "range"}, {"nh-sat-drive", 3, "movement-speed"},
-  {"nh-sat-scan", 2, "speed"}, {"nh-sat-signal", 2, "map-zoom"}} do
+  {"nh-sat-scan", 2, "speed"}, {"nh-sat-signal", 2, "map-zoom"},
+  -- Lebensdauer (User, 2026-12-01: „Satelliten sollten länger bleiben, Upgrade bis 100 h“): 20 h + 20 h je Stufe
+  {"nh-sat-life", 4, "time-to-live-ghosts"}} do
   for level = 1, t[2] do
-    techs[#techs + 1] = sat_tech(t[1], level, 200 * level, level == 1 and "nh-recon-satellite" or (t[1] .. "-" .. (level - 1)), t[3])
+    techs[#techs + 1] = sat_tech(t[1], level, 400 * level, level == 1 and "nh-recon-satellite" or (t[1] .. "-" .. (level - 1)), t[3])
   end
 end
 data:extend(techs)
@@ -169,7 +171,7 @@ data:extend{
     },
     prerequisites = {"nh-hive-analysis", "space-platform"},
     unit = {
-      count = 300,
+      count = 500,
       ingredients = {
         {"automation-science-pack", 1}, {"logistic-science-pack", 1}, {"chemical-science-pack", 1},
         {"space-science-pack", 1}

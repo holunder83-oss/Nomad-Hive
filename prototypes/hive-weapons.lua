@@ -67,18 +67,18 @@ local function weapon(base_type, base_name, name, order, tune)
   }
 end
 
--- Hive-Gatling: doppelte Feuerrate, mehr Schaden und Leben.
+-- Hive-Gatling: doppelte Feuerrate (= doppelter Schaden), mehr Leben. Balance 2026-11-30: vorher zusätzlich
+-- Schaden x1,5 und 1500 Leben (= 3-facher Schaden) – ein Tresor machte spätere Bodenmissionen zu leicht.
 local gatling, gatling_item = weapon("ammo-turret", "gun-turret", "nh-hive-gatling", "a", function(e)
-  e.max_health = 1500
+  e.max_health = 1000
   e.attack_parameters.cooldown = e.attack_parameters.cooldown / 2
-  e.attack_parameters.damage_modifier = 1.5
   e.attack_parameters.range = e.attack_parameters.range + 4
 end)
 
--- Hive-Laser: 2,5-facher Schaden, grössere Reichweite.
+-- Hive-Laser: doppelter Schaden, grössere Reichweite (Balance 2026-11-30: vorher 2,5-fach, 1500 Leben).
 local laser, laser_item = weapon("electric-turret", "laser-turret", "nh-hive-laser", "b", function(e)
-  e.max_health = 1500
-  e.attack_parameters.damage_modifier = 2.5 * (e.attack_parameters.damage_modifier or 1)
+  e.max_health = 1200
+  e.attack_parameters.damage_modifier = 2 * (e.attack_parameters.damage_modifier or 1)
   e.attack_parameters.range = e.attack_parameters.range + 6
 end)
 

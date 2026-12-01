@@ -6,7 +6,27 @@ local config = require("scripts.config")
 
 local allies = {}
 
+-- Ausbildungs-Item → Einheit (gleicher Name). Fahrzeuge (User, 2026-12-01: „Kasernen auch für Fahrzeuge“):
+-- prototypes/ally-vehicles.lua legt je Fahrzeug Item + Einheit "nh-av-<fahrzeug>" an.
 local UNIT_OF = {["nh-ally-soldier"] = "nh-ally-soldier", ["nh-ally-drone"] = "nh-ally-drone"}
+local unit_of_ready = false
+local function units_of()
+  if not unit_of_ready then
+    unit_of_ready = true
+    for name in pairs(prototypes.get_item_filtered{{filter = "subgroup", subgroup = "nh-ally-vehicles"}}) do
+      if prototypes.entity[name] then UNIT_OF[name] = name end
+    end
+  end
+  return UNIT_OF
+end
+
+-- Truppenart einer Einheit (für die Leiste): soldier, drone, vehicle.
+function allies.kind_of(name)
+  if name == "nh-ally-soldier" then return "soldier" end
+  if name == "nh-ally-drone" then return "drone" end
+  if name:sub(1, 6) == "nh-av-" then return "vehicle" end
+end
+allies.KINDS = {"soldier", "drone", "vehicle"}
 local HIVE_TYPES = {"unit", "unit-spawner", "turret", "ammo-turret", "electric-turret", "fluid-turret", "car",
   "spider-vehicle", "artillery-turret", "electric-energy-interface"}
 local BITER_TYPES = {"unit"}
@@ -80,7 +100,7 @@ local function release(s, id, b)
   -- Im All oder eingestiegen (Befehl „Einsteigen“): fertige Items in die Besatzung, niemand steigt aus.
   if e.surface.platform or b.boarded then
     if out and not out.is_empty() then
-      for item in pairs(UNIT_OF) do
+      for item in pairs(units_of()) do
         local have = out.get_item_count(item)
         local room = c.capacity - garrison_count(b)
         local n = math.min(have, room)
@@ -96,7 +116,7 @@ local function release(s, id, b)
     return
   end
   local landed = garrison_count(b) > 0
-  for item, unit in pairs(UNIT_OF) do
+  for item, unit in pairs(units_of()) do
     while (b.garrison[item] or 0) > 0 and count_force(s, e.force) < c.per_force do
       if not spawn(s, id, b, unit, 25) then break end
       b.garrison[item] = b.garrison[item] - 1
@@ -108,7 +128,7 @@ local function release(s, id, b)
       string.format("[gps=%d,%d,%s]", e.position.x, e.position.y, e.surface.name)})
   end
   if out and not out.is_empty() then
-    for item, unit in pairs(UNIT_OF) do
+    for item, unit in pairs(units_of()) do
       local have = out.get_item_count(item)
       while have > 0 and table_size(b.units) < c.capacity and count_force(s, e.force) < c.per_force do
         if not spawn(s, id, b, unit, 10) then break end
@@ -207,15 +227,12 @@ end
 -- Kreis. Halten: bleibt am Ort (schiesst, kehrt nach Verfolgung zurueck). Folgen: hinter der Spielfigur her.
 -- Einsteigen: zur Kaserne laufen und in die Besatzung. Ohne order bewachen die Einheiten ihre Kaserne.
 
-local UNIT_ITEM = {["nh-ally-soldier"] = "nh-ally-soldier", ["nh-ally-drone"] = "nh-ally-drone"}
-
--- Schluessel einer Einheit fuer die Auswahl: Nummer ihrer Kaserne, sonst "free".
+-- Schluessel einer Einheit fuer die Auswahl: ihre Truppenart (User: „unten die Truppenarten statt der Kasernen“).
 local function group_key(s, u)
-  local b = u.barracks and s.barracks[u.barracks]
-  return (b and b.entity.valid) and b.no or "free"
+  return allies.kind_of(u.entity.name) or "soldier"
 end
 
--- Einheiten der Auswahl `sel` ({[nummer] = true, free = true} oder {all = true}) auf `surface`.
+-- Einheiten der Auswahl `sel` ({soldier = true, drone = true, vehicle = true} oder {all = true}) auf `surface`.
 function allies.selected_units(force, surface, sel)
   local s = state()
   local out = {}
@@ -228,28 +245,36 @@ function allies.selected_units(force, surface, sel)
   return out
 end
 
--- Gruppen fuer die Leiste: je Kaserne der Force auf `surface` (Nummer, Truppen, Besatzung) und Truppen ohne Kaserne.
+-- Gruppen fuer die Leiste: je Truppenart (draussen, an Bord) auf `surface`, dazu die Zahl der Kasernen dort.
 function allies.groups(force, surface)
   local s = state()
-  local groups, by_no = {}, {}
+  local by = {}
+  for _, k in ipairs(allies.KINDS) do by[k] = {kind = k, units = 0, garrison = 0} end
+  local barracks, boarded = 0, false
   for _, b in pairs(s.barracks) do
     local e = b.entity
     if e.valid and e.force == force and e.surface == surface then
-      local g = {no = b.no, units = 0, garrison = garrison_count(b), boarded = b.boarded, entity = e}
-      groups[#groups + 1] = g
-      by_no[b.no] = g
+      barracks = barracks + 1
+      if b.boarded then boarded = true end
+      for item, n in pairs(b.garrison or {}) do
+        local k = allies.kind_of(item)
+        if k then by[k].garrison = by[k].garrison + n end
+      end
     end
   end
-  local free = 0
   for _, u in pairs(s.units) do
     local ent = u.entity
     if ent.valid and ent.force == force and ent.surface == surface then
-      local key = group_key(s, u)
-      if by_no[key] then by_no[key].units = by_no[key].units + 1 else free = free + 1 end
+      local k = group_key(s, u)
+      by[k].units = by[k].units + 1
     end
   end
-  table.sort(groups, function(a, b) return a.no < b.no end)
-  return groups, free
+  local groups = {}
+  for _, k in ipairs(allies.KINDS) do
+    local g = by[k]
+    if g.units > 0 or g.garrison > 0 then groups[#groups + 1] = g end
+  end
+  return groups, barracks, boarded
 end
 
 -- Ziel je Einheit leicht verteilt, damit nicht alle auf denselben Punkt drängen.
@@ -305,8 +330,7 @@ function allies.order(player, sel, kind, pos, queue)
   if kind == "board" or kind == "unboard" then
     for _, b in pairs(s.barracks) do
       local e = b.entity
-      if e.valid and e.force == player.force and e.surface == player.surface and not e.surface.platform
-        and (sel.all or sel[b.no]) then
+      if e.valid and e.force == player.force and e.surface == player.surface and not e.surface.platform then
         b.boarded = (kind == "board") or nil
       end
     end
@@ -359,7 +383,7 @@ local function run_orders(s)
         if not (b and b.entity.valid) then
           u.order = nil
         elseif near(ent.position, b.entity.position, 6) then
-          local item = UNIT_ITEM[ent.name]
+          local item = units_of()[ent.name] and ent.name
           if item then b.garrison[item] = (b.garrison[item] or 0) + 1 end
           b.units[id] = nil
           s.units[id] = nil

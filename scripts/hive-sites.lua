@@ -11,6 +11,7 @@ local veh = require("scripts.hive-vehicles")
 local growth = require("scripts.hive-growth")
 local travel = require("scripts.hive-travel")
 local missions = require("scripts.missions")
+local lootfly = require("scripts.loot-fly")
 
 local sites = {}
 
@@ -452,6 +453,7 @@ function sites.tick()
   travel.tick()
   migrate()
   sites.colony_tick()
+  lootfly.pending_tick(ships.is_target_force)
   for parent, site in pairs(data()) do
     guard_landing(parent, site)
     defend(parent, site)
@@ -535,6 +537,28 @@ end
 
 local function rand_minutes(range) return config.ticks(math.random(range[1], range[2]) * 3600) end
 
+-- Ist an einem Platz noch etwas eines Spielers? Schiff im Orbit, Figur, gelandeter T.H.U.D-Hub, Gebäude, Truppen
+-- (User: „man wird plötzlich nach Nauvis zurückgeschickt“ – das Löschen einer Oberfläche schiebt alle Spieler dort
+-- nach Nauvis). Solche Plätze werden weder neu belegt noch zurückgesetzt; Trümmer (neutral) zählen nicht.
+local function occupied(parent)
+  local location = sites.location(parent)
+  local planet = game.planets[location]
+  local surface = planet and planet.surface
+  for _, f in pairs(game.forces) do
+    if ships.is_target_force(f) then
+      if #f.get_space_platforms(location) > 0 then return true end
+      if surface and surface.valid and surface.count_entities_filtered{force = f, limit = 1} > 0 then return true end
+    end
+  end
+  if surface and surface.valid then
+    for _, player in pairs(game.players) do
+      if player.surface == surface or player.physical_surface == surface then return true end
+    end
+  end
+  return false
+end
+sites.occupied = occupied
+
 -- Freie Kolonie-Plätze: Hive-Orte, die keine Mutter sind, keine lebende Kolonie haben und nicht gesperrt sind.
 local function free_slots()
   local out = {}
@@ -544,8 +568,9 @@ local function free_slots()
       local busy = false
       for _, cs in pairs(colony_state().ships) do if cs.parent == parent then busy = true end end
       if site and site.mission and not site.mission.done then busy = true end  -- Mission läuft noch (Endphase)
+      if not busy and site and site.lock_pending then busy = true end
       if not busy and not (site and (site.founded and not site.destroyed)) and not (site and site.free_at
-        and game.tick < site.free_at) then
+        and game.tick < site.free_at) and not occupied(parent) then
         out[#out + 1] = parent
       end
     end
@@ -556,6 +581,7 @@ end
 -- Gesperrter, zerstörter Kolonie-Platz nach der Sperrzeit wieder frei: alte Oberfläche weg, Eintrag weg.
 local function recycle(parent, site)
   if site.lock_pending or not site.free_at or game.tick < site.free_at then return end
+  if occupied(parent) then return end  -- später nochmal (Spieler-Sachen bleiben erhalten)
   local planet = game.planets[sites.location(parent)]
   if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
   data()[parent] = nil
@@ -663,7 +689,16 @@ local function mission_tick(forced)
     local site = data()[m]
     if site and site.founded and not site.destroyed and site.role == "mission" then open = open + 1 end
   end
-  for _, m in pairs(free_slots()) do free[#free + 1] = m end
+  -- Nur an Planeten, die eine Force schon freigeschaltet hat (User: „nur in Planeten, die man freigeschaltet hat“).
+  local function reachable(m)
+    for _, f in pairs(forces()) do
+      if f.is_space_location_unlocked(sites.planet_of(m)) then return true end
+    end
+    return false
+  end
+  for _, m in pairs(free_slots()) do
+    if reachable(m) then free[#free + 1] = m end
+  end
   if open >= cfg.max_open or #free == 0 then return end
   local m = free[math.random(#free)]
   if data()[m] then
@@ -676,13 +711,15 @@ local function mission_tick(forced)
   missions.start(m, site)
   local def = site.base_kind and config.SHIPS[site.base_kind]
   for _, f in pairs(forces()) do
-    f.unlock_space_location(sites.location(m))
-    f.print({"nomad-hive.mission-opened", {"space-location-name." .. sites.location(m)}})
-    if def and def.mission then  -- Generator-Mission: Name und Lagebericht
-      f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
-        {"nomad-hive-mission-text." .. site.base_kind}})
+    if f.is_space_location_unlocked(sites.planet_of(m)) then
+      f.unlock_space_location(sites.location(m))
+      f.print({"nomad-hive.mission-opened", {"space-location-name." .. sites.location(m)}})
+      if def and def.mission then  -- Generator-Mission: Name und Lagebericht
+        f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
+          {"nomad-hive-mission-text." .. site.base_kind}})
+      end
+      f.play_sound{path = "utility/new_objective"}
     end
-    f.play_sound{path = "utility/new_objective"}
   end
 end
 -- Befehl /nh-mission: sofort ein Hive-Signal öffnen (auch vor dem Erwachen der Mütter). Gibt den Ort zurück.

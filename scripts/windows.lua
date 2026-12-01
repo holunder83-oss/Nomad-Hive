@@ -8,6 +8,7 @@ local sats = require("scripts.satellites")
 local sites = require("scripts.hive-sites")
 local threat = require("scripts.threat")
 local missions = require("scripts.missions")
+local lootfly = require("scripts.loot-fly")
 
 local windows = {}
 
@@ -156,9 +157,12 @@ local function loot_row(parent, list, caption)
   if caption then colored(row, caption, C_OK) end
   for _, it in pairs(list) do
     local name, count = it.name or it[1], it.count or it[2]
+    local quality = it.quality and prototypes.quality[it.quality]
     if prototypes.item[name] then
-      row.add{type = "sprite-button", sprite = "item/" .. name, number = count, style = "transparent_slot",
-        tooltip = {"", prototypes.item[name].localised_name, " × ", tostring(count)}}
+      local b = row.add{type = "sprite-button", sprite = "item/" .. name, number = count, style = "transparent_slot",
+        tooltip = quality and {"", prototypes.item[name].localised_name, " (", quality.localised_name, ") × ", tostring(count)}
+          or {"", prototypes.item[name].localised_name, " × ", tostring(count)}}
+      if quality then b.quality = quality end
     end
   end
 end
@@ -240,7 +244,10 @@ end
 
 local function mission_card(parent, player, name, st)
   local pr = st.progress
-  local card = parent.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
+  local frame = parent.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
+  frame.style.horizontally_stretchable = true
+  -- Abstände gehen nur an Flows, nicht am Rahmen selbst
+  local card = frame.add{type = "flow", direction = "vertical"}
   card.style.horizontally_stretchable = true
   card.style.vertical_spacing = 6
   -- Kopf: Symbol, Name, Ort, Phase, Knöpfe
@@ -314,6 +321,7 @@ local function mission_card(parent, player, name, st)
   local final = {}
   for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
   for _, it in pairs(def and def.loot or {}) do final[#final + 1] = it end
+  for _, it in pairs(pr and pr.bonus or {}) do final[#final + 1] = it end
   loot_row(card, final, {"nomad-hive.win-mission-reward"})
   local info = card.add{type = "flow", direction = "horizontal"}
   info.style.horizontal_spacing = 16
@@ -341,6 +349,11 @@ local function fill_missions(body, player)
   local ov = sites.mission_overview()
   local mb = section(body, {"nomad-hive.win-head-missions", ov.open, ov.max})
   if ov.next_in then colored(mb, {"nomad-hive.win-next-signal", minutes(ov.next_in)}, C_DIM) end
+  -- Beute, die im Orbit wartet (niemand war da, als sie fällig wurde)
+  for _, name in pairs(config.SLOTS) do
+    local wait = lootfly.waiting_at(sites.location(name))
+    if #wait > 0 then loot_row(mb, wait, {"nomad-hive.win-loot-waiting", loc_name(name)}) end
+  end
   if #shown.mission == 0 then
     colored(mb, {"nomad-hive.win-no-missions"})
   end

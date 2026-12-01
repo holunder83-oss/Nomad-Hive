@@ -255,13 +255,34 @@ local config = {
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
   LOOK = {prime = "vulcanus"},
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
-    seed = {"class:frigate", "breaker", "raider"}, station = {"class:corvette", "scout"}, loot = {{name = "nh-hive-data", count = 30}}},
-  STATION_LOOT = {{name = "nh-hive-core", count = 30}},  -- Wachstation besiegt
-  BASE_LOOT = {{name = "nh-hive-core", count = 60}, {name = "nh-hive-data", count = 20}},  -- Basis zerstört
+    seed = {"class:frigate", "breaker", "raider"}, station = {"class:corvette", "scout"}, loot = {{name = "nh-hive-data", count = 20}},
+    -- Bonus-Beute je Mission (User, 2026-11-30): `kinds` verschiedene Gebäude aus `pool` (Gewicht), je `count` Stück,
+    -- jedes in zufälliger Qualität (Gewichte; nur Qualitäten, die es gibt). Beim Öffnen gewürfelt, im Fenster sichtbar.
+    bonus = {
+      kinds = {1, 3}, count = {2, 3},
+      quality = {{"normal", 40}, {"uncommon", 28}, {"rare", 18}, {"epic", 10}, {"legendary", 4}},
+      pool = {
+        {"small-electric-pole", 10}, {"medium-electric-pole", 9}, {"big-electric-pole", 7}, {"substation", 6},
+        {"steel-furnace", 8}, {"electric-furnace", 6}, {"electric-mining-drill", 8}, {"assembling-machine-2", 8},
+        {"assembling-machine-3", 5}, {"solar-panel", 8}, {"accumulator", 7}, {"radar", 7}, {"lab", 5},
+        {"chemical-plant", 6}, {"oil-refinery", 4}, {"centrifuge", 3}, {"beacon", 4}, {"roboport", 4},
+        {"gun-turret", 8}, {"laser-turret", 5}, {"flamethrower-turret", 4}, {"rocket-turret", 3},
+        {"tesla-turret", 2}, {"big-mining-drill", 3}, {"foundry", 2}, {"electromagnetic-plant", 2},
+        {"recycler", 2}, {"cryogenic-plant", 1}, {"railgun-turret", 1}
+      }
+    }},
+  -- Balance 2026-11-30 (/balance): vorher 30 Kerne / 60 Kerne + 20 Daten – eine Mission brachte mehr Hive-Beute,
+  -- als alle Verbraucher brauchten. Hive-Wissenschaft (prototypes/hive-science.lua) ist jetzt der große Verbraucher.
+  STATION_LOOT = {{name = "nh-hive-core", count = 8}},  -- Wachstation besiegt
+  BASE_LOOT = {{name = "nh-hive-core", count = 15}, {name = "nh-hive-data", count = 25}},  -- Basis zerstört
+  -- Hive-Kerne je besiegtem Angriffsschiff nach Klasse (zusätzlich zur Beute des Entwurfs; die Generator-Entwürfe
+  -- haben selbst keine Kerne). Nicht für Stationen und Missions-Schiffe – die haben eigene Beute.
+  CLASS_LOOT = {scout = 2, corvette = 4, frigate = 7, destroyer = 11, cruiser = 16},
 
   -- Aufklärungssatellit: Lebensdauer (Spielzeit, ohne Zeitraffer), Warnung davor, Scan bis zur Ortung des Hives
   -- (mit Zeitraffer), Zeit bis zum Abschuss über einem Hive-Ort mit lebender Station.
-  SAT_LIFE = 15 * 60 * 60 * 60,
+  SAT_LIFE = 20 * 60 * 60 * 60,      -- Grund-Lebensdauer; je Stufe „Satelliten-Lebensdauer“ (1–4) + SAT_LIFE_STEP
+  SAT_LIFE_STEP = 20 * 60 * 60 * 60, -- → höchstens 100 h
   SAT_WARN = 30 * 60 * 60,
   SAT_SCAN = 5 * 60 * 60,
   SAT_SHOT_DOWN = 2 * 60 * 60,

@@ -9,6 +9,16 @@ local sites = require("scripts.hive-sites")
 
 local sats = {}
 
+-- Lebensdauer eines Satelliten der Force: Grundwert + je erforschter Stufe „Satelliten-Lebensdauer“ (1–4).
+function sats.life(force)
+  local life = config.SAT_LIFE
+  for level = 1, 4 do
+    local t = force.technologies["nh-sat-life-" .. level]
+    if t and t.researched then life = life + config.SAT_LIFE_STEP end
+  end
+  return life
+end
+
 local LAUNCHER, ITEM = "nh-satellite-launcher", "nh-recon-satellite"
 local TOOL = "nh-satellite-control"
 
@@ -59,7 +69,7 @@ local function deploy(force, platform, location)
   eye.destructible = false
   local s = {
     force = force.index, location = location, eye = eye, launched = game.tick,
-    ends_at = game.tick + config.SAT_LIFE,
+    ends_at = game.tick + sats.life(force),
     scan_at = not parent and game.tick + config.ticks(config.SAT_SCAN) or nil,
     shoot_at = parent and sites.station_alive(parent) and game.tick + config.SAT_SHOT_DOWN or nil
   }
@@ -161,6 +171,14 @@ function sats.tick()
 
   for k, s in pairs(data()) do
     local force = game.forces[s.force]
+    -- Forschung „Satelliten-Lebensdauer“ wirkt auch auf Satelliten, die schon oben sind.
+    if force and s.launched then
+      local ends = s.launched + sats.life(force)
+      if ends > s.ends_at then
+        s.ends_at = ends
+        if game.tick < ends - config.SAT_WARN then s.warned = nil end
+      end
+    end
     if not (force and s.eye and s.eye.valid) then
       lose(k, s, nil)
     elseif s.shoot_at and game.tick >= s.shoot_at then

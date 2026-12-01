@@ -18,6 +18,7 @@
 
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
+local lootfly = require("scripts.loot-fly")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -35,37 +36,38 @@ missions.TYPES = {
     {{k = "orbit", ships = {"@station"}}},
     {{k = "kill", label = "halls", names = {"assembling-machine-3", "chemical-plant"}}, {k = "camps", n = 1},
       loot = {{"low-density-structure", 20}}},
-    {{k = "seize", label = "plans", vault = {{"nh-hive-gatling", 4}, {"nh-hive-data", 20}}}},
+    {{k = "seize", label = "plans", vault = {{"nh-hive-gatling", 3}, {"nh-hive-data", 15}}}},
     {{k = "base"}},
-    {{k = "orbit", label = "hull", ships = {"class:frigate", "@type"}, delay = 2}, loot = {{"nh-hive-core", 15}}},
+    {{k = "orbit", label = "hull", ships = {"class:frigate", "@type"}, delay = 2}, loot = {{"nh-hive-core", 8}}},
   },
   artillerie = {
     icon = "item/artillery-shell",
     {{k = "orbit", ships = {"@station"}}},
-    {{k = "kill", label = "guns", names = {"nh-breaker-mortar", "railgun-turret"}}, loot = {{"explosives", 50}}},
-    {{k = "hold", minutes = 3}},
+    {{k = "kill", label = "guns", names = {"nh-breaker-mortar", "railgun-turret"}},
+      loot = {{"explosives", 50}, {"nh-breaker-shell", 40}}},
+    {{k = "hold", minutes = 3}, loot = {{"nh-hive-core", 6}}},
     {{k = "base"}},
   },
   labor = {
     icon = "item/lab",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 4}},
-    {{k = "kill", label = "labs", names = {"lab"}}, loot = {{"nh-hive-data", 20}}},
-    {{k = "seize", label = "archive", vault = {{"nh-hive-data", 40}, {"nh-hive-laser", 2}}}},
+    {{k = "kill", label = "labs", names = {"lab"}}, loot = {{"nh-hive-data", 15}}},
+    {{k = "seize", label = "archive", vault = {{"nh-hive-data", 30}, {"nh-hive-laser", 1}}}},
     {{k = "base"}},
-    {{k = "orbit", label = "flee", ships = {"class:corvette"}, delay = 1}, loot = {{"nh-hive-data", 30}}},
+    {{k = "orbit", label = "flee", ships = {"class:corvette"}, delay = 1}, loot = {{"nh-hive-data", 20}}},
   },
   depot = {
     icon = "item/tank",
     {{k = "orbit", ships = {"@station"}}},
     {{k = "camps", n = 2}, loot = {{"engine-unit", 20}}},
     {{k = "kill", label = "depots", names = {"nh-vehicle-depot"}}, loot = {{"steel-plate", 100}}},
-    {{k = "seize", label = "armory", vault = {{"nh-hive-gatling", 6}, {"nh-hive-laser", 2}}}},
+    {{k = "seize", label = "armory", vault = {{"nh-hive-gatling", 4}, {"nh-hive-laser", 1}}}},
     {{k = "base"}},
   },
   brut = {
     icon = "entity/nh-barracks",
     {{k = "orbit", ships = {"@station"}}},
-    {{k = "hold", minutes = 4}, loot = {{"nh-hive-core", 10}}},
+    {{k = "hold", minutes = 4}, loot = {{"nh-hive-core", 6}}},
     {{k = "kill", label = "brood", names = {"nh-barracks", "nh-hangar"}}},
     {{k = "base"}},
   },
@@ -75,21 +77,22 @@ missions.TYPES = {
     {{k = "kill", label = "power", names = {"steam-turbine", "steam-engine", "fusion-generator"}},
       loot = {{"battery", 50}}},
     {{k = "kill", label = "shields", names = {"nh-shield-generator", "shield-generators-generator",
-      "shield-generators-generator-advanced", "shield-generators-generator-elite", "shield-generators-generator-ultimate"}}},
+      "shield-generators-generator-advanced", "shield-generators-generator-elite", "shield-generators-generator-ultimate"},
+      loot = {{"nh-hive-data", 20}, {"nh-shield-battery", 4}}}},
     {{k = "base"}},
   },
   kraftwerk = {
     icon = "item/nuclear-reactor",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:corvette"}, delay = 3}},
     {{k = "kill", label = "reactors", names = {"nuclear-reactor", "fusion-reactor", "boiler"}},
-      loot = {{"uranium-fuel-cell", 10}}},
+      loot = {{"uranium-fuel-cell", 10}, {"nh-hive-core", 5}}},
     {{k = "base"}},
   },
   schmelze = {
     icon = "item/electric-furnace",
     {{k = "orbit", ships = {"@station"}}},
-    {{k = "camps", n = 2}, loot = {{"iron-plate", 200}}},
-    {{k = "kill", label = "furnaces", names = {"electric-furnace"}}, loot = {{"copper-plate", 200}}},
+    {{k = "camps", n = 2}, loot = {{"iron-plate", 300}, {"steel-plate", 50}}},
+    {{k = "kill", label = "furnaces", names = {"electric-furnace"}}, loot = {{"copper-plate", 300}, {"nh-hive-core", 4}}},
     {{k = "base"}},
   },
   horchposten = {
@@ -98,16 +101,16 @@ missions.TYPES = {
     {{k = "kill", label = "radars", names = {"radar"}}, loot = {{"nh-hive-data", 15}}},
     {{k = "base"}},
     {{k = "orbit", label = "alarm", ships = {"@type", "class:frigate"}, delay = 2},
-      {k = "orbit", label = "alarm", ships = {"class:corvette"}, delay = 3}, loot = {{"nh-hive-core", 20}}},
+      {k = "orbit", label = "alarm", ships = {"class:corvette"}, delay = 3}, loot = {{"nh-hive-core", 10}}},
   },
   bunker = {
     icon = "item/stone-wall",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 5}},
     {{k = "hold", minutes = 3}, {k = "camps", n = 1}},
-    {{k = "seize", label = "command", vault = {{"nh-hive-laser", 4}, {"nh-hive-data", 30}}}},
+    {{k = "seize", label = "command", vault = {{"nh-hive-laser", 3}, {"nh-hive-data", 25}}}},
     {{k = "base"}},
     {{k = "orbit", label = "flagship", ships = {"class:destroyer", "class:frigate"}, delay = 2},
-      loot = {{"low-density-structure", 30}, {"nh-hive-core", 20}}},
+      loot = {{"low-density-structure", 30}, {"nh-hive-core", 12}}},
   },
 }
 
@@ -129,35 +132,80 @@ end
 -- Name der Mission (Locale aus dem Generator) für Meldungen.
 local function title(site) return {"nomad-hive-mission." .. site.base_kind} end
 
--- Beute: in den Hub eines eigenen Schiffs im Orbit, sonst auf den Boden in der Basis-Mitte.
+-- Beute (User: „soll in den Hub fliegen“, „wie hebt man sie auf, wenn der Spieler nicht da ist?“):
+--   1. eigenes Schiff im Orbit des Ortes → fliegt von unten in dessen Hub
+--   2. gelandeter T.H.U.D-Hub am Boden → fliegt von der Basis-Mitte hinein
+--   3. Spielfigur am Boden → fliegt zur Figur (Rest fällt neben sie)
+--   4. niemand da → wartet im Orbit und fliegt in das erste eigene Schiff, das am Ort oder am Planeten ankommt.
 local function deliver(parent, site, list)
-  local items = {}
-  for _, it in pairs(list or {}) do
-    local name, count = it.name or it[1], it.count or it[2]
-    if prototypes.item[name] then items[#items + 1] = {name = name, count = count} end
-  end
+  local items = lootfly.normalize(list)
   if #items == 0 then return end
   for _, f in pairs(forces()) do
     for _, p in pairs(f.get_space_platforms(location(parent))) do
-      local inv = p.valid and p.hub and p.hub.get_inventory(defines.inventory.hub_main)
-      if inv then
-        for _, it in pairs(items) do
-          local n = inv.insert(it)
-          if n < it.count and site.surface and site.surface.valid then
-            site.surface.spill_item_stack{position = site.base_at, stack = {name = it.name, count = it.count - n},
-              enable_looted = true, allow_belts = false}
-          end
-        end
+      if p.valid and p.hub and p.hub.valid then
+        lootfly.send(p.hub, items, nil, "south")
         return "hub"
       end
     end
   end
-  if site.surface and site.surface.valid and site.base_at then
-    for _, it in pairs(items) do
-      site.surface.spill_item_stack{position = site.base_at, stack = it, enable_looted = true, allow_belts = false}
+  local surface = site.surface
+  if surface and surface.valid then
+    local from = site.base_at
+    for _, f in pairs(forces()) do
+      local hub = prototypes.entity["thud-landed-hub"]
+        and surface.find_entities_filtered{force = f, name = "thud-landed-hub", limit = 1}[1]
+      if hub then
+        lootfly.send(hub, items, from)
+        return "landed"
+      end
     end
-    return "ground"
+    for _, f in pairs(forces()) do
+      local ch = surface.find_entities_filtered{force = f, type = "character", limit = 1}[1]
+      if ch then
+        lootfly.send(ch, items, from)
+        return "character"
+      end
+    end
   end
+  lootfly.wait(location(parent), missions.sites and missions.sites.planet_of(parent), items)
+  tell({"nomad-hive.loot-waiting", {"space-location-name." .. location(parent)}})
+  return "waiting"
+end
+
+-- Gewichtete Wahl aus {{wert, gewicht}, ...}; `ok(wert)` filtert.
+local function weighted(list, ok)
+  local total, pool = 0, {}
+  for _, e in pairs(list) do
+    if ok(e[1]) then pool[#pool + 1] = e; total = total + e[2] end
+  end
+  if total <= 0 then return nil end
+  local r = math.random() * total
+  for _, e in ipairs(pool) do
+    r = r - e[2]
+    if r <= 0 then return e[1] end
+  end
+  return pool[#pool][1]
+end
+
+-- Bonus-Gebäude der Mission (config.MISSION.bonus): beim ersten Aufruf gewürfelt und gemerkt (auch für alte
+-- Spielstände, deren Mission vor dieser Version geöffnet wurde).
+function missions.bonus(site)
+  local m = site and site.mission
+  if not m then return {} end
+  if m.bonus then return m.bonus end
+  local b = config.MISSION.bonus
+  local out, taken = {}, {}
+  if b then
+    for _ = 1, math.random(b.kinds[1], b.kinds[2]) do
+      local name = weighted(b.pool, function(n) return prototypes.item[n] and not taken[n] end)
+      if not name then break end
+      taken[name] = true
+      local quality = weighted(b.quality, function(q) return prototypes.quality[q] ~= nil end)
+      out[#out + 1] = {name = name, count = math.random(b.count[1], b.count[2]), quality = quality}
+    end
+  end
+  m.bonus = out
+  return out
 end
 
 -- Schiffsart für ein orbit-Ziel.
@@ -332,6 +380,7 @@ function missions.start(parent, site)
   local def = config.SHIPS[site.base_kind or ""]
   if not (def and def.mission and missions.TYPES[def.mission]) or site.mission then return end
   site.mission = {type = def.mission, phase = 1, state = {}, started = game.tick, kill_totals = {}}
+  missions.bonus(site)
   -- Zählstände der Gebäude-Ziele beim Öffnen merken (die Drohnen bauen nach, das Ziel bleibt die Anfangszahl).
   for _, phase in ipairs(missions.TYPES[def.mission]) do
     for i, obj in ipairs(phase) do
@@ -409,6 +458,7 @@ local function finish(parent, site)
   local list = {}
   for _, it in pairs(config.MISSION.loot) do list[#list + 1] = it end
   for _, it in pairs(def.loot or {}) do list[#list + 1] = it end
+  for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
   deliver(parent, site, list)
   tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
   site.lock_pending = true
@@ -457,7 +507,7 @@ function missions.status(site)
   if not m then return nil end
   local phases = missions.TYPES[m.type]
   local out = {type = m.type, icon = phases.icon, phase = m.phase, count = #phases, done = m.done, started = m.started,
-    phases = {}}
+    phases = {}, bonus = missions.bonus(site)}
   for idx, phase in ipairs(phases) do
     local st = m.state[idx] or {}
     local p = {key = m.type .. "-" .. idx, state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),

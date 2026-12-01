@@ -16,6 +16,7 @@ local windows = require("scripts.windows")
 local power = require("scripts.hive-power")
 local allies = require("scripts.allies")
 local allybar = require("scripts.ally-bar")
+local lootfly = require("scripts.loot-fly")
 combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
@@ -52,7 +53,10 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
-script.on_event(defines.events.on_tick, movers.on_tick)
+script.on_event(defines.events.on_tick, function(event)
+  movers.on_tick(event)
+  lootfly.on_tick(event)
+end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
   invasions.on_trigger(event)
@@ -196,6 +200,9 @@ remote.add_interface("nomad-hive", {
   end,
   site_status = function(parent) return sites.status(parent) end,
   allies_status = function() return allies.status() end,
+  -- Tests: Beute fliegen lassen / im Orbit warten lassen (scripts/loot-fly.lua)
+  loot_fly = function(target, items, side) return lootfly.send(target, items, nil, side) end,
+  loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
   ally_order = function(force, surface, kind, pos, queue)
     return allies.order({force = game.forces[force], surface = surface, index = 0}, {all = true}, kind, pos, queue)

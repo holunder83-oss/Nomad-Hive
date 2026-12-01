@@ -1,0 +1,183 @@
+-- Beute fliegt in den Hub (User, 2026-12-01: „Beute soll in den Hub fliegen wie bei Space Warfare“).
+-- Jede Beute-Sorte wird als kleines Bild vom Rand (Richtung des Gegners) im Bogen zum Hub gezogen und erst bei der
+-- Ankunft eingelagert. Ziel kann ein Plattform-Hub, ein gelandeter T.H.U.D-Hub oder eine Spielfigur sein.
+-- Ist gerade niemand da (Mission ohne eigenes Schiff im Orbit/am Boden), wartet die Beute im Orbit des Ortes und
+-- fliegt in das erste eigene Schiff, das dort oder am Planeten darunter ankommt (fly.wait / fly.pending_tick).
+local fly = {}
+
+local DURATION = 100       -- Ticks je Flug
+local STAGGER = 8          -- Ticks zwischen zwei Bildern
+local DISTANCE = 45        -- Startabstand vom Hub
+local MAX_SPRITES = 24
+
+local SIDE_VEC = {north = {0, -1}, south = {0, 1}, west = {-1, 0}, east = {1, 0}}
+
+local function flights()
+  storage.nh_fly = storage.nh_fly or {}
+  return storage.nh_fly
+end
+
+local function inventory_of(target)
+  if not (target and target.valid) then return end
+  if target.type == "space-platform-hub" then return target.get_inventory(defines.inventory.hub_main) end
+  if target.type == "cargo-landing-pad" then return target.get_inventory(defines.inventory.cargo_landing_pad_main) end
+  if target.type == "character" then return target.get_main_inventory() end
+  return target.get_output_inventory() or target.get_inventory(defines.inventory.chest)
+end
+
+-- Liste {name, count, quality} oder {{"name", n}, ...} vereinheitlichen, Unbekanntes weglassen.
+function fly.normalize(list)
+  local out = {}
+  for _, it in pairs(list or {}) do
+    local name, count = it.name or it[1], it.count or it[2]
+    local quality = it.quality or it[3]
+    if quality and not prototypes.quality[quality] then quality = nil end
+    if name and prototypes.item[name] and (count or 0) > 0 then
+      out[#out + 1] = {name = name, count = count, quality = quality}
+    end
+  end
+  return out
+end
+
+local function store(target, surface, at, it)
+  local inv = inventory_of(target)
+  local n = inv and inv.insert(it) or 0
+  if n < it.count and surface and surface.valid then
+    surface.spill_item_stack{position = at, stack = {name = it.name, count = it.count - n, quality = it.quality},
+      enable_looted = true, allow_belts = false}
+  end
+end
+
+-- Beute `items` zu `target` fliegen lassen. `from` = Startpunkt auf dessen Oberfläche, oder `side`
+-- ("north" ...) = Richtung, aus der sie kommt; sonst zufällig.
+function fly.send(target, items, from, side)
+  items = fly.normalize(items)
+  if #items == 0 or not (target and target.valid) then return false end
+  local to = target.position
+  if not from then
+    local v = SIDE_VEC[side or ""]
+    if not v then
+      local a = math.random() * 2 * math.pi
+      v = {math.cos(a), math.sin(a)}
+    end
+    from = {x = to.x + v[1] * DISTANCE, y = to.y + v[2] * DISTANCE}
+  end
+  -- Große Mengen auf mehrere Bilder verteilen (höchstens 3 je Sorte, insgesamt MAX_SPRITES).
+  local pieces = {}
+  for _, it in ipairs(items) do
+    local k = math.min(3, it.count, math.max(1, math.floor(MAX_SPRITES / #items)))
+    local left = it.count
+    for i = 1, k do
+      local c = (i == k) and left or math.floor(it.count / k)
+      left = left - c
+      pieces[#pieces + 1] = {name = it.name, count = c, quality = it.quality}
+    end
+  end
+  local list = flights()
+  for i, piece in ipairs(pieces) do
+    local spread = {x = from.x + math.random(-30, 30) / 10, y = from.y + math.random(-30, 30) / 10}
+    local sprite = rendering.draw_sprite{sprite = "item/" .. piece.name, target = spread, surface = target.surface,
+      x_scale = 1.2, y_scale = 1.2, render_layer = "air-object", visible = false}
+    local glow = rendering.draw_light{sprite = "utility/light_small", target = spread, surface = target.surface,
+      scale = 0.6, intensity = 0.8, color = {r = 1, g = 0.6, b = 0.3}, visible = false}
+    list[#list + 1] = {target = target, surface = target.surface, item = piece, from = spread, sprite = sprite,
+      glow = glow, start = game.tick + (i - 1) * STAGGER, last = {x = to.x, y = to.y}}
+  end
+  return true
+end
+
+-- Jeden Tick (control.lua): Bilder bewegen, Angekommenes einlagern.
+function fly.on_tick(event)
+  local list = storage.nh_fly
+  if not list or #list == 0 then return end
+  local tick = event.tick
+  for i = #list, 1, -1 do
+    local f = list[i]
+    local t = (tick - f.start) / DURATION
+    if t >= 0 then
+      if f.target.valid then f.last = {x = f.target.position.x, y = f.target.position.y} end
+      local to = f.last
+      if t >= 1 then
+        if f.sprite.valid then f.sprite.destroy() end
+        if f.glow.valid then f.glow.destroy() end
+        store(f.target, f.surface, to, f.item)
+        if f.surface.valid and helpers.is_valid_sound_path("utility/inventory_move") then
+          f.surface.play_sound{path = "utility/inventory_move", position = to}
+        end
+        table.remove(list, i)
+      elseif f.sprite.valid then
+        -- Bogen: erst schnell, dann langsamer (ease-out), leicht nach oben gewölbt.
+        local e = 1 - (1 - t) * (1 - t)
+        local x = f.from.x + (to.x - f.from.x) * e
+        local y = f.from.y + (to.y - f.from.y) * e - math.sin(t * math.pi) * 6
+        local s = 1.2 - 0.6 * t
+        f.sprite.target = {x, y}
+        f.sprite.x_scale, f.sprite.y_scale = s, s
+        f.sprite.visible = true
+        if f.glow.valid then
+          f.glow.target = {x, y}
+          f.glow.visible = true
+        end
+      end
+    end
+  end
+end
+
+-- ===== Wartende Beute (niemand da) =====
+
+local function waiting()
+  storage.nh_loot_wait = storage.nh_loot_wait or {}
+  return storage.nh_loot_wait
+end
+
+-- Beute im Orbit von `location` parken; `planet` = Planet darunter (Schiffe dort holen sie auch ab).
+function fly.wait(location, planet, items)
+  items = fly.normalize(items)
+  if #items == 0 then return end
+  local w = waiting()
+  w[#w + 1] = {location = location, planet = planet, items = items, since = game.tick}
+end
+
+-- Was am Ort `location` wartet (für das Missions-Fenster).
+function fly.waiting_at(location)
+  local out = {}
+  for _, w in pairs(waiting()) do
+    if w.location == location then
+      for _, it in pairs(w.items) do out[#out + 1] = it end
+    end
+  end
+  return out
+end
+
+-- Alle 5 s: wartende Beute ins erste eigene Schiff am Ort bzw. am Planeten darunter.
+function fly.pending_tick(is_target_force)
+  local w = storage.nh_loot_wait
+  if not w or #w == 0 then return end
+  for i = #w, 1, -1 do
+    local entry = w[i]
+    local hub
+    for _, force in pairs(game.forces) do
+      if is_target_force(force) then
+        for _, loc in pairs{entry.location, entry.planet} do
+          for _, p in pairs(loc and force.get_space_platforms(loc) or {}) do
+            if p.valid and p.hub and p.hub.valid then
+              hub = p.hub
+              break
+            end
+          end
+          if hub then break end
+        end
+      end
+      if hub then break end
+    end
+    if hub then
+      fly.send(hub, entry.items, nil, "south")
+      for _, player in pairs(hub.force.players) do
+        player.print({"nomad-hive.loot-collected", {"space-location-name." .. entry.location}})
+      end
+      table.remove(w, i)
+    end
+  end
+end
+
+return fly

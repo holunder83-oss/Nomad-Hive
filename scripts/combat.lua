@@ -6,6 +6,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
 local shields = require("scripts.shields")
+local lootfly = require("scripts.loot-fly")
 
 local combat = {}
 
@@ -456,9 +457,14 @@ function combat.tick()
             ships.remove(hive_side)
           elseif storage.nh_hub_down and storage.nh_hub_down[hive_side.index] then
             storage.nh_hub_down[hive_side.index] = nil
-            local inventory = other.hub.get_inventory(defines.inventory.hub_main)
-            for _, item in pairs(entry.loot or {}) do inventory.insert(item) end
-            for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do inventory.insert(item) end
+            -- Beute fliegt aus der Richtung des Gegners in den Hub (User: „wie bei Space Warfare“).
+            local loot = {}
+            for _, item in pairs(entry.loot or {}) do loot[#loot + 1] = item end
+            for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
+            -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
+            local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
+            if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
+            lootfly.send(other.hub, loot, nil, f.side and f.side[other.index])
             end_fight(k, f, "nomad-hive.fight-won")
             ships.remove(hive_side)
             if combat.on_won then combat.on_won(other.force, entry) end
