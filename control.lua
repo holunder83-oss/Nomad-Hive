@@ -214,8 +214,8 @@ remote.add_interface("nomad-hive", {
   loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,
   power_of = function(turret) return combat.power_of(turret) end,  -- Test: Stärke eines Turms im Schiffskampf
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
-  ally_order = function(force, surface, kind, pos, queue)
-    return allies.order({force = game.forces[force], surface = surface, index = 0}, {all = true}, kind, pos, queue)
+  ally_order = function(force, surface, kind, pos, queue, sel)
+    return allies.order({force = game.forces[force], surface = surface, index = 0}, sel or {all = true}, kind, pos, queue)
   end,
   sat_status = function(force) return sats.status(game.forces[force]) end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,

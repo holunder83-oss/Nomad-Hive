@@ -354,6 +354,12 @@ end
 
 local function near(a, b, r) return dist2(a, b) <= r * r end
 
+-- Halbe Größe einer Einheit (Fahrzeuge sind deutlich größer als Soldaten).
+local function unit_reach(ent)
+  local box = ent.prototype.collision_box
+  return math.max(box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y) / 2
+end
+
 -- Jede Sekunde: laufende Befehle weiterfuehren.
 local function run_orders(s)
   for id, u in pairs(s.units) do
@@ -396,7 +402,7 @@ local function run_orders(s)
         local b = u.barracks and s.barracks[u.barracks]
         if not (b and b.entity.valid) then
           u.order = nil
-        elseif near(ent.position, b.entity.position, 6) then
+        elseif near(ent.position, b.entity.position, 6 + unit_reach(ent)) then
           units_of()
           local item = ITEM_OF[ent.name]
           if item then b.garrison[item] = (b.garrison[item] or 0) + 1 end
@@ -405,8 +411,10 @@ local function run_orders(s)
           ent.destroy()
         elseif not cmd.has_command or not u.issued then
           u.issued = game.tick
-          cmd.set_command{type = defines.command.go_to_location, destination = b.entity.position, radius = 3,
-            distraction = defines.distraction.none}
+          -- Vor die Kaserne (südlich), nicht in ihre Mitte: große Fahrzeuge kämen dort nie hin (Weg schlägt fehl).
+          local bp = b.entity.position
+          cmd.set_command{type = defines.command.go_to_location, destination = {x = bp.x, y = bp.y + 4 + unit_reach(ent)},
+            radius = 3 + unit_reach(ent), distraction = defines.distraction.none}
         end
       end
     end
