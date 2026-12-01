@@ -53,7 +53,7 @@ function gui.build(player)
   end
   for _, t in pairs(pending) do
     inner.add{type = "label", caption = {"nomad-hive.gui-threat", threat.ship_name(t.kind),
-      tostring(math.ceil(t.rest / 3600)), t.hive and {"space-location-name.nh-hive-" .. t.hive} or "?"}}
+      tostring(math.ceil(t.rest / 3600)), t.hive and config.loc_name("nh-hive-" .. t.hive) or "?"}}
   end
   local report = sats.report(player.force)
   if #report > 0 then

@@ -376,4 +376,12 @@ function config.resolve(entry)
   return l and #l > 0 and l[math.random(#l)] or nil
 end
 
+-- Anzeigename eines Ortes: localised_name des Prototyps (z. B. Plätze „Nauvis 1“ = nh-slot mit Planetenname),
+-- sonst der übliche Locale-Schlüssel. Vorher stand bei den Plätzen „Unknown key: space-location-name.nh-hive-…“.
+function config.loc_name(location)
+  local proto = location and prototypes.space_location[location]
+  if proto then return proto.localised_name end
+  return {"space-location-name." .. tostring(location)}
+end
+
 return config

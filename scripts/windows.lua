@@ -38,7 +38,7 @@ local function mw(w)
 end
 local function mj(j) return string.format("%.0f MJ", j / 1e6) end
 local function minutes(ticks) return tostring(math.max(1, math.ceil(ticks / 3600))) end
-local function loc_name(parent) return {"space-location-name." .. sites.location(parent)} end
+local function loc_name(parent) return config.loc_name(sites.location(parent)) end
 
 local function ensure_button(player)
   local top = player.gui.top
@@ -554,7 +554,7 @@ local function fill_satellites(body, player)
     local top = row.add{type = "flow", direction = "horizontal"}
     top.style.vertical_align = "center"
     top.add{type = "sprite", sprite = "item/nh-recon-satellite"}
-    colored(top, {"space-location-name." .. r.location}, nil, "default-bold")
+    colored(top, config.loc_name(r.location), nil, "default-bold")
     local fill = top.add{type = "empty-widget"}
     fill.style.horizontally_stretchable = true
     top.add{type = "button", caption = {"nomad-hive.gui-sat-control"}, tooltip = {"nomad-hive.gui-sat-control-tooltip"},
@@ -673,7 +673,7 @@ function windows.on_click(event)
         p.paused = false
       end)
       if ok then
-        player.print({"nomad-hive.win-course-set", p.name, {"space-location-name." .. tags.location}})
+        player.print({"nomad-hive.win-course-set", p.name, config.loc_name(tags.location)})
       else
         player.print({"nomad-hive.win-course-fail", p.name})
       end

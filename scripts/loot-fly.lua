@@ -3,6 +3,8 @@
 -- Ankunft eingelagert. Ziel kann ein Plattform-Hub, ein gelandeter T.H.U.D-Hub oder eine Spielfigur sein.
 -- Ist gerade niemand da (Mission ohne eigenes Schiff im Orbit/am Boden), wartet die Beute im Orbit des Ortes und
 -- fliegt in das erste eigene Schiff, das dort oder am Planeten darunter ankommt (fly.wait / fly.pending_tick).
+local config = require("scripts.config")
+
 local fly = {}
 
 local DURATION = 100       -- Ticks je Flug
@@ -173,7 +175,7 @@ function fly.pending_tick(is_target_force)
     if hub then
       fly.send(hub, entry.items, nil, "south")
       for _, player in pairs(hub.force.players) do
-        player.print({"nomad-hive.loot-collected", {"space-location-name." .. entry.location}})
+        player.print({"nomad-hive.loot-collected", config.loc_name(entry.location)})
       end
       table.remove(w, i)
     end

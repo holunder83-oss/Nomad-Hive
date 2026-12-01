@@ -424,7 +424,7 @@ function inv.start(force, t)
   local surface = game.surfaces[t.planet]
   if not (surface and surface.valid and not surface.platform) then return false, "no-surface" end
   local bonus = (config.SITES[t.hive] or config.SITES[(t.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0
-  local name = {"space-location-name." .. t.planet}
+  local name = config.loc_name(t.planet)
 
   if t.invasion == "pods" then
     local site, why = landing_site(force, surface, 12, cfg.pod_distance)

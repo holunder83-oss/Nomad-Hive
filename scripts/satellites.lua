@@ -46,7 +46,7 @@ end
 
 local function key(force, location) return force.index .. "|" .. location end
 
-local function loc_name(location) return {"space-location-name." .. location} end
+local function loc_name(location) return config.loc_name(location) end
 
 -- Lebender Satellit der Force an diesem Ort?
 function sats.get(force, location)

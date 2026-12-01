@@ -168,7 +168,7 @@ local function deliver(parent, site, list)
     end
   end
   lootfly.wait(location(parent), missions.sites and missions.sites.planet_of(parent), items)
-  tell({"nomad-hive.loot-waiting", {"space-location-name." .. location(parent)}})
+  tell({"nomad-hive.loot-waiting", config.loc_name(location(parent))})
   return "waiting"
 end
 
@@ -422,7 +422,7 @@ local function check(parent, site, obj, o, active)
         if p then o.platforms[#o.platforms + 1] = p end
       end
       if #o.platforms > 0 then
-        tell({"nomad-hive.mission-ships-arrived", title(site), {"space-location-name." .. location(parent)}},
+        tell({"nomad-hive.mission-ships-arrived", title(site), config.loc_name(location(parent))},
           "utility/alert_destroyed")
       end
     end

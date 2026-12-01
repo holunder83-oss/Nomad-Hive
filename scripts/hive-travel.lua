@@ -18,7 +18,7 @@ function travel.home(parent)
   return config.HOME[parent] or config.LOOK[parent] or parent
 end
 
-local function loc_name(location) return {"space-location-name." .. location} end
+local function loc_name(location) return config.loc_name(location) end
 
 -- Ziele für ein Schiff: am Planeten → aufgedeckte Hive-Orte dieses Planeten; am Hive-Ort → zurück nach Hause.
 function travel.targets(platform)

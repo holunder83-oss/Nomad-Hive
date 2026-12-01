@@ -70,8 +70,8 @@ end
 
 -- Name eines Hives in Meldungen: Mütter mit ihrem Ortsnamen, Kolonien „Hive (Nauvis 2)“.
 local function hive_name(parent)
-  if sites.is_mother(parent) then return {"space-location-name." .. sites.location(parent)} end
-  return {"nomad-hive.colony-at", {"space-location-name." .. sites.location(parent)}}
+  if sites.is_mother(parent) then return config.loc_name(sites.location(parent)) end
+  return {"nomad-hive.colony-at", config.loc_name(sites.location(parent))}
 end
 
 local function add_threat(force, t, prep)
@@ -91,7 +91,7 @@ local function schedule_invasion(force, invasion, hive, kind, prep, tech, idle, 
   prep = math.floor(prep * config.INVASION.prep_factor)
   add_threat(force, {kind = kind, shown = shown, hive = hive, invasion = invasion, planet = planet, tech = tech,
     idle = idle}, prep)
-  force.print({"nomad-hive.threat-invasion", hive_name(hive), {"space-location-name." .. planet},
+  force.print({"nomad-hive.threat-invasion", hive_name(hive), config.loc_name(planet),
     {"nomad-hive.invasion-kind-" .. invasion}, minutes_text(prep)})
   force.play_sound{path = "utility/alert_destroyed"}
 end
