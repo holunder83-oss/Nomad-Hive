@@ -541,7 +541,8 @@ end
 
 local function rand_minutes(range) return config.ticks(math.random(range[1], range[2]) * 3600) end
 
--- Ist an einem Platz noch etwas eines Spielers? Schiff im Orbit, Figur, gelandeter T.H.U.D-Hub, Gebäude, Truppen
+-- Ist an einem Platz noch etwas eines Spielers am Boden? Figur, gelandeter T.H.U.D-Hub, Gebäude, Truppen. (Schiffe im
+-- Orbit zählen nicht – das Neuanlegen der Oberfläche trifft sie nicht; sonst blockierten geparkte Schiffe Plätze.)
 -- (User: „man wird plötzlich nach Nauvis zurückgeschickt“ – das Löschen einer Oberfläche schiebt alle Spieler dort
 -- nach Nauvis). Solche Plätze werden weder neu belegt noch zurückgesetzt; Trümmer (neutral) zählen nicht.
 local function occupied(parent)
@@ -550,7 +551,6 @@ local function occupied(parent)
   local surface = planet and planet.surface
   for _, f in pairs(game.forces) do
     if ships.is_target_force(f) then
-      if #f.get_space_platforms(location) > 0 then return true end
       if surface and surface.valid and surface.count_entities_filtered{force = f, limit = 1} > 0 then return true end
     end
   end
@@ -651,7 +651,23 @@ local function colonize_tick()
     end
     if ms and game.tick >= ms.next_at then
       ms.next_at = game.tick + rand_minutes(cfg.again)
-      local slots = free_slots()
+      -- Je Planet bleibt mindestens ein Platz für Missionen frei (User sah keine Missionen: Kolonien belegten alles).
+      local per_planet = {}
+      for _, m2 in pairs(config.SLOTS) do
+        local s2 = data()[m2]
+        if s2 and s2.founded and not s2.destroyed and s2.role ~= "mission" then
+          local pl = sites.planet_of(m2)
+          per_planet[pl] = (per_planet[pl] or 0) + 1
+        end
+      end
+      for _, cs2 in pairs(st.ships) do
+        local pl = sites.planet_of(cs2.parent)
+        per_planet[pl] = (per_planet[pl] or 0) + 1
+      end
+      local slots = {}
+      for _, m2 in pairs(free_slots()) do
+        if (per_planet[sites.planet_of(m2)] or 0) < config.COLONY.max_per_planet then slots[#slots + 1] = m2 end
+      end
       if #slots > 0 then
         local parent = slots[math.random(#slots)]
         local kind = pick(cfg.ship)
@@ -679,8 +695,37 @@ local function colonize_tick()
 end
 
 -- Missionen: solange eine Mutter lebt, in Abständen einen freien Platz öffnen (für alle sichtbar).
+-- Offene Missionen sichtbar machen, sobald eine Force ihren Planeten freigeschaltet hat (auch Missionen, die vorher
+-- ohne Freischaltung geöffnet wurden – User sah keine Missionen, zwei unsichtbare blockierten die Höchstzahl).
+local function running_mission(site)
+  return site and site.founded and site.role == "mission" and not (site.mission and site.mission.done)
+    and not (site.destroyed and not site.mission)
+end
+
+local function reveal_missions()
+  for _, m in pairs(config.SLOTS) do
+    local site = data()[m]
+    if running_mission(site) then
+      local location = sites.location(m)
+      for _, f in pairs(forces()) do
+        if f.is_space_location_unlocked(sites.planet_of(m)) and not f.is_space_location_unlocked(location) then
+          f.unlock_space_location(location)
+          f.print({"nomad-hive.mission-opened", config.loc_name(location)})
+          local def = site.base_kind and config.SHIPS[site.base_kind]
+          if def and def.mission then
+            f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
+              {"nomad-hive-mission-text." .. site.base_kind}})
+          end
+          f.play_sound{path = "utility/new_objective"}
+        end
+      end
+    end
+  end
+end
+
 local function mission_tick(forced)
   local st = colony_state()
+  reveal_missions()
   if #sites.mothers() == 0 then return end
   -- Erst wenn eine Mutter aufgedeckt (wach) ist – sonst kämen Missionen schon im frühen Spiel ohne Raumfahrt.
   if next(st.mothers) == nil and not forced then return end
@@ -691,7 +736,12 @@ local function mission_tick(forced)
   local open, free = 0, {}
   for _, m in pairs(config.SLOTS) do
     local site = data()[m]
-    if site and site.founded and not site.destroyed and site.role == "mission" then open = open + 1 end
+    -- Nur Missionen, die eine Force sieht, zählen zur Höchstzahl.
+    if site and site.founded and not site.destroyed and site.role == "mission" then
+      for _, f in pairs(forces()) do
+        if f.is_space_location_unlocked(sites.location(m)) then open = open + 1 break end
+      end
+    end
   end
   -- Nur an Planeten, die eine Force schon freigeschaltet hat (User: „nur in Planeten, die man freigeschaltet hat“).
   local function reachable(m)
@@ -864,8 +914,10 @@ function sites.mission_overview()
   local open = 0
   for _, m in pairs(config.SLOTS) do
     local s = data()[m]
-    if s and s.role == "mission" and s.founded and not (s.mission and s.mission.done) and not (s.destroyed and not s.mission) then
-      open = open + 1
+    if running_mission(s) then
+      for _, f in pairs(forces()) do
+        if f.is_space_location_unlocked(sites.location(m)) then open = open + 1 break end
+      end
     end
   end
   return {open = open, max = config.MISSION.max_open,

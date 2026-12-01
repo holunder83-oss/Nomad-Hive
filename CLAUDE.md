@@ -742,3 +742,12 @@
   zu unseren Truppen (nächste Kaserne), Meldung ally-adopted-droids; Robot-Army-Trupp wird leer. Headless: 5 Droiden
   übernommen, Befehle wirken. Robot-Army-Meldung selbst headless nicht sichtbar (geht nur an Spieler).
 - Remote fill_barracks(force, item?): alle Kasernen bis zur Kapazität füllen (Besatzung, am Boden steigen sie aus).
+- **Keine Missionen sichtbar** (User-Spielstand 2026-12-01 geprüft): 2 Missionen waren offen, aber für den Spieler
+  gesperrt (vor der Planeten-Regel geöffnet) und blockierten max_open; alle 15 Plätze voll mit Kolonien.
+  Jetzt: reveal_missions (in mission_tick) schaltet offene Missionen frei, sobald die Force den Planeten hat; nur
+  sichtbare Missionen zählen zu max_open (auch mission_overview); Kolonien höchstens COLONY.max_per_planet (2) je
+  Planet; Schiffe im Orbit blockieren keinen Platz mehr (occupied = nur Boden). Zerstörte Orte bleiben aber gesperrt
+  (lock_pending), solange ein Schiff der Force dort parkt.
+- Truppen-Befehle headless geprüft für alle Arten (Soldat, Drohne, Auto, Panzer, Laserpanzer, Rifle, Terminator):
+  Angriff + Wegpunkt, Halten, Patrouille, Wache, Auswahl nach Art, Einsteigen, Aussteigen. Fix: große Fahrzeuge fahren
+  zum Einsteigen vor die Kaserne (vorher Weg in die Mitte → nie eingestiegen). Folgen nur im Spiel prüfbar.

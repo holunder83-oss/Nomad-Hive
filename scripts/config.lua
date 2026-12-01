@@ -240,6 +240,7 @@ local config = {
   -- Start klein (seed/station), wachsen mit den Baudrohnen. Entdecken: alle `scan_every` je versteckter Kolonie
   -- base_chance + per_radar × Radare der Force auf dem Planeten (höchstens max_chance); Satellit dort = sicher.
   COLONY = {first = {120, 180}, again = {240, 360}, travel = 10 * 3600, cooldown = 6 * 60 * 3600,
+    max_per_planet = 2,  -- höchstens 2 Kolonien je Planet: ein Platz bleibt für Missionen
     seed = {"class:scout", "scout"}, station = {"class:scout", "scout"}, ship = {"class:corvette", "raider"},
     scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6},
   -- Missionen (Hive-Signal Alpha … Zeta): solange eine Mutter lebt, öffnet sich alle `every` Minuten (Zeitraffer
