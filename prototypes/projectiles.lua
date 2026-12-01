@@ -47,6 +47,26 @@ bolt.action = {
   }
 }
 
+-- Farbige Blitze je Waffenart (User: „Animationen sind wichtig, damit man sieht, was was tut“):
+-- Plasma (Bob's Plasmatürme) groß und violett mit Einschlag, Tesla hellblau.
+local function tinted(name, tint, scale, effect, damage)
+  local b = table.deepcopy(bolt)
+  b.name = name
+  local function paint(anim)
+    if type(anim) ~= "table" then return end
+    if anim.layers then for _, l in pairs(anim.layers) do paint(l) end return end
+    anim.tint = tint
+    anim.scale = (anim.scale or 1) * scale
+    anim.blend_mode = anim.blend_mode or "additive"
+  end
+  paint(b.animation)
+  b.action.action_delivery.target_effects = {
+    {type = "create-entity", entity_name = effect},
+    {type = "damage", damage = {amount = damage, type = "laser"}}
+  }
+  return b
+end
+
 -- Zielwerkzeug: im Kampf-Fenster per Knopf, Rahmen um Schwachpunkte des Feindschiffs.
 local targeting = {
   type = "selection-tool",
@@ -72,6 +92,8 @@ local targeting = {
 
 data:extend{
   bolt,
+  tinted("nh-plasma-bolt", {r = 0.8, g = 0.35, b = 1, a = 1}, 2, "explosion", 40),
+  tinted("nh-tesla-bolt", {r = 0.45, g = 0.85, b = 1, a = 1}, 1.2, "laser-bubble", 40),
   targeting,
   shot("nh-shot-firearm", 5),
   shot("nh-shot-piercing", 8),

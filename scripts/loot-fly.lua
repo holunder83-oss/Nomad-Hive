@@ -125,6 +125,74 @@ function fly.on_tick(event)
   end
 end
 
+-- ===== Beute nach einem Kampf zustellen =====
+-- Empfänger der Spieler-Forces (bevorzugt `opts.force`), Beute fliegt von `from` (Position auf `surface`):
+--   am Boden: nächster Landeplatz/gelandeter T.H.U.D-Hub (cargo-landing-pad) auf der Oberfläche
+--   im Orbit: Hub eines Schiffs am Ort `location` (bei opts.orbit_first zuerst, z. B. Missions-Phasen im All)
+--   sonst eine Spielfigur auf der Oberfläche; sonst wartet die Beute im Orbit (fly.wait), ohne Ort fällt sie hin.
+-- Gibt "pad", "hub", "character", "waiting" oder "ground" zurück.
+function fly.deliver(surface, from, location, planet, items, is_target_force, opts)
+  opts = opts or {}
+  items = fly.normalize(items)
+  if #items == 0 then return end
+  local forces = {}
+  if opts.force and opts.force.valid then forces[1] = opts.force end
+  for _, f in pairs(game.forces) do
+    if f ~= opts.force and is_target_force(f) then forces[#forces + 1] = f end
+  end
+  local function orbit()
+    if not location then return end
+    for _, f in pairs(forces) do
+      for _, p in pairs(f.get_space_platforms(location)) do
+        if p.valid and p.hub and p.hub.valid then
+          fly.send(p.hub, items, nil, "south")
+          return "hub"
+        end
+      end
+    end
+  end
+  local function nearest(filter)
+    if not (surface and surface.valid) then return end
+    for _, f in pairs(forces) do
+      filter.force = f
+      local list = surface.find_entities_filtered(filter)
+      local best, bd
+      for _, e in pairs(list) do
+        local dx, dy = e.position.x - from.x, e.position.y - from.y
+        local d = dx * dx + dy * dy
+        if not bd or d < bd then best, bd = e, d end
+      end
+      if best then return best end
+    end
+  end
+  if opts.orbit_first then
+    local r = orbit()
+    if r then return r end
+  end
+  local pad = nearest{type = "cargo-landing-pad"}
+  if pad then
+    fly.send(pad, items, from)
+    return "pad"
+  end
+  local r = orbit()
+  if r then return r end
+  local ch = nearest{type = "character"}
+  if ch then
+    fly.send(ch, items, from)
+    return "character"
+  end
+  if location then
+    fly.wait(location, planet, items)
+    return "waiting"
+  end
+  if surface and surface.valid then
+    for _, it in pairs(items) do
+      surface.spill_item_stack{position = from, stack = it, enable_looted = true, allow_belts = false}
+    end
+  end
+  return "ground"
+end
+
 -- ===== Wartende Beute (niemand da) =====
 
 local function waiting()

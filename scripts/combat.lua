@@ -136,6 +136,111 @@ local function shot_of(name)
   return shot or nil
 end
 
+-- Stärke eines Turms im Schiffskampf (User: „viele Geschütze und Mod-Elemente sind noch nicht eingebaut“): bisher
+-- schoss jeder Turm seiner Kategorie gleich. Jetzt Feuerrate und Schadensbonus gegen den Vanilla-Turm derselben
+-- Kategorie (gun-turret, rocket-turret, laser-turret …), begrenzt auf 0,5–5. Z. B. Heavy Gun ×3, W93-Gatling ×4,
+-- Bob-Laser 5 ×5, Hive-Gatling/-Laser ×2. Mörser, Railgun und Tesla bleiben bei 1 (eigener Takt).
+local POWER_REF = {bullet = {6, 1}, rocket = {120, 1}, ["cannon-shell"] = {120, 1}, ["shotgun-shell"] = {40, 1},
+  laser = {40, 2}}
+local power_cache = {}
+local function power_of(entity)
+  local name = entity.name
+  local p = power_cache[name]
+  if p then return p end
+  p = 1
+  local ap = entity.prototype.attack_parameters
+  local cat = ap and ap.ammo_categories and ap.ammo_categories[1]
+  local ref = cat and POWER_REF[cat]
+  if ref and ap.cooldown and ap.cooldown > 0 then
+    p = (ref[1] / ap.cooldown) * ((ap.damage_modifier or 1) / ref[2])
+    p = math.max(0.5, math.min(5, p))
+  end
+  power_cache[name] = p
+  return p
+end
+combat.power_of = power_of
+
+-- Zufällig gerundet: 1,4 → meist 1, manchmal 2 (im Mittel 1,4).
+local function scaled(n, factor)
+  local x = n * factor
+  local whole = math.floor(x)
+  if math.random() < x - whole then whole = whole + 1 end
+  return whole
+end
+
+-- ===== Sichtbarkeit (User: „Animationen sind sehr wichtig, damit man sieht, was was tut“) =====
+-- Auf dem schießenden Schiff: Mündungsfeuer am Turm und eine Leuchtspur vom Turm zum Rand Richtung Gegner,
+-- je Waffenart in eigener Farbe/Stärke. Auf dem Zielschiff kommt das passende Geschoss an.
+local TRACE = {
+  bullet = {color = {r = 1, g = 0.85, b = 0.3, a = 0.8}, width = 1.5, ttl = 5, muzzle = "explosion-gunshot"},
+  ["shotgun-shell"] = {color = {r = 1, g = 0.8, b = 0.35, a = 0.7}, width = 1.2, ttl = 5, lines = 3,
+    muzzle = "explosion-gunshot"},
+  ["cannon-shell"] = {color = {r = 1, g = 0.55, b = 0.15, a = 0.9}, width = 4, ttl = 8, muzzle = "explosion"},
+  rocket = {color = {r = 1, g = 0.4, b = 0.15, a = 0.9}, width = 3, ttl = 12, muzzle = "explosion"},
+  ["nh-mortar"] = {color = {r = 0.9, g = 0.7, b = 0.4, a = 0.6}, width = 2, ttl = 10, muzzle = "explosion"},
+  railgun = {color = {r = 0.6, g = 0.85, b = 1, a = 1}, width = 6, ttl = 15, muzzle = "big-explosion"},
+  laser = {color = {r = 1, g = 0.2, b = 0.2, a = 0.9}, width = 3, ttl = 6},
+  plasma = {color = {r = 0.8, g = 0.35, b = 1, a = 1}, width = 7, ttl = 10},
+  tesla = {color = {r = 0.45, g = 0.85, b = 1, a = 1}, width = 2, ttl = 8, lines = 2}
+}
+
+-- Art eines Turms für Spur und Geschoss.
+local kind_cache = {}
+local function kind_of(turret)
+  local name = turret.name
+  local k = kind_cache[name]
+  if k then return k end
+  if turret.type == "electric-turret" then
+    k = name:find("plasma") and "plasma" or ((name:find("tesla") or name:find("beam")) and "tesla" or "laser")
+  else
+    local ap = turret.prototype.attack_parameters
+    k = ap and ap.ammo_categories and ap.ammo_categories[1] or "bullet"
+    if not TRACE[k] then k = "bullet" end
+  end
+  kind_cache[name] = k
+  return k
+end
+
+local BOLT = {laser = "nh-laser-bolt", plasma = "nh-plasma-bolt", tesla = "nh-tesla-bolt"}
+
+-- Startpunkt eines Geschosses beim Ziel: aus der Richtung, aus der der Gegner angreift (vorher immer Norden).
+local function incoming(f, target, p)
+  local side = f.side and f.side[target.index] or "north"
+  local d, j = config.START_DISTANCE, math.random(-4, 4)
+  if side == "north" then return {p.x + j, p.y - d}
+  elseif side == "south" then return {p.x + j, p.y + d}
+  elseif side == "west" then return {p.x - d, p.y + j}
+  else return {p.x + d, p.y + j} end
+end
+
+local function trace(f, shooter, turret, kind)
+  local t = TRACE[kind]
+  if not (t and turret.valid) then return end
+  local surface = shooter.surface
+  local tp = turret.position
+  local box = box_of(f, shooter)
+  local side = f.side and f.side[shooter.index] or "north"
+  if t.muzzle then
+    -- Mündungsfeuer zeigt zum Gegner (gerichtete Explosionen brauchen ein Ziel).
+    local v = ({north = {0, -2}, south = {0, 2}, west = {-2, 0}, east = {2, 0}})[side]
+    surface.create_entity{name = t.muzzle, position = tp, target = {tp.x + v[1], tp.y + v[2]}}
+  end
+  local d = config.START_DISTANCE
+  for _ = 1, t.lines or 1 do
+    local j = math.random(-3, 3)
+    local to
+    if side == "north" then to = {tp.x + j, box.top - d}
+    elseif side == "south" then to = {tp.x + j, box.bottom + d}
+    elseif side == "west" then to = {box.left - d, tp.y + j}
+    else to = {box.right + d, tp.y + j} end
+    rendering.draw_line{color = t.color, width = t.width, from = tp, to = to, surface = surface, time_to_live = t.ttl}
+  end
+  if kind == "laser" or kind == "plasma" or kind == "tesla" then
+    rendering.draw_light{sprite = "utility/light_small", target = tp, surface = surface, color = t.color,
+      scale = kind == "plasma" and 2 or 1, intensity = 1, time_to_live = t.ttl}
+  end
+end
+
 local function volley(f, shooter, target)
   local list = targets(f, target)
   if #list == 0 then return end
@@ -154,6 +259,7 @@ local function volley(f, shooter, target)
       if not is_hive then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
+      trace(f, shooter, turret, "railgun")
       rail_shot(f, shooter, target, list)
       shot = nil
     end
@@ -161,9 +267,9 @@ local function volley(f, shooter, target)
       if not is_hive then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
-      local tp = turret.position
-      shooter.surface.create_entity{name = "explosion-gunshot", position = tp, target = {tp.x, tp.y - 2}}
-      for _ = 1, shot.count do
+      local count = shot.mortar and shot.count or scaled(shot.count, power_of(turret))
+      if count > 0 then trace(f, shooter, turret, kind_of(turret)) end
+      for _ = 1, count do
         -- Moerser zielen auf eine Mauer (wenn es welche gibt), alle anderen wie gehabt.
         local victim = shot.mortar and #list.walls > 0 and list.walls[math.random(1, #list.walls)] or random_target(list)
         if victim and not victim.valid then victim = random_target(list) end
@@ -201,7 +307,7 @@ local function volley(f, shooter, target)
               speed = config.SHOT_SPEED, max_range = dist + 20}
           else
             target.surface.create_entity{name = shot.projectile, force = shooter.force,
-              position = {p.x + math.random(-4, 4), p.y - config.START_DISTANCE},
+              position = incoming(f, target, p),
               target = victim, speed = config.SHOT_SPEED, max_range = config.START_DISTANCE * 3}
           end
         end
@@ -237,15 +343,23 @@ end
 laser_volley = function(f, shooter, target, list)
   if game.tick % config.LASER_EVERY >= config.FIRE_TICKS then return end
   local is_hive = shooter.force.name == config.FORCE
+  local per_bolt = config.LASER_ENERGY / config.LASER_SHOTS
   for _, turret in pairs(shooter.surface.find_entities_filtered{type = "electric-turret", force = shooter.force}) do
-    if is_hive or turret.energy >= config.LASER_ENERGY then
-      if not is_hive then turret.energy = turret.energy - config.LASER_ENERGY end
-      for _ = 1, config.LASER_SHOTS do
+    -- Stärkere Türme feuern mehr Blitze (je Blitz ein Drittel der Energie); begrenzt durch ihren Speicher.
+    local bolts = scaled(config.LASER_SHOTS, power_of(turret))
+    if not is_hive then
+      bolts = math.min(bolts, math.floor(turret.energy / per_bolt))
+      if bolts > 0 then turret.energy = turret.energy - bolts * per_bolt end
+    end
+    if bolts > 0 then
+      local kind = kind_of(turret)
+      trace(f, shooter, turret, kind)
+      for _ = 1, bolts do
         local victim = aimed(f, target) or random_target(list)
         if victim then
           local p = victim.position
-          target.surface.create_entity{name = "nh-laser-bolt", force = shooter.force,
-            position = {p.x + math.random(-4, 4), p.y - config.START_DISTANCE},
+          target.surface.create_entity{name = BOLT[kind] or "nh-laser-bolt", force = shooter.force,
+            position = incoming(f, target, p),
             target = victim, speed = config.LASER_SPEED, max_range = config.START_DISTANCE * 3}
         end
       end

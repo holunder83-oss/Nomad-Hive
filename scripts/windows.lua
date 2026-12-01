@@ -73,6 +73,25 @@ local function section(parent, caption)
   return body
 end
 
+-- „Ansehen“ erst, wenn die Force die Basis aufgedeckt hat; vorher nur eine grobe Peilung vom Startpunkt aus
+-- (User: „Scouten nützt nichts“ – die Basen stehen jetzt irgendwo im Gelände).
+local DIR8 = {"e", "se", "s", "sw", "w", "nw", "n", "ne"}
+local function view_or_bearing(parent, player, st)
+  if not (st.surface and st.surface.valid and st.base_at) then return end
+  local at = st.base_at
+  if player.force.is_chunk_charted(st.surface, {math.floor(at.x / 32), math.floor(at.y / 32)}) then
+    parent.add{type = "button", caption = {"nomad-hive.win-view"}, tooltip = {"nomad-hive.win-view-tooltip"},
+      tags = {nh = "win_view", surface = st.surface.index, x = at.x, y = at.y}}
+    return
+  end
+  local d = math.sqrt(at.x * at.x + at.y * at.y)
+  local k = (math.floor(math.atan2(at.y, at.x) / (math.pi / 4) + 0.5) % 8) + 1
+  local rough = math.floor(d / 50 + 0.5) * 50
+  local l = parent.add{type = "label", caption = {"nomad-hive.win-bearing", {"nomad-hive.dir8-" .. DIR8[k]}, rough},
+    tooltip = {"nomad-hive.win-bearing-tooltip"}}
+  l.style.font_color = {r = 1, g = 0.8, b = 0.4}
+end
+
 local function colored(parent, caption, color, font)
   local l = parent.add{type = "label", caption = caption}
   if color then l.style.font_color = color end
@@ -95,10 +114,7 @@ local function site_row(parent, player, name, st)
   colored(top, {"nomad-hive." .. ROLE[st.role]}, st.role == "mother" and C_BAD or C_WARN)
   local fill = top.add{type = "empty-widget"}
   fill.style.horizontally_stretchable = true
-  if st.surface and st.surface.valid and st.base_at then
-    top.add{type = "button", caption = {"nomad-hive.win-view"}, tooltip = {"nomad-hive.win-view-tooltip"},
-      tags = {nh = "win_view", surface = st.surface.index, x = st.base_at.x, y = st.base_at.y}}
-  end
+  view_or_bearing(top, player, st)
   local info = row.add{type = "flow", direction = "horizontal"}
   info.style.horizontal_spacing = 16
   colored(info, {"nomad-hive.win-buildings", st.base})
@@ -275,10 +291,7 @@ local function mission_card(parent, player, name, st)
     top.add{type = "button", caption = {"nomad-hive.win-course"}, tooltip = {"nomad-hive.win-course-tooltip"},
       tags = {nh = "win_course", location = sites.location(name)}}
   end
-  if st.surface and st.surface.valid and st.base_at then
-    top.add{type = "button", caption = {"nomad-hive.win-view"}, tooltip = {"nomad-hive.win-view-tooltip"},
-      tags = {nh = "win_view", surface = st.surface.index, x = st.base_at.x, y = st.base_at.y}}
-  end
+  view_or_bearing(top, player, st)
   -- Lagebericht
   if st.mission then wrap(colored(card, {"nomad-hive-mission-text." .. st.mission}, C_DIM)) end
   if not pr then

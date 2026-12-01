@@ -135,7 +135,14 @@ local function build_base(parent, site)
   local def = kind and config.SHIPS[kind]
   if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
   local surface = planet.surface or planet.create_surface()
-  local at = def_of(parent).base_position or {x = 0, y = 0}
+  local at = def_of(parent).base_position
+  if not at then
+    -- Irgendwo im Gelände, nicht am Startpunkt: erst suchen (Erkundung, Radar, Satellit).
+    local role = sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony")
+    local range = config.BASE_DISTANCE[role]
+    local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
+    at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
+  end
   local clear = ships.extent(def) + 10
   sites.lay_base(surface, def, at)
   -- Kasernen im Ring um die Basis (Soldaten und Drohnen gegen Landungen): 2 + tier_bonus.
@@ -245,10 +252,10 @@ local function check_destroyed(parent, site)
   site.lock_pending = true
   growth.shutdown(surface)
   if site.zone and site.zone.valid then site.zone.destroy() end
-  for _, item in pairs(config.BASE_LOOT) do
-    surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
-  end
   local location = sites.location(parent)
+  -- Beute fliegt aus der Basis in den gelandeten Hub (sonst Schiff im Orbit, Figur, wartet im Orbit).
+  local loot = {}
+  for _, item in pairs(config.BASE_LOOT) do loot[#loot + 1] = item end
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
       force.print({"nomad-hive.hive-destroyed", config.loc_name(location)})
@@ -269,16 +276,13 @@ local function check_destroyed(parent, site)
     -- Grundbeute jeder Mission + die eigene der Missions-Art (Generator: def.loot)
     local def = site.base_kind and config.SHIPS[site.base_kind]
     for _, list in pairs{config.MISSION.loot, def and def.loot or {}} do
-      for _, item in pairs(list) do
-        if prototypes.item[item.name] then
-          surface.spill_item_stack{position = site.base_at, stack = item, enable_looted = true, allow_belts = false}
-        end
-      end
+      for _, item in pairs(list) do loot[#loot + 1] = item end
     end
     site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
   else
     site.free_at = game.tick + config.ticks(config.COLONY.cooldown)
   end
+  lootfly.deliver(surface, site.base_at, location, sites.planet_of(parent), loot, ships.is_target_force)
 end
 
 -- Haupt-Hive zerstört: Sieg (weiterspielen geht).

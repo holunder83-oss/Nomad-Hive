@@ -17,6 +17,7 @@ local power = require("scripts.hive-power")
 local allies = require("scripts.allies")
 local allybar = require("scripts.ally-bar")
 local lootfly = require("scripts.loot-fly")
+local thudland = require("scripts.thud-land")
 combat.on_won = function(force) sites.on_won(force) end
 
 local function hive_force()
@@ -43,6 +44,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   windows.tick()
   allies.tick(event.tick)
   allybar.tick()
+  thudland.tick()
   if event.tick % 300 == 0 then invasions.regroup() end
   threat.tick()
   if event.tick % 300 == 0 then
@@ -62,9 +64,14 @@ script.on_event(defines.events.on_script_trigger_effect, function(event)
   invasions.on_trigger(event)
 end)
 script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
-script.on_event(defines.events.on_gui_opened, gui.on_opened)
+script.on_event(defines.events.on_gui_opened, function(event)
+  gui.on_opened(event)
+  local player = game.get_player(event.player_index)
+  if player then thudland.refresh(player) end
+end)
 script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
+  if thudland.on_click(event) then return end
   if windows.on_click(event) then return end
   gui.on_click(event)
 end)
@@ -203,6 +210,7 @@ remote.add_interface("nomad-hive", {
   -- Tests: Beute fliegen lassen / im Orbit warten lassen (scripts/loot-fly.lua)
   loot_fly = function(target, items, side) return lootfly.send(target, items, nil, side) end,
   loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,
+  power_of = function(turret) return combat.power_of(turret) end,  -- Test: Stärke eines Turms im Schiffskampf
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
   ally_order = function(force, surface, kind, pos, queue)
     return allies.order({force = game.forces[force], surface = surface, index = 0}, {all = true}, kind, pos, queue)

@@ -123,7 +123,7 @@ local config = {
     bullet = {projectile = "nh-shot-piercing", count = 10, spray = true},
     ["shotgun-shell"] = {projectile = "nh-shot-piercing", count = 6, spray = true},
     rocket = {projectile = "rocket", count = 1},
-    ["cannon-shell"] = {projectile = "explosive-rocket", count = 1},
+    ["cannon-shell"] = {projectile = "cannon-projectile", count = 1},  -- echte Kanonengranate (sichtbar)
     railgun = {count = 1, rail = true},
     default = {projectile = "nh-shot-piercing", count = 5, spray = true}
   },
@@ -274,6 +274,9 @@ local config = {
   -- Balance 2026-11-30 (/balance): vorher 30 Kerne / 60 Kerne + 20 Daten – eine Mission brachte mehr Hive-Beute,
   -- als alle Verbraucher brauchten. Hive-Wissenschaft (prototypes/hive-science.lua) ist jetzt der große Verbraucher.
   STATION_LOOT = {{name = "nh-hive-core", count = 8}},  -- Wachstation besiegt
+  -- Abstand der Hive-Basis vom Startpunkt (0, 0) der Oberfläche (User: „Scouten nützt nichts, alles spawnt am
+  -- Spawnpoint“): zufällige Richtung, Felder je Rolle. Gefunden wird sie per Erkundung, Radar oder Satellit.
+  BASE_DISTANCE = {colony = {200, 500}, mission = {250, 600}, mother = {450, 900}},
   BASE_LOOT = {{name = "nh-hive-core", count = 15}, {name = "nh-hive-data", count = 25}},  -- Basis zerstört
   -- Hive-Kerne je besiegtem Angriffsschiff nach Klasse (zusätzlich zur Beute des Entwurfs; die Generator-Entwürfe
   -- haben selbst keine Kerne). Nicht für Stationen und Missions-Schiffe – die haben eigene Beute.

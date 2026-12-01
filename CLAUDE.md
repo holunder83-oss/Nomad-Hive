@@ -702,3 +702,28 @@
   4 Hive-Soldaten ohne Verluste. Spinnen nicht (bleiben echte Fahrzeuge).
 - Headless (eigener Test scratchpad t1, Port 34220, ohne Nomad): alles oben geprüft außer GUI.
   Achtung: Junction nomad-hive im Test-Mods-Ordner verschwindet zwischen Aufrufen → vor jedem Lauf mit mklink /J anlegen.
+- **Beute auch nach Bodenkämpfen in den Hub** (User, 2026-12-01): fly.deliver(surface, from, location, planet, items,
+  is_target_force, opts) – Empfänger: nächster cargo-landing-pad der Spieler-Forces auf der Oberfläche (gelandeter
+  T.H.U.D-Hub ist auch einer, oder ein Landeplatz) → Schiff im Orbit → Figur → wartet im Orbit (ohne Ort: Boden).
+  opts.orbit_first für Missions-Phasen, opts.force bevorzugt eine Force. Genutzt für: zerstörte Hive-Basen (BASE_LOOT +
+  Missions-Grundbeute), Missions-Phasen/-Ende, zerstörte Invasions-Vorposten (zum Landeplatz auf dem eigenen Planeten).
+  Headless: Kolonie auf nauvis-3 zerstört → 15 Kerne + 25 Daten im Landeplatz, nichts am Boden.
+- **Namen der Plätze** (Bugfix, committet): „Unknown key: space-location-name.nh-hive-nauvis-1“ → config.loc_name(location)
+  nimmt localised_name des Prototyps (Plätze: nh-slot „Nauvis 1“). Überall statt {"space-location-name." .. x} benutzen.
+- **„Landen“ am Hub** (User: neben Thuds „Step out onto the deck“/„Emergency landing“): scripts/thud-land.lua, eigene
+  Leiste gui.relative unten am Hub-Fenster (Thud ist Zip, fremde GUI nicht änderbar), Knopf ruft
+  remote thud.soft_land(platform). Grau + Tooltip: kein Planet / kein Landeplatz (im Dämpfer-Fenster wählen) /
+  Ladung x von y GJ. Jede Sekunde nachgeführt, solange das Hub-Fenster offen ist. Headless: Thud-Schnittstelle
+  liefert no-site → not-charged → Landung, gelandeter Hub auf Nauvis. Lage der Leiste neben Thuds Knöpfen im Spiel prüfen.
+- **Schiffskampf: Stärke je Turm + Animationen** (User: „viele Geschütze/Mod-Elemente nicht eingebaut“, „Animationen
+  sehr wichtig, damit man sieht, was was tut“). Befund: alle Mod-Türme feuerten schon (Kategorie), aber gleich stark.
+  combat.power_of: Feuerrate × Schadensbonus gegen den Vanilla-Turm der Kategorie (POWER_REF), 0,5–5 (Heavy Gun 3,
+  W93-Gatling 4, Bob-Laser 5 → 5, Plasma 0,5, Hive-Gatling/-Laser 2); Schüsse/Blitze zufällig gerundet skaliert,
+  Laser-Energie je Blitz. Sichtbarkeit: trace() auf dem schießenden Schiff (Mündungsfeuer + Leuchtspur zum Rand
+  Richtung Gegner, Farbe/Breite je Art: bullet, Schrot, Kanone, Rakete, Mörser, Railgun, Laser, Plasma, Tesla);
+  beim Ziel Kanonen als cannon-projectile, Plasma nh-plasma-bolt (violett, groß), Tesla nh-tesla-bolt; Geschosse
+  kommen jetzt aus der Angriffsrichtung (incoming), vorher immer von Norden. Gefechtstest noch offen.
+- **Basen nicht mehr am Startpunkt** (User: „Scouten nützt nichts, alles spawnt am Spawnpoint“): build_base wählt
+  zufällige Richtung, Abstand config.BASE_DISTANCE (Kolonie 200–500, Mission 250–600, Mutter 450–900). Fenster zeigt
+  „Ansehen“ erst, wenn der Chunk der Basis kartiert ist, sonst Peilung (8 Richtungen, ~50er-Schritte). Kartenmarker
+  (Lager/Tresor) per pcall. Alte Spielstände behalten ihre Basen bei (0, 0). Noch ungetestet.

@@ -133,43 +133,13 @@ end
 local function title(site) return {"nomad-hive-mission." .. site.base_kind} end
 
 -- Beute (User: „soll in den Hub fliegen“, „wie hebt man sie auf, wenn der Spieler nicht da ist?“):
---   1. eigenes Schiff im Orbit des Ortes → fliegt von unten in dessen Hub
---   2. gelandeter T.H.U.D-Hub am Boden → fliegt von der Basis-Mitte hinein
---   3. Spielfigur am Boden → fliegt zur Figur (Rest fällt neben sie)
---   4. niemand da → wartet im Orbit und fliegt in das erste eigene Schiff, das am Ort oder am Planeten ankommt.
+--   Schiff im Orbit → gelandeter T.H.U.D-Hub → Figur am Boden → sonst wartet sie im Orbit (scripts/loot-fly.lua).
 local function deliver(parent, site, list)
-  local items = lootfly.normalize(list)
-  if #items == 0 then return end
-  for _, f in pairs(forces()) do
-    for _, p in pairs(f.get_space_platforms(location(parent))) do
-      if p.valid and p.hub and p.hub.valid then
-        lootfly.send(p.hub, items, nil, "south")
-        return "hub"
-      end
-    end
-  end
-  local surface = site.surface
-  if surface and surface.valid then
-    local from = site.base_at
-    for _, f in pairs(forces()) do
-      local hub = prototypes.entity["thud-landed-hub"]
-        and surface.find_entities_filtered{force = f, name = "thud-landed-hub", limit = 1}[1]
-      if hub then
-        lootfly.send(hub, items, from)
-        return "landed"
-      end
-    end
-    for _, f in pairs(forces()) do
-      local ch = surface.find_entities_filtered{force = f, type = "character", limit = 1}[1]
-      if ch then
-        lootfly.send(ch, items, from)
-        return "character"
-      end
-    end
-  end
-  lootfly.wait(location(parent), missions.sites and missions.sites.planet_of(parent), items)
-  tell({"nomad-hive.loot-waiting", config.loc_name(location(parent))})
-  return "waiting"
+  local planet = missions.sites and missions.sites.planet_of(parent)
+  local where = lootfly.deliver(site.surface, site.base_at or {x = 0, y = 0}, location(parent), planet, list,
+    ships.is_target_force, {orbit_first = true})
+  if where == "waiting" then tell({"nomad-hive.loot-waiting", config.loc_name(location(parent))}) end
+  return where
 end
 
 -- Gewichtete Wahl aus {{wert, gewicht}, ...}; `ok(wert)` filtert.
@@ -286,7 +256,7 @@ local function build_camps(parent, site, n)
       table.insert(site.mission.camps, {x = at.x, y = at.y, r = ext + 6, kind = kind})
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(location(parent)) then
-          f.add_chart_tag(site.surface, {position = at, icon = {type = "virtual", name = "signal-red"},
+          pcall(f.add_chart_tag, site.surface, {position = at, icon = {type = "virtual", name = "signal-red"},
             text = "Hive"})
         end
       end
@@ -313,8 +283,9 @@ local function place_vault(parent, site, obj, o)
   o.vault, o.have = v, 0
   for _, f in pairs(forces()) do
     if f.is_space_location_unlocked(location(parent)) then
-      o.tag = f.add_chart_tag(s, {position = v.position, icon = {type = "item", name = "nh-hive-gatling"},
+      local ok, tag = pcall(f.add_chart_tag, s, {position = v.position, icon = {type = "item", name = "nh-hive-gatling"},
         text = "Hive-Tresor"})
+      if ok then o.tag = tag end
     end
   end
 end

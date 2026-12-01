@@ -8,6 +8,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
+local lootfly = require("scripts.loot-fly")
 
 local inv = {}
 
@@ -509,10 +510,10 @@ function inv.tick()
         local left = surface.count_entities_filtered{area = area, force = config.FORCE, type = DEFENDERS}
           + surface.count_entities_filtered{area = area, force = config.FORCE, name = {"nh-barracks", "nh-vehicle-depot"}}
         if left == 0 then
-          for _, item in pairs(o.crash and cfg.crash_loot or cfg.landing_loot) do
-            surface.spill_item_stack{position = o.at, stack = item, enable_looted = true, allow_belts = false}
-          end
           local force = game.forces[o.force]
+          -- Beute fliegt vom Vorposten zum nächsten Landeplatz (sonst Schiff im Orbit, Figur, Boden).
+          lootfly.deliver(surface, o.at, surface.planet and surface.planet.name, nil,
+            o.crash and cfg.crash_loot or cfg.landing_loot, ships.is_target_force, {force = force})
           if force then force.print({"nomad-hive.invasion-cleared", gps(o.at, surface)}) end
           table.remove(list, i)
         else
