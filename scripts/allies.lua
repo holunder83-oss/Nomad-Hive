@@ -8,7 +8,10 @@ local allies = {}
 
 -- Ausbildungs-Item → Einheit (gleicher Name). Fahrzeuge (User, 2026-12-01: „Kasernen auch für Fahrzeuge“):
 -- prototypes/ally-vehicles.lua legt je Fahrzeug Item + Einheit "nh-av-<fahrzeug>" an.
+-- Robot-Army-Droiden: Item "nh-ad-<droide>" → echte Einheit "<droide>" (prototypes/ally-vehicles.lua).
 local UNIT_OF = {["nh-ally-soldier"] = "nh-ally-soldier", ["nh-ally-drone"] = "nh-ally-drone"}
+local ITEM_OF = {}   -- Einheit → Item (fürs Einsteigen)
+local DROID = {}     -- Einheiten-Namen der Droiden
 local unit_of_ready = false
 local function units_of()
   if not unit_of_ready then
@@ -16,17 +19,28 @@ local function units_of()
     for name in pairs(prototypes.get_item_filtered{{filter = "subgroup", subgroup = "nh-ally-vehicles"}}) do
       if prototypes.entity[name] then UNIT_OF[name] = name end
     end
+    for name in pairs(prototypes.get_item_filtered{{filter = "subgroup", subgroup = "nh-ally-droids"}}) do
+      local unit = name:sub(7)
+      if prototypes.entity[unit] then
+        UNIT_OF[name] = unit
+        DROID[unit] = true
+      end
+    end
+    for item, unit in pairs(UNIT_OF) do ITEM_OF[unit] = item end
   end
   return UNIT_OF
 end
 
--- Truppenart einer Einheit (für die Leiste): soldier, drone, vehicle.
+-- Truppenart einer Einheit (für die Leiste): soldier, drone, vehicle, droid.
 function allies.kind_of(name)
   if name == "nh-ally-soldier" then return "soldier" end
   if name == "nh-ally-drone" then return "drone" end
   if name:sub(1, 6) == "nh-av-" then return "vehicle" end
+  if name:sub(1, 6) == "nh-ad-" then return "droid" end  -- Ausbildungs-Item eines Droiden (Besatzung)
+  units_of()
+  if DROID[name] then return "droid" end
 end
-allies.KINDS = {"soldier", "drone", "vehicle"}
+allies.KINDS = {"soldier", "drone", "vehicle", "droid"}
 local HIVE_TYPES = {"unit", "unit-spawner", "turret", "ammo-turret", "electric-turret", "fluid-turret", "car",
   "spider-vehicle", "artillery-turret", "electric-energy-interface"}
 local BITER_TYPES = {"unit"}
@@ -383,7 +397,8 @@ local function run_orders(s)
         if not (b and b.entity.valid) then
           u.order = nil
         elseif near(ent.position, b.entity.position, 6) then
-          local item = units_of()[ent.name] and ent.name
+          units_of()
+          local item = ITEM_OF[ent.name]
           if item then b.garrison[item] = (b.garrison[item] or 0) + 1 end
           b.units[id] = nil
           s.units[id] = nil
@@ -402,13 +417,96 @@ end
 function allies.tick(tick)
   local s = state()
   run_orders(s)
-  if tick % 300 == 0 then rescan(s) end
+  if tick % 300 == 0 then
+    rescan(s)
+    allies.adopt_droids(s)
+  end
   for id, b in pairs(s.barracks) do
     if b.entity.valid then
       release(s, id, b)
       if tick % 300 == 0 then guard(s, b) end
     end
   end
+end
+
+-- Robot-Army-Droiden übernehmen (User: „Meldung von Robot Army spamt immer noch“): Robot Army führt Droiden, die der
+-- Spieler selbst hinstellt (auch im Editor), als Trupps und meldet ohne Droiden-Montagewerk immer wieder
+-- „There are no droid assemblers …“. Auf Oberflächen ohne Montagewerk der Force werden solche Droiden an gleicher
+-- Stelle mit gleichem Leben neu erzeugt und gehören dann zu unseren Truppen (nächste Kaserne, sonst ohne).
+-- Robot Armys Trupp ist damit leer und verschwindet. Mit Montagewerk bleibt alles bei Robot Army.
+function allies.adopt_droids(s)
+  units_of()
+  local names = {}
+  for unit in pairs(DROID) do names[#names + 1] = unit end
+  if #names == 0 then return end
+  local adopted = {}
+  for _, surface in pairs(game.surfaces) do
+    if not surface.platform then
+      for _, d in pairs(surface.find_entities_filtered{name = names, type = "unit"}) do
+        local force = d.force
+        if d.valid and not s.units[d.unit_number] and force.name ~= config.FORCE and force.name ~= "enemy"
+          and force.name ~= "neutral" then
+          local has_assembler = prototypes.entity["droid-assembling-machine"]
+            and surface.count_entities_filtered{name = "droid-assembling-machine", force = force, limit = 1} > 0
+          if not has_assembler then
+            local name, pos, health = d.name, d.position, d.health
+            d.destroy()
+            local ent = surface.create_entity{name = name, position = pos, force = force}
+            if ent then
+              ent.health = health
+              local home, best, bd = {pos.x, pos.y}, nil, nil
+              for id, b in pairs(s.barracks) do
+                local e = b.entity
+                if e.valid and e.surface == surface and e.force == force then
+                  local dd = (e.position.x - pos.x) ^ 2 + (e.position.y - pos.y) ^ 2
+                  if not bd or dd < bd then best, bd = id, dd end
+                end
+              end
+              if best then
+                local be = s.barracks[best].entity
+                home = {be.position.x, be.position.y + 3}
+                s.barracks[best].units[ent.unit_number] = true
+              end
+              s.units[ent.unit_number] = {entity = ent, home = home, barracks = best}
+              adopted[force.index] = (adopted[force.index] or 0) + 1
+            end
+          end
+        end
+      end
+    end
+  end
+  for index, n in pairs(adopted) do
+    game.forces[index].print({"nomad-hive.ally-adopted-droids", n})
+  end
+end
+
+-- Befehl/Remote fill_barracks: alle Kasernen der Force bis zur Kapazität mit Besatzung füllen. `item` = Ausbildungs-
+-- Item (Standard: das eingestellte Rezept der Kaserne, sonst Soldat). Am Boden steigen sie in der nächsten Sekunde
+-- aus, im All bleiben sie an Bord. Gibt die Zahl der neuen Truppen zurück.
+function allies.fill(force, item)
+  local s = state()
+  rescan(s)
+  local cap = cfg().capacity
+  local added = 0
+  for _, b in pairs(s.barracks) do
+    local e = b.entity
+    if e.valid and e.force == force then
+      local it = item
+      if not it then
+        local r = e.get_recipe()
+        it = r and r.products[1] and r.products[1].name or "nh-ally-soldier"
+      end
+      if units_of()[it] then
+        b.garrison = b.garrison or {}
+        local room = cap - garrison_count(b) - (e.surface.platform and 0 or table_size(b.units))
+        if room > 0 then
+          b.garrison[it] = (b.garrison[it] or 0) + room
+          added = added + room
+        end
+      end
+    end
+  end
+  return added
 end
 
 -- Fuer Tests: Anzahl Kasernen/Einheiten.

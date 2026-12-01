@@ -207,6 +207,8 @@ remote.add_interface("nomad-hive", {
   end,
   site_status = function(parent) return sites.status(parent) end,
   allies_status = function() return allies.status() end,
+  -- Alle Kasernen der Force füllen: remote.call("nomad-hive", "fill_barracks", force_name, item?)
+  fill_barracks = function(force, item) return allies.fill(game.forces[force or "player"], item) end,
   -- Tests: Beute fliegen lassen / im Orbit warten lassen (scripts/loot-fly.lua)
   loot_fly = function(target, items, side) return lootfly.send(target, items, nil, side) end,
   loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,

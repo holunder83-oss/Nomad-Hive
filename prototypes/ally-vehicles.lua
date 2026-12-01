@@ -94,6 +94,42 @@ for car_name, car in pairs(data.raw.car) do
   end
 end
 
+-- Robot-Army-Droiden (User: „die Droiden fehlen noch in der Kaserne“): Item "nh-ad-<droide>" aus 1 Droiden-Item von
+-- Robot Army; Einheit ist der echte Droide (per Skript erzeugt → Robot Army führt ihn nicht als eigenen Trupp).
+-- Freigeschaltet mit der Robot-Army-Forschung des Droiden (sonst mit der Kaserne).
+local DROIDS = {"droid-rifle", "droid-smg", "droid-rocket", "droid-flame", "terminator"}
+local droid_protos = {}
+for _, d in pairs(DROIDS) do
+  local unit = data.raw.unit[d]
+  local item = data.raw.item[d] or data.raw.capsule[d]
+  if unit and item then
+    local name = "nh-ad-" .. d
+    local icons = item.icons and table.deepcopy(item.icons) or {{icon = item.icon, icon_size = item.icon_size or 64}}
+    droid_protos[#droid_protos + 1] = {type = "item", name = name, localised_name = {"entity-name.nh-ally-vehicle",
+      unit.localised_name or {"entity-name." .. d}}, icons = icons, subgroup = "nh-ally-droids", order = d,
+      stack_size = 10, weight = 100 * 1000}
+    droid_protos[#droid_protos + 1] = {type = "recipe", name = name, localised_name = {"entity-name.nh-ally-vehicle",
+      unit.localised_name or {"entity-name." .. d}}, icons = icons, categories = {"nh-ally-training"}, enabled = false,
+      energy_required = 10, ingredients = {{type = "item", name = item.name, amount = 1}},
+      results = {{type = "item", name = name, amount = 1}}, allow_productivity = false, allow_quality = false,
+      hide_from_player_crafting = true}
+    -- Forschung, die das Droiden-Rezept von Robot Army freischaltet
+    local tech
+    for tname, t in pairs(data.raw.technology) do
+      for _, e in pairs(t.effects or {}) do
+        if e.type == "unlock-recipe" and e.recipe == d then tech = tname end
+      end
+    end
+    local t = data.raw.technology[tech or "nh-ally-barracks"]
+    t.effects = t.effects or {}
+    table.insert(t.effects, {type = "unlock-recipe", recipe = name})
+  end
+end
+if #droid_protos > 0 then
+  data:extend{{type = "item-subgroup", name = "nh-ally-droids", group = "combat", order = "z-nh-allies-d"}}
+  data:extend(droid_protos)
+end
+
 if #protos > 0 then
   table.sort(recipes, function(a, b) return a.recipe < b.recipe end)
   data:extend{{type = "item-subgroup", name = "nh-ally-vehicles", group = "combat", order = "z-nh-allies-v"}}

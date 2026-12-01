@@ -39,10 +39,13 @@ local function place(player, frame, ps)
     y = math.floor(res.height - (BAR_H + 6) * scale)}
 end
 
-local VALID_SEL = {all = true, soldier = true, drone = true, vehicle = true}
+local VALID_SEL = {all = true, soldier = true, drone = true, vehicle = true, droid = true}
 local SPRITE = {soldier = "item/nh-ally-soldier", drone = "item/nh-ally-drone"}
 local function kind_sprite(kind)
   if SPRITE[kind] then return SPRITE[kind] end
+  if kind == "droid" then
+    return prototypes.item["droid-rifle"] and "item/droid-rifle" or "item/nh-ally-soldier"
+  end
   for _, n in pairs{"nh-av-tank", "nh-av-car"} do
     if prototypes.item[n] then return "item/" .. n end
   end

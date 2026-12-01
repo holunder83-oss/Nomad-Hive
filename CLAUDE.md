@@ -727,3 +727,18 @@
   zufällige Richtung, Abstand config.BASE_DISTANCE (Kolonie 200–500, Mission 250–600, Mutter 450–900). Fenster zeigt
   „Ansehen“ erst, wenn der Chunk der Basis kartiert ist, sonst Peilung (8 Richtungen, ~50er-Schritte). Kartenmarker
   (Lager/Tresor) per pcall. Alte Spielstände behalten ihre Basen bei (0, 0). Noch ungetestet.
+- **„Abheben“ im gelandeten Hub** (User: „Startbutton im Hub für Thud“): thud-land.lua, Leiste am
+  cargo_landing_pad_gui (nur sichtbar bei gelandeten T.H.U.D-Hubs, mod-data thud-landed-hubs), remote
+  thud.take_off(landed) – zweimal klicken (5 s „Wirklich abheben?“, rot), grau bei laufendem Start oder fehlender
+  Ladung. Headless: ungeladen abgelehnt, geladen hebt ab, gelandeter Hub danach weg.
+- **Robot-Army-Droiden in der Kaserne** (User): prototypes/ally-vehicles.lua – Item/Rezept nh-ad-<droide> (1 Droiden-
+  Item von Robot Army, 10 s), Einheit = echter Droide (droid-rifle/-smg/-rocket/-flame, terminator), freigeschaltet mit
+  der Robot-Army-Forschung des Droiden. Per Skript erzeugt → Robot Army führt sie nicht als Trupp (keine „no droid
+  assemblers“-Meldung). allies: Truppenart „droid“ (DROID-Set, ITEM_OF fürs Einsteigen), Leiste mit 4 Arten.
+  Headless: 3 Rifle + 3 Terminator + 3 Flame ausgebildet, 5 Hive-Soldaten ohne Verluste besiegt, alle 9 eingestiegen.
+- **Robot-Army-Meldung „no droid assemblers“** (User: spamt): kommt von Droiden, die der Spieler selbst hinstellt
+  (auch Editor) – nur die führt Robot Army als Trupps. allies.adopt_droids (alle 5 s): Droiden einer Spieler-Force auf
+  Oberflächen ohne droid-assembling-machine dieser Force → an gleicher Stelle mit gleichem Leben neu erzeugt, gehören
+  zu unseren Truppen (nächste Kaserne), Meldung ally-adopted-droids; Robot-Army-Trupp wird leer. Headless: 5 Droiden
+  übernommen, Befehle wirken. Robot-Army-Meldung selbst headless nicht sichtbar (geht nur an Spieler).
+- Remote fill_barracks(force, item?): alle Kasernen bis zur Kapazität füllen (Besatzung, am Boden steigen sie aus).
