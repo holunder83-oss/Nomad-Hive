@@ -9,6 +9,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
 local lootfly = require("scripts.loot-fly")
+local progress = require("scripts.progress")
 
 local inv = {}
 
@@ -407,6 +408,33 @@ function inv.on_trigger(event)
     if p then surface.create_entity{name = wreck, position = p, force = config.FORCE} end
   end
   local cfg = config.INVASION
+  -- Kapsel eines frühen Überfalls: wenige Soldaten, die zum Überfall gehören (Beute, wenn alle besiegt sind).
+  local raid_id = storage.nh_pod_raid and storage.nh_pod_raid[surface.index]
+  local raid = raid_id and inv.early_raid(raid_id)
+  if raid then
+    -- Anteil dieser Kapsel am Thema des Überfalls (raid.plan, beim Abwurf verteilt)
+    local part = raid.plan and raid.plan[raid.landed + 1] or {infantry = 2}
+    local list = {}
+    local function add(name, n)
+      for _ = 1, n do
+        local p = surface.find_non_colliding_position(name, pos, 10, 0.5)
+        local u = p and surface.create_entity{name = name, position = p, force = config.FORCE}
+        if u then list[#list + 1] = u end
+      end
+    end
+    add("nh-soldier", part.infantry or 0)
+    add("nh-drone", part.drones or 0)
+    if (part.vehicles or 0) > 0 then
+      for _, u in pairs(veh.spawn_many(surface, pos, part.vehicles, raid.bonus or 0, nil, nil, raid.style)) do
+        list[#list + 1] = u
+      end
+    end
+    for _, u in pairs(list) do raid.units[#raid.units + 1] = u end
+    raid.landed = raid.landed + 1
+    if raid.landed >= raid.pods then storage.nh_pod_raid[surface.index] = nil end
+    attack(surface, track(list), pos)
+    return
+  end
   local bonus = storage.nh_pod_bonus and storage.nh_pod_bonus[surface.index] or 0
   local units
   local chance = config.VEHICLES.pod_chance[math.min(bonus, #config.VEHICLES.pod_chance - 1)] or 0
@@ -416,6 +444,187 @@ function inv.on_trigger(event)
     units = spawn_units(surface, pos, math.random(cfg.pod_units[1], cfg.pod_units[2]))
   end
   attack(surface, track(units), pos)
+end
+
+-- ===== Überfälle mit Zufallsbeute (config.EARLY_RAID) =====
+-- User: „Invasionen am Anfang mit Zufallsbeute, die Beute höchstens so weit, wie man selbst geforscht hat (Seltenheit
+-- bis legendär)“. Kleine Kapsel-Trupps auf den Planeten mit den meisten Gebäuden ab Spielbeginn (auch vor der
+-- Entdeckung, also auch ohne Nomad), alle `every` Minuten, das ganze Spiel; mit dem Fortschritt mehr Kapseln.
+-- Alle Einheiten eines Überfalls besiegt → Zufallsbeute fliegt aus den Wracks zum nächsten Landeplatz bzw. zur
+-- Spielfigur (sonst liegt sie dort).
+local function early_state()
+  storage.nh_early = storage.nh_early or {forces = {}, raids = {}, next_id = 0}
+  return storage.nh_early
+end
+
+function inv.early_raid(id)
+  for _, r in pairs(early_state().raids) do if r.id == id then return r end end
+end
+
+local function pick_weighted(list, w)
+  local total = 0
+  for _, e in pairs(list) do total = total + e[w] end
+  local r = math.random() * total
+  for _, e in pairs(list) do
+    r = r - e[w]
+    if r <= 0 then return e end
+  end
+  return list[#list]
+end
+
+-- Beute eines abgewehrten Überfalls: zufällige Gegenstände aus Rezepten, die die Force freigeschaltet hat (nicht
+-- Recycling, keine versteckten), Qualität unabhängig von der Forschung bis legendär.
+local function early_loot(force, group)
+  local cfg = config.EARLY_RAID
+  local pool, seen = {}, {}
+  for name, recipe in pairs(force.recipes) do
+    -- ohne Recycling und Fässer (Füllen/Leeren)
+    if recipe.enabled and not recipe.prototype.hidden and not name:find("recycling", 1, true)
+      and not name:find("barrel", 1, true) then
+      for _, p in pairs(recipe.products) do
+        local item = p.type == "item" and prototypes.item[p.name]
+        if item and not seen[p.name] and not item.hidden and not (item.flags and item.flags.spawnable)
+          and not p.name:find("^nh%-") then
+          seen[p.name] = true
+          pool[#pool + 1] = item
+        end
+      end
+    end
+  end
+  table.sort(pool, function(a, b) return a.name < b.name end)
+  local qpool = {}
+  for _, q in pairs(cfg.quality) do if prototypes.quality[q[1]] then qpool[#qpool + 1] = q end end
+  -- Meist aus der Item-Gruppe des Themas (Kampf, Logistik, Produktion, Zwischenprodukte)
+  local themed = {}
+  for _, item in pairs(pool) do if group and item.group and item.group.name == group then themed[#themed + 1] = item end end
+  local out, taken = {}, {}
+  for _ = 1, math.random(cfg.loot_kinds[1], cfg.loot_kinds[2]) do
+    if #pool == 0 then break end
+    local from = (#themed > 0 and math.random() < cfg.theme_loot) and themed or pool
+    local item = from[math.random(#from)]
+    if not taken[item.name] then
+      taken[item.name] = true
+      local count
+      if item.place_result then
+        count = math.random(1, cfg.building_max)
+      else
+        count = math.random(1, math.max(1, math.floor(item.stack_size * cfg.stack_part)))
+      end
+      local q = #qpool > 0 and pick_weighted(qpool, 2)[1] or nil
+      out[#out + 1] = {name = item.name, count = count, quality = q}
+    end
+  end
+  return out
+end
+
+local function minutes(range) return config.ticks(math.random(range[1], range[2]) * 3600) end
+
+-- Thema nach Fortschritt wählen (Gewicht), Fahrzeug-Themen nur, wenn es den Stil gibt.
+local function pick_theme(tier)
+  local pool = {}
+  for _, t in pairs(config.RAID_THEMES) do
+    if tier >= t.min_tier and (not t.style or veh.has_style(t.style)) then pool[#pool + 1] = t end
+  end
+  if #pool == 0 then return config.RAID_THEMES[1] end
+  return pick_weighted(pool, "weight")
+end
+
+-- Einheiten des Themas (mit dem Fortschritt mehr) auf `pods` Kapseln verteilen.
+local function raid_plan(theme, pods, tier)
+  local mult = 1 + tier * config.EARLY_RAID.units_per_tier
+  local plan = {}
+  for i = 1, pods do plan[i] = {} end
+  for _, key in pairs{"infantry", "drones", "vehicles"} do
+    local range = theme[key]
+    if range then
+      local total = math.floor(math.random(range[1], range[2]) * mult + 0.5)
+      for k = 1, total do
+        local p = plan[(k - 1) % pods + 1]
+        p[key] = (p[key] or 0) + 1
+      end
+    end
+  end
+  return plan
+end
+
+-- Forschung abgeschlossen (selbst erforscht, aus control.lua): Auslöser-Forschung → Überfall in wenigen Minuten,
+-- aber nie näher als min_gap am letzten.
+function inv.on_research_finished(event)
+  local tech = event.research
+  if event.by_script or not tech then return end
+  local cfg = config.EARLY_RAID
+  local hit = false
+  for _, n in pairs(cfg.trigger_techs) do if n == tech.name then hit = true end end
+  if not hit then return end
+  local force = tech.force
+  if not ships.is_target_force(force) then return end
+  local st = early_state()
+  local fs = st.forces[force.index] or {next_at = game.tick}
+  st.forces[force.index] = fs
+  local at = game.tick + minutes(cfg.trigger_delay)
+  at = math.max(at, (fs.last or -1e9) + config.ticks(cfg.min_gap * 3600))
+  if at < fs.next_at then
+    fs.next_at = at
+    force.print({"nomad-hive.raid-triggered", tech.localised_name})
+  end
+end
+
+function inv.early_tick()
+  local cfg = config.EARLY_RAID
+  if not cfg then return end
+  local st = early_state()
+  for _, force in pairs(game.forces) do
+    if ships.is_target_force(force) then
+      local fs = st.forces[force.index]
+      if not fs then
+        fs = {next_at = game.tick + minutes(cfg.first)}
+        st.forces[force.index] = fs
+      end
+      if game.tick >= fs.next_at then
+        fs.next_at = game.tick + minutes(cfg.every)
+        local planet = inv.target_planet(force)
+        local surface = planet and game.surfaces[planet]
+        if surface and inv.ground_count(force, planet) >= cfg.min_buildings then
+          local site = landing_site(force, surface, 12, config.INVASION.pod_distance)
+          if site then
+            local tier = progress.tier(force)
+            local theme = pick_theme(tier)
+            st.next_id = st.next_id + 1
+            local n = math.random(cfg.pods[1], cfg.pods[2]) + math.floor(tier * cfg.pods_per_tier)
+            st.raids[#st.raids + 1] = {id = st.next_id, force = force.index, surface = surface, at = site,
+              units = {}, pods = n, landed = 0, since = game.tick, theme = theme.name, style = theme.style,
+              bonus = math.min(4, math.floor(tier / 2)), loot_group = theme.loot, plan = raid_plan(theme, n, tier)}
+            storage.nh_pod_raid = storage.nh_pod_raid or {}
+            storage.nh_pod_raid[surface.index] = st.next_id
+            drop_pods(surface, site, n, 0)
+            fs.count = (fs.count or 0) + 1
+            fs.last = game.tick
+            force.print({"nomad-hive.early-raid", {"nomad-hive.raid-theme-" .. theme.name}, tostring(n), gps(site, surface)})
+            force.play_sound{path = "utility/alert_destroyed"}
+          end
+        end
+      end
+    end
+  end
+  for i = #st.raids, 1, -1 do
+    local r = st.raids[i]
+    local force = game.forces[r.force]
+    if not (r.surface and r.surface.valid and force) or game.tick > r.since + 30 * 3600 then
+      table.remove(st.raids, i)  -- nach 30 min vergessen (Einheiten irren sonst ewig)
+    elseif r.landed >= r.pods or game.tick > r.since + 2 * 3600 then
+      local alive = false
+      for _, u in pairs(r.units) do if u.valid then alive = true break end end
+      if not alive then
+        local loot = early_loot(force, r.loot_group)
+        lootfly.deliver(r.surface, r.at, nil, nil, loot, ships.is_target_force, {force = force})
+        local icons = {""}
+        for _, it in pairs(loot) do icons[#icons + 1] = "[item=" .. it.name .. (it.quality and it.quality ~= "normal"
+          and (",quality=" .. it.quality) or "") .. "]×" .. it.count .. " " end
+        force.print({"nomad-hive.early-raid-loot", gps(r.at, r.surface), icons})
+        table.remove(st.raids, i)
+      end
+    end
+  end
 end
 
 -- Invasion ausführen. `t`: Eintrag aus threat (force, kind, hive, invasion, planet, tier). Gibt true zurück,
@@ -477,6 +686,7 @@ local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-
 
 -- Alle 5 s: Vorposten nach der Landung einrichten, Munition, Wellen, Zerstörung.
 function inv.tick()
+  inv.early_tick()
   local cfg = config.INVASION
   local list = outposts()
   for i = #list, 1, -1 do

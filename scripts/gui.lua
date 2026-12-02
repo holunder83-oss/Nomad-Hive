@@ -85,8 +85,55 @@ function gui.build(player)
       row.add{type = "button", style = "red_button", caption = {"nomad-hive.gui-attack"},
         tags = {nh = "attack", platform = enemy.index}}
     end
+    local info = fighting and combat.fight_info(platform, enemy)
+    if info then gui.fight_box(inner, info) end
   end
 end
+
+-- Lage im Gefecht (User, 2026-12-01): Hub des Gegners, Geschütze beider Seiten, Schilde, Abzug, Enterwelle.
+function gui.fight_box(parent, info)
+  local box = parent.add{type = "flow", direction = "vertical"}
+  box.style.left_padding = 8
+  box.style.vertical_spacing = 2
+  if info.starts_in > 0 then
+    box.add{type = "label", caption = {"nomad-hive.gui-fight-starts", info.starts_in}, style = "bold_label"}
+  end
+  if info.hub then
+    local row = box.add{type = "flow", direction = "horizontal"}
+    row.style.vertical_align = "center"
+    row.add{type = "label", caption = {"nomad-hive.gui-fight-hub"},
+      tooltip = {"nomad-hive.gui-fight-hub-tooltip", string.format("%g", info.toughness)}}
+    local bar = row.add{type = "progressbar", value = info.hub,
+      tooltip = {"nomad-hive.gui-fight-hub-tooltip", string.format("%g", info.toughness)}}
+    bar.style.horizontally_stretchable = true
+    bar.style.color = {r = 0.9, g = 0.2, b = 0.15}
+  end
+  box.add{type = "label", caption = {"nomad-hive.gui-fight-turrets", info.turrets, info.own_turrets, info.lost}}
+  if info.shields_up then
+    box.add{type = "label", caption = {"nomad-hive.gui-fight-shields", info.shields_up, info.shields_down}}
+  end
+  if info.withdraw then box.add{type = "label", caption = {"nomad-hive.gui-fight-withdraw", info.withdraw}} end
+  if info.boarding and info.starts_in == 0 then
+    box.add{type = "label", caption = {"nomad-hive.gui-fight-boarding", info.boarding}}
+  end
+end
+
+-- Jede Sekunde (aus combat.tick): offenes Kampf-Fenster neu füllen, solange der Hub geöffnet ist
+-- (neue Gegner, Kampfbeginn, Schildbalken und Lage erscheinen ohne erneutes Öffnen).
+function gui.tick()
+  for _, player in pairs(game.connected_players) do
+    if player.gui.relative[NAME] then
+      local opened = player.opened
+      if player.opened_gui_type == defines.gui_type.entity and opened and opened.valid
+        and opened.type == "space-platform-hub" then
+        gui.build(player)
+      else
+        player.gui.relative[NAME].destroy()
+      end
+    end
+  end
+end
+combat.after_tick = gui.tick
 
 local function platform_by_index(index)
   for _, force in pairs(game.forces) do

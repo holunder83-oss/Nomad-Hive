@@ -88,6 +88,30 @@ end
 local SIDES = {"north", "south", "west", "east"}
 local OPPOSITE = {north = "south", south = "north", west = "east", east = "west"}
 
+-- Punkt `dist` Felder hinter dem Rand von `platform` auf der Seite, wo der Gegner steht; quer dazu bei x bzw. y.
+local function edge(f, platform, x, y, dist)
+  local box = box_of(f, platform)
+  local side = f.side and f.side[platform.index] or "north"
+  if side == "north" then return x, box.top - dist
+  elseif side == "south" then return x, box.bottom + dist
+  elseif side == "west" then return box.left - dist, y
+  else return box.right + dist, y end
+end
+
+local TURRETS = {"ammo-turret", "electric-turret"}
+
+-- Kann das Schiff noch zurückschießen? (Flammenwerfer zählen nicht, sie wirken im Fernkampf nicht.)
+local function armed(platform)
+  return platform.surface.count_entities_filtered{type = TURRETS, force = platform.force} > 0
+end
+
+-- Zähigkeit eines Hive-Hubs: Schaden am Hub wird dadurch geteilt (config.HUB_TOUGHNESS je Klasse).
+function combat.toughness(entry)
+  if not entry then return 1 end
+  local def = config.SHIPS[entry.kind] or {}
+  return config.HUB_TOUGHNESS[entry.station and "station" or (def.class or "")] or 1
+end
+
 local aimed
 
 -- Railgun: ein durchschlagender Schuss in gerader Linie aus der Richtung des Feindschiffs auf ein markiertes
@@ -218,7 +242,6 @@ local function trace(f, shooter, turret, kind)
   if not (t and turret.valid) then return end
   local surface = shooter.surface
   local tp = turret.position
-  local box = box_of(f, shooter)
   local side = f.side and f.side[shooter.index] or "north"
   if t.muzzle then
     -- Mündungsfeuer zeigt zum Gegner (gerichtete Explosionen brauchen ein Ziel).
@@ -228,11 +251,8 @@ local function trace(f, shooter, turret, kind)
   local d = config.START_DISTANCE
   for _ = 1, t.lines or 1 do
     local j = math.random(-3, 3)
-    local to
-    if side == "north" then to = {tp.x + j, box.top - d}
-    elseif side == "south" then to = {tp.x + j, box.bottom + d}
-    elseif side == "west" then to = {box.left - d, tp.y + j}
-    else to = {box.right + d, tp.y + j} end
+    local tx, ty = edge(f, shooter, tp.x + j, tp.y + j, d)
+    local to = {tx, ty}
     rendering.draw_line{color = t.color, width = t.width, from = tp, to = to, surface = surface, time_to_live = t.ttl}
   end
   if kind == "laser" or kind == "plasma" or kind == "tesla" then
@@ -270,37 +290,31 @@ local function volley(f, shooter, target)
       local count = shot.mortar and shot.count or scaled(shot.count, power_of(turret))
       if count > 0 then trace(f, shooter, turret, kind_of(turret)) end
       for _ = 1, count do
-        -- Moerser zielen auf eine Mauer (wenn es welche gibt), alle anderen wie gehabt.
-        local victim = shot.mortar and #list.walls > 0 and list.walls[math.random(1, #list.walls)] or random_target(list)
-        if victim and not victim.valid then victim = random_target(list) end
+        -- Moerser zielen auf eine Mauer (wenn es welche gibt). Markierte Ziele (Zielwerkzeug): Raketen/Kanonen
+        -- immer zuerst, Streufeuer zu AIM_SPRAY.
+        local victim
+        if shot.mortar then
+          victim = #list.walls > 0 and list.walls[math.random(1, #list.walls)] or random_target(list)
+        elseif not shot.spray or math.random() < config.AIM_SPRAY then
+          victim = aimed(f, target)
+        end
+        if not (victim and victim.valid) then victim = random_target(list) end
         if victim then
           local p = victim.position
           if shot.mortar then
             -- Granate im Bogen ueber Mauern hinweg, ungenau.
             local s = config.MORTAR_SPREAD
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
-            local box = box_of(f, target)
-            local side = f.side and f.side[target.index] or "north"
-            local sx, sy
-            if side == "north" then sx, sy = tx, box.top - config.START_DISTANCE
-            elseif side == "south" then sx, sy = tx, box.bottom + config.START_DISTANCE
-            elseif side == "west" then sx, sy = box.left - config.START_DISTANCE, ty
-            else sx, sy = box.right + config.START_DISTANCE, ty end
+            local sx, sy = edge(f, target, tx, ty, config.START_DISTANCE)
             target.surface.create_entity{name = is_hive and "nh-mortar-shell-hive" or "nh-mortar-shell",
               force = shooter.force, position = {sx, sy}, target = {tx, ty}, speed = config.MORTAR_SPEED}
           elseif shot.spray then
             -- Spray and pray: waagerecht aus der Richtung des Feindschiffs auf einen Punkt mit Streuung,
             -- zeitversetzt; trifft das erste Gebaeude im Weg (Mauern!) oder fliegt ins Leere.
-            local box = box_of(f, target)
-            local side = f.side and f.side[target.index] or "north"
             local s = config.SPREAD
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
             local start = config.START_DISTANCE + math.random() * config.STAGGER
-            local sx, sy
-            if side == "north" then sx, sy = tx + math.random(-2, 2), box.top - start
-            elseif side == "south" then sx, sy = tx + math.random(-2, 2), box.bottom + 1 + start
-            elseif side == "west" then sx, sy = box.left - start, ty + math.random(-2, 2)
-            else sx, sy = box.right + 1 + start, ty + math.random(-2, 2) end
+            local sx, sy = edge(f, target, tx + math.random(-2, 2), ty + math.random(-2, 2), start + 1)
             local dist = math.sqrt((tx - sx) ^ 2 + (ty - sy) ^ 2)
             target.surface.create_entity{name = shot.projectile, force = shooter.force,
               position = {sx, sy}, target = {tx, ty}, direction_only = true,
@@ -401,25 +415,42 @@ function combat.engage(a, b, delay)
   -- trifft a der Beschuss von Osten und b der Beschuss von Westen).
   local side = SIDES[math.random(1, 4)]
   local f = {a = a, b = b, location = location(a), starts_at = starts_at, next_boarding = starts_at + 10 * 60,
-    side = {[a.index] = side, [b.index] = OPPOSITE[side]}}
+    side = {[a.index] = side, [b.index] = OPPOSITE[side]},
+    -- Geschütze zu Beginn (Kampf-Fenster: „n verloren“)
+    start_turrets = {[a.index] = a.surface.count_entities_filtered{type = TURRETS, force = a.force},
+      [b.index] = b.surface.count_entities_filtered{type = TURRETS, force = b.force}}}
   fights()[k] = f
   for _, p in pairs{a, b} do
     local enemy = p == a and b or a
-    if p.force.name ~= config.FORCE and enemy.hub then
-      if delay and delay > 0 then
-        p.force.print({"nomad-hive.fight-warning", enemy.name, p.name, math.floor(delay / 60)})
-      end
-      f.pins = f.pins or {}
-      for _, player in pairs(p.force.players) do
-        player.add_custom_alert(enemy.hub, ALERT_ICON, {"nomad-hive.alert", enemy.name}, true)
-        -- Feindschiff im Pin-Fenster unter der Minikarte anheften (bis zum Ende des Kampfs).
-        local ok, pin = pcall(player.add_pin, {entity = enemy.hub, label = enemy.name,
-          preview_distance = config.PIN_DISTANCE, always_visible = true})
-        if ok and pin then f.pins[#f.pins + 1] = pin end
+    if p.force.name ~= config.FORCE and enemy.hub and delay and delay > 0 then
+      p.force.print({"nomad-hive.fight-warning", enemy.name, p.name, math.floor(delay / 60)})
+    end
+  end
+  combat.alerts(f)
+  if not (delay and delay > 0) then announce(f) end
+end
+
+-- Alarm + Pin unter der Minikarte für jeden verbundenen Spieler der beteiligten Forces, einmal je Spieler und
+-- Kampf; läuft jede Sekunde, damit auch Spieler, die mitten im Kampf beitreten, beides bekommen.
+function combat.alerts(f)
+  f.pinned = f.pinned or {}
+  f.pins = f.pins or {}
+  for _, p in pairs{f.a, f.b} do
+    local enemy = p == f.a and f.b or f.a
+    if p.valid and enemy.valid and p.force.name ~= config.FORCE and enemy.hub then
+      for _, player in pairs(p.force.connected_players) do
+        local key = player.index .. ":" .. enemy.index
+        if not f.pinned[key] then
+          f.pinned[key] = true
+          player.add_custom_alert(enemy.hub, ALERT_ICON, {"nomad-hive.alert", enemy.name}, true)
+          -- Feindschiff im Pin-Fenster unter der Minikarte anheften (bis zum Ende des Kampfs).
+          local ok, pin = pcall(player.add_pin, {entity = enemy.hub, label = enemy.name,
+            preview_distance = config.PIN_DISTANCE, always_visible = true})
+          if ok and pin then f.pins[#f.pins + 1] = pin end
+        end
       end
     end
   end
-  if not (delay and delay > 0) then announce(f) end
 end
 
 -- Ausdehnung einer Plattform und ihre Fundament-Felder (fuer Enterer).
@@ -474,10 +505,6 @@ local function board(f, victim, def)
   end
 end
 
-local function hive_alive(platform)
-  return platform.surface.count_entities_filtered{type = {"ammo-turret", "electric-turret", "unit-spawner"}, force = platform.force} > 0
-end
-
 local function end_fight(k, f, message)
   fights()[k] = nil
   for _, pin in pairs(f.pins or {}) do
@@ -494,10 +521,49 @@ local function end_fight(k, f, message)
   end
 end
 
+-- Spielerschiff wehrlos (User, 2026-12-01: „Plündern + Abzug“ statt Schiff verlieren): Die Hive nimmt
+-- PLUNDER_SHARE jeder Sorte aus dem Hub, holt ihre Enterer zurück und zieht ab. Stationen bleiben, behalten die
+-- Beute (zurück, wenn man sie besiegt) und lassen die Force PLUNDER_SPARE in Ruhe.
+local function plunder(k, f, hive_side, other, entry)
+  local taken = {}
+  local inv = other.hub and other.hub.valid and other.hub.get_inventory(defines.inventory.hub_main)
+  if inv then
+    for _, it in pairs(inv.get_contents()) do
+      local n = math.floor(it.count * config.PLUNDER_SHARE)
+      if n > 0 then
+        local removed = inv.remove{name = it.name, quality = it.quality, count = n}
+        if removed > 0 then taken[#taken + 1] = {name = it.name, quality = it.quality, count = removed} end
+      end
+    end
+  end
+  -- Enterer gehen mit der Beute zurück an Bord.
+  for _, u in pairs(other.surface.find_entities_filtered{type = "unit", force = hive_side.force}) do u.destroy() end
+  table.sort(taken, function(x, y) return x.count > y.count end)
+  local parts = {}
+  for i = 1, math.min(8, #taken) do
+    local it = taken[i]
+    parts[#parts + 1] = string.format("[item=%s,quality=%s]×%d", it.name, it.quality or "normal", it.count)
+  end
+  local list = #parts > 0 and table.concat(parts, " ") or {"nomad-hive.fight-plundered-nothing"}
+  if entry.station then
+    entry.loot = entry.loot or {}
+    for _, it in pairs(taken) do entry.loot[#entry.loot + 1] = it end
+    entry.spare = entry.spare or {}
+    entry.spare[other.force.name] = game.tick + config.PLUNDER_SPARE
+  end
+  end_fight(k, f, nil)
+  other.force.print({entry.station and "nomad-hive.fight-plundered-station" or "nomad-hive.fight-plundered",
+    other.name, hive_side.name, list})
+  if not entry.station then ships.remove(hive_side) end
+end
+
 -- Spieler-Hubs nehmen keinen Schaden durch Schiffskampf-Beschuss (Geschosse ohne Verursacher), sonst ginge mit
 -- einem Treffer das ganze Schiff verloren (in Nomad das Mutterschiff). Enterer (mit Verursacher) schon.
 -- Hive-Hubs nehmen Schaden: fällt der Hub, ist das Hive-Schiff besiegt (Wunsch des Users).
 function combat.on_damaged(event)
+  -- Läuft bei jedem Schaden im ganzen Spiel: ohne laufenden Kampf gibt es hier nichts zu tun.
+  local all = storage.fights
+  if not all or next(all) == nil then return end
   local entity = event.entity
   if entity and entity.valid and entity.type ~= "space-platform-hub" then
     shields.on_damaged(event, combat.in_fight)
@@ -508,12 +574,23 @@ function combat.on_damaged(event)
   local platform = hub.surface.platform
   if not platform then return end
   if hub.force.name == config.FORCE then
-    -- Hive-Hub: nimmt Schaden; bei 0 bleibt er mit 1 stehen und das Schiff gilt als besiegt (combat.tick).
-    if event.final_health <= 0 then
-      hub.health = 1
+    -- Hive-Hub: erst ein Hive-Schild (Beschuss ohne Verursacher), dann Zähigkeit je Klasse. Bei 0 bleibt er mit 1
+    -- stehen und das Schiff gilt als besiegt (combat.tick). Leben vor einem tödlichen Treffer: zuletzt gemerkt.
+    storage.nh_hub_hp = storage.nh_hub_hp or {}
+    local id = hub.unit_number
+    local dmg = event.final_damage_amount
+    local before = event.final_health > 0 and event.final_health + dmg or (storage.nh_hub_hp[id] or hub.max_health)
+    if not (event.cause or storage.nh_direct) and event.force and event.force ~= hub.force then
+      dmg = shields.absorb_at(hub, dmg)
+    end
+    local after = before - dmg / combat.toughness(ships.get(platform))
+    if after <= 0 then
+      after = 1
       storage.nh_hub_down = storage.nh_hub_down or {}
       storage.nh_hub_down[platform.index] = true
     end
+    hub.health = after
+    storage.nh_hub_hp[id] = after
     return
   end
   if event.cause then return end
@@ -531,7 +608,8 @@ function combat.tick()
       ships.data()[index] = nil
     elseif entry.attacker and location(hp) then
       for _, force in pairs(game.forces) do
-        if ships.is_target_force(force) and not force.get_cease_fire(hp.force) then
+        if ships.is_target_force(force) and not force.get_cease_fire(hp.force)
+          and not (entry.spare and (entry.spare[force.name] or 0) > game.tick) then
           for _, p in pairs(force.get_space_platforms(hp.space_location)) do
             if p.valid and p.hub then combat.engage(hp, p, config.WARNING_TICKS) end
           end
@@ -547,8 +625,14 @@ function combat.tick()
     end
   end
   for _, f in pairs(fights()) do
-    if f.a.valid then shields.draw(f.a) end
-    if f.b.valid then shields.draw(f.b) end
+    for _, p in pairs{f.a, f.b} do
+      if p.valid then
+        -- Hive-Schilde laden nur im Kampf (eigener Takt, ohne Akkus), die Spieler-Schilde oben immer.
+        if p.force.name == config.FORCE then shields.charge(p) end
+        shields.draw(p)
+      end
+    end
+    combat.alerts(f)
   end
 
   for k, f in pairs(fights()) do
@@ -571,6 +655,7 @@ function combat.tick()
             ships.remove(hive_side)
           elseif storage.nh_hub_down and storage.nh_hub_down[hive_side.index] then
             storage.nh_hub_down[hive_side.index] = nil
+            if hive_side.hub then (storage.nh_hub_hp or {})[hive_side.hub.unit_number] = nil end
             -- Beute fliegt aus der Richtung des Gegners in den Hub (User: „wie bei Space Warfare“).
             local loot = {}
             for _, item in pairs(entry.loot or {}) do loot[#loot + 1] = item end
@@ -582,6 +667,10 @@ function combat.tick()
             end_fight(k, f, "nomad-hive.fight-won")
             ships.remove(hive_side)
             if combat.on_won then combat.on_won(other.force, entry) end
+          elseif other.force.name ~= config.FORCE and game.tick >= f.starts_at + config.FIRE_TICKS * 3
+            and not armed(other) then
+            -- Spielerschiff kann nicht mehr zurückschießen: plündern und abziehen statt es zu zerstören.
+            plunder(k, f, hive_side, other, entry)
           else
             local def = config.SHIPS[entry.kind].boarding
             if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE then
@@ -601,6 +690,46 @@ function combat.tick()
       ships.remove(entry.platform)
     end
   end
+  -- Kampf-Fenster am Hub live nachführen (gui.lua hängt sich hier ein, require-Kreis vermeiden).
+  if combat.after_tick then combat.after_tick() end
+end
+
+-- Hive-Schild ausgefallen: dem Gegner im Kampf melden (die Hive selbst hat keine Spieler).
+shields.on_hive_fail = function(surface, position)
+  local platform = surface.platform
+  if not platform then return end
+  local gps = string.format("[gps=%d,%d,%s]", math.floor(position.x), math.floor(position.y), surface.name)
+  for _, f in pairs(fights()) do
+    local other = (f.a == platform and f.b) or (f.b == platform and f.a)
+    if other and other.valid then other.force.print({"nomad-hive.hive-shield-failed", platform.name, gps}) end
+  end
+end
+
+-- Lage eines Kampfs aus Sicht von `own` gegen `enemy` (Kampf-Fenster).
+function combat.fight_info(own, enemy)
+  local f = combat.fight_of(own, enemy)
+  if not (f and own.valid and enemy.valid) then return end
+  local info = {starts_in = math.max(0, math.ceil((f.starts_at - game.tick) / 60))}
+  local hub = enemy.hub
+  if hub and hub.valid then info.hub = hub.health / hub.max_health end
+  local entry = ships.get(enemy)
+  info.toughness = combat.toughness(entry)
+  info.turrets = enemy.surface.count_entities_filtered{type = TURRETS, force = enemy.force}
+  info.own_turrets = own.surface.count_entities_filtered{type = TURRETS, force = own.force}
+  local start = f.start_turrets and f.start_turrets[own.index] or info.own_turrets
+  info.lost = math.max(0, start - info.own_turrets)
+  if entry and entry.ends_at then info.withdraw = math.max(0, math.ceil((entry.ends_at - game.tick) / 60)) end
+  local def = entry and config.SHIPS[entry.kind] and config.SHIPS[entry.kind].boarding
+  if def then info.boarding = math.max(0, math.ceil((f.next_boarding - game.tick) / 60)) end
+  local gens = shields.generator_list(enemy)
+  if #gens > 0 then
+    info.shields_up, info.shields_down = 0, 0
+    for _, g in pairs(gens) do
+      if g.failed or not g.powered or g.buf <= 0 then info.shields_down = info.shields_down + 1
+      else info.shields_up = info.shields_up + 1 end
+    end
+  end
+  return info
 end
 
 return combat

@@ -44,8 +44,11 @@ local function producer(force)
   local col = here and sites.colony_at(sites.planet_of(here))
   if col then return col end
   -- Sonst eine der lebenden Mütter (User: „von den zwei Haupt-Hives kommen die Schiffe am Anfang“).
-  local mothers = sites.mothers()
-  if #mothers > 0 then return mothers[math.random(#mothers)] end
+  -- Nur wache Mütter (gestaffeltes Aufwachen); schläft noch jede, baut die erste (Gleba, mild).
+  local mothers, awake = sites.mothers(), {}
+  for _, m in pairs(mothers) do if sites.awake(m) then awake[#awake + 1] = m end end
+  if #awake > 0 then return awake[math.random(#awake)] end
+  if #mothers > 0 then return mothers[1] end
   for _, parent in ipairs(config.HIVE_ORDER) do
     if sites.alive(parent) then return parent end
   end

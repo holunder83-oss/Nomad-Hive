@@ -78,6 +78,7 @@ end)
 script.on_event(defines.events.on_research_finished, function(event)
   threat.on_research_finished(event)
   sites.on_research_finished(event)
+  invasions.on_research_finished(event)
 end)
 script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
 local died_filter = {}
@@ -137,9 +138,16 @@ end
 commands.add_command("nh-mission", {"nomad-hive.command-mission"}, function(command)
   local player = admin(command)
   if command.player_index and not player then return end
-  local m = sites.open_mission(command.parameter)  -- optional Missions-Art: /nh-mission werft
+  -- /nh-mission [art] [stufe 0–8] [planet], z. B. „/nh-mission 3 nauvis“ oder „/nh-mission werft 5 fulgora“
+  local kind, tier, planet
+  for word in (command.parameter or ""):gmatch("%S+") do
+    if tonumber(word) then tier = tonumber(word)
+    elseif game.planets[word] then planet = word
+    else kind = word end
+  end
+  local m = sites.open_mission(kind, tier, planet)
   local target = player and player.force or game
-  if m then target.print({"nomad-hive.command-mission-ok", {"space-location-name." .. sites.location(m)}})
+  if m then target.print({"nomad-hive.command-mission-ok", config.loc_name(sites.location(m))})
   else target.print({"nomad-hive.command-mission-none"}) end
 end)
 commands.add_command("nh-skip", {"nomad-hive.command-skip"}, function(command)
@@ -198,7 +206,7 @@ remote.add_interface("nomad-hive", {
     return ok
   end,
   outposts = function() return invasions.status() end,
-  open_mission = function(kind) return sites.open_mission(kind) end,
+  open_mission = function(kind, tier, planet) return sites.open_mission(kind, tier, planet) end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
   unlock_hive = function(force, parent)
@@ -206,6 +214,7 @@ remote.add_interface("nomad-hive", {
     sites.ensure(parent)
   end,
   site_status = function(parent) return sites.status(parent) end,
+  colony_status = function() return sites.colony_status() end,  -- Test: wache Mütter, Kolonieschiffe
   allies_status = function() return allies.status() end,
   -- Alle Kasernen der Force füllen: remote.call("nomad-hive", "fill_barracks", force_name, item?)
   fill_barracks = function(force, item) return allies.fill(game.forces[force or "player"], item) end,

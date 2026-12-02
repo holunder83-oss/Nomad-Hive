@@ -134,7 +134,35 @@ local function title(site) return {"nomad-hive-mission." .. site.base_kind} end
 
 -- Beute (User: „soll in den Hub fliegen“, „wie hebt man sie auf, wenn der Spieler nicht da ist?“):
 --   Schiff im Orbit → gelandeter T.H.U.D-Hub → Figur am Boden → sonst wartet sie im Orbit (scripts/loot-fly.lua).
+-- Stufen-Werte einer Mission (config.MISSION.scale, Zeile Stufe + 1); nil bei Missionen aus älteren Versionen
+-- (ohne Stufe → wie bisher, volle Stärke und Belohnung).
+local CLASSES = {"scout", "corvette", "frigate", "destroyer", "cruiser"}
+local CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5}
+function missions.scale(site)
+  local tier = site and site.tier
+  if not tier then return nil end
+  local sc = config.MISSION.scale
+  local i = math.max(1, math.min(tier + 1, #sc.reward))
+  return {tier = tier, cap = sc.class_cap[i], keep = sc.keep_turrets[i], reward = sc.reward[i],
+    kinds = sc.bonus_kinds[i], count = sc.bonus_count[i], quality_max = sc.quality_max[i]}
+end
+
+-- Hive-Beute (Kerne, Daten) mit dem Stufen-Faktor; mindestens 1.
+local HIVE_LOOT = {["nh-hive-core"] = true, ["nh-hive-data"] = true}
+function missions.scaled_loot(site, list)
+  local sc = missions.scale(site)
+  if not sc then return list end
+  local out = {}
+  for _, it in pairs(list or {}) do
+    local name, count = it.name or it[1], it.count or it[2]
+    if HIVE_LOOT[name] then count = math.max(1, math.floor(count * sc.reward + 0.5)) end
+    out[#out + 1] = {name = name, count = count, quality = it.quality or it[3]}
+  end
+  return out
+end
+
 local function deliver(parent, site, list)
+  list = missions.scaled_loot(site, list)
   local planet = missions.sites and missions.sites.planet_of(parent)
   local where = lootfly.deliver(site.surface, site.base_at or {x = 0, y = 0}, location(parent), planet, list,
     ships.is_target_force, {orbit_first = true})
@@ -165,13 +193,19 @@ function missions.bonus(site)
   if m.bonus then return m.bonus end
   local b = config.MISSION.bonus
   local out, taken = {}, {}
+  -- Nach Fortschritt (User: „am Anfang vielleicht nur 1 Stück, danach mehr“): Arten, Stück und beste Qualität je Stufe.
+  local sc = missions.scale(site)
+  local kinds = sc and sc.kinds or b and b.kinds
+  local count = sc and sc.count or b and b.count
+  local QORDER = {normal = 1, uncommon = 2, rare = 3, epic = 4, legendary = 5}
+  local qmax = sc and QORDER[sc.quality_max] or 5
   if b then
-    for _ = 1, math.random(b.kinds[1], b.kinds[2]) do
+    for _ = 1, math.random(kinds[1], kinds[2]) do
       local name = weighted(b.pool, function(n) return prototypes.item[n] and not taken[n] end)
       if not name then break end
       taken[name] = true
-      local quality = weighted(b.quality, function(q) return prototypes.quality[q] ~= nil end)
-      out[#out + 1] = {name = name, count = math.random(b.count[1], b.count[2]), quality = quality}
+      local quality = weighted(b.quality, function(q) return prototypes.quality[q] ~= nil and (QORDER[q] or 1) <= qmax end)
+      out[#out + 1] = {name = name, count = math.random(count[1], count[2]), quality = quality}
     end
   end
   m.bonus = out
@@ -180,9 +214,19 @@ end
 
 -- Schiffsart für ein orbit-Ziel.
 local function ship_kind(site, list)
+  local sc = missions.scale(site)
+  local cap = sc and CLASS_INDEX[sc.cap] or 5
   for _, e in ipairs(list) do
     if e == "@station" then return nil end
-    if e == "@type" then
+    local cls = type(e) == "string" and e:match("^class:(.+)$")
+    if e == "@type" and cap < CLASS_INDEX.destroyer then
+      -- Fremde Wachstationen sind stark (etwa Kreuzer): früh stattdessen ein Schiff der erlaubten Klasse.
+      local r = config.resolve("class:" .. CLASSES[cap])
+      if r then return r end
+    elseif cls and CLASS_INDEX[cls] and CLASS_INDEX[cls] > cap then
+      local r = config.resolve("class:" .. CLASSES[cap])
+      if r then return r end
+    elseif e == "@type" then
       local pool = {}
       local own = config.SHIPS[site.base_kind] and config.SHIPS[site.base_kind].station
       for name, def in pairs(config.SHIPS) do
@@ -347,6 +391,26 @@ local function begin_phase(parent, site)
 end
 
 -- Mission starten (nach dem Gründen des Orts). def.mission = Art.
+-- Früh weniger Geschütze (config.MISSION.scale.keep_turrets): zufällig entfernen (ohne Todes-Geister, die Drohnen
+-- bauen sie also nicht nach). Kasernen, Hangars und Depots bleiben – sie zählen fürs „Basis zerstört“.
+local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
+local function thin_defences(site)
+  local sc = missions.scale(site)
+  if not (sc and sc.keep < 1 and site.surface and site.surface.valid) then return end
+  local list = site.surface.find_entities_filtered{force = config.FORCE, type = DEFENDERS}
+  local keep_min = 2
+  local removed = 0
+  for i = #list, 1, -1 do
+    if #list - removed > keep_min and math.random() > sc.keep then
+      list[i].destroy()
+      removed = removed + 1
+    end
+  end
+  site.thinned = removed
+  -- Wachstum im selben Verhältnis begrenzen (sonst bauen die Drohnen die Basis in kurzer Zeit wieder voll).
+  if site.growth then site.growth.max = math.floor(site.growth.max * sc.keep) end
+end
+
 function missions.start(parent, site)
   local def = config.SHIPS[site.base_kind or ""]
   if not (def and def.mission and missions.TYPES[def.mission]) or site.mission then return end
@@ -373,6 +437,7 @@ function missions.start(parent, site)
       end
     end
   end
+  thin_defences(site)
   begin_phase(parent, site)
 end
 

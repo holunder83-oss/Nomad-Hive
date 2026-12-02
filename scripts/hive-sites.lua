@@ -12,6 +12,7 @@ local growth = require("scripts.hive-growth")
 local travel = require("scripts.hive-travel")
 local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
+local progress = require("scripts.progress")
 
 local sites = {}
 
@@ -83,10 +84,14 @@ local function build_station(parent, site)
   local kind
   local bdef = sites.is_mission(parent) and config.SHIPS[base_kind_of(parent, site) or ""]
   if bdef and bdef.station and config.SHIPS[bdef.station] then kind = bdef.station end  -- eigene Wachstation
+  -- Früh (Missions-Stufe) statt der starken eigenen Wachstation ein Schiff der erlaubten Klasse.
+  local sc = sites.is_mission(parent) and missions.scale(site)
+  if sc and ({scout = 1, corvette = 2, frigate = 3})[sc.cap] then kind = pick("class:" .. sc.cap) or kind end
   kind = kind or pick(seed_of(parent, "station"))
   if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
+  local loot = sc and missions.scaled_loot(site, config.STATION_LOOT) or config.STATION_LOOT
   site.station = ships.spawn(kind, sites.location(parent), nil,
-    {station = true, name = "Hive-Station " .. parent, loot = config.STATION_LOOT})
+    {station = true, name = "Hive-Station " .. parent, loot = loot})
   site.station_spawned = site.station ~= nil
 end
 
@@ -282,6 +287,7 @@ local function check_destroyed(parent, site)
   else
     site.free_at = game.tick + config.ticks(config.COLONY.cooldown)
   end
+  if sites.is_mission(parent) then loot = missions.scaled_loot(site, loot) end
   lootfly.deliver(surface, site.base_at, location, sites.planet_of(parent), loot, ships.is_target_force)
 end
 
@@ -506,9 +512,15 @@ function sites.colony_at(planet)
 end
 
 -- Alle Hives, die Schiffe bauen: lebende Mütter und Kolonien (Missionen nicht).
+-- Wache Mütter (gestaffeltes Aufwachen, colonize_tick).
+function sites.awake(m)
+  local st = storage.nh_colony
+  return st ~= nil and st.mothers ~= nil and st.mothers[m] ~= nil
+end
+
 function sites.producers()
   local out = {}
-  for _, m in pairs(config.MOTHERS) do if sites.alive(m) then out[#out + 1] = m end end
+  for _, m in pairs(config.MOTHERS) do if sites.alive(m) and sites.awake(m) then out[#out + 1] = m end end
   for _, parent in ipairs(config.SLOTS) do
     if sites.alive(parent) and not sites.is_mission(parent) then out[#out + 1] = parent end
   end
@@ -591,10 +603,11 @@ local function recycle(parent, site)
   data()[parent] = nil
 end
 
-local function found(parent, mother, role)
+local function found(parent, mother, role, tier)
   storage.nh_sites = storage.nh_sites or {}
   storage.nh_sites[parent] = storage.nh_sites[parent] or {}
   storage.nh_sites[parent].role = role or "colony"
+  storage.nh_sites[parent].tier = tier  -- Missionen: Stufe nach Fortschritt (missions.scale)
   local site = sites.ensure(parent)
   if site then site.mother = mother end
   return site
@@ -641,11 +654,18 @@ local function colonize_tick()
     local ms = st.mothers[m]
     if not ms then
       for _, f in pairs(forces()) do
-        -- Mütter sind aktiv, sobald die Hive eine Force entdeckt hat (Nomad: sofort, sonst ab dem ersten Abflug).
+        -- Mütter wachen gestaffelt auf (config.MOTHER_WAKE): Minuten nach der Entdeckung der Force (Nomad: Start,
+        -- sonst erster Abflug) und ab einer Fortschrittsstufe – der Haupt-Hive deutlich später als die Gleba-Mutter.
         if ships.discovered(f) then
-          ms = {next_at = game.tick + rand_minutes(cfg.first)}
-          st.mothers[m] = ms
-          break
+          st.discovered_at = st.discovered_at or {}
+          st.discovered_at[f.index] = st.discovered_at[f.index] or game.tick
+          local wake = config.MOTHER_WAKE[m] or {after = 0, tier = 0}
+          if game.tick >= st.discovered_at[f.index] + config.ticks(wake.after * 3600)
+            and progress.tier(f) >= (wake.tier or 0) then
+            ms = {next_at = game.tick + rand_minutes(cfg.first), woke = game.tick}
+            st.mothers[m] = ms
+            break
+          end
         end
       end
     end
@@ -750,8 +770,9 @@ local function mission_tick(forced)
     end
     return false
   end
+  local want = storage.nh_mission_force or {}
   for _, m in pairs(free_slots()) do
-    if reachable(m) then free[#free + 1] = m end
+    if reachable(m) and (not want.planet or sites.planet_of(m) == want.planet) then free[#free + 1] = m end
   end
   if open >= cfg.max_open or #free == 0 then return end
   local m = free[math.random(#free)]
@@ -760,7 +781,15 @@ local function mission_tick(forced)
     if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
     data()[m] = nil
   end
-  local site = found(m, nil, "mission")
+  -- Stufe: bester Fortschritt der Forces, die den Planeten haben, + Aufschlag des Planeten (config.MISSION.scale).
+  local seeing = {}
+  for _, f in pairs(forces()) do
+    if f.is_space_location_unlocked(sites.planet_of(m)) then seeing[#seeing + 1] = f end
+  end
+  local tier = progress.max(seeing) + (cfg.scale.planet_add[sites.planet_of(m)] or 0)
+  if want.tier then tier = want.tier end
+  tier = math.max(0, math.min(8, tier))
+  local site = found(m, nil, "mission", tier)
   if not site then return end
   missions.start(m, site)
   local def = site.base_kind and config.SHIPS[site.base_kind]
@@ -778,16 +807,18 @@ local function mission_tick(forced)
 end
 -- Befehl /nh-mission: sofort ein Hive-Signal öffnen (auch vor dem Erwachen der Mütter). Gibt den Ort zurück.
 -- `kind` (optional): Missions-Art (werft, labor, …).
-sites.open_mission = function(kind)
+sites.open_mission = function(kind, tier, planet)
   local st = colony_state()
   local before = {}
   for _, m in pairs(config.SLOTS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
   st.mission_at = game.tick
   local open = config.MISSION.max_open
   config.MISSION.max_open = 99  -- Befehl darf über die Höchstzahl hinaus
-  storage.nh_mission_want = kind
+  storage.nh_mission_want = kind ~= "" and kind or nil
+  storage.nh_mission_force = {tier = tier, planet = planet}  -- Befehl: feste Stufe und/oder Planet
   local ok, err = pcall(mission_tick, true)
   storage.nh_mission_want = nil
+  storage.nh_mission_force = nil
   config.MISSION.max_open = open
   if not ok then error(err) end
   for _, m in pairs(config.SLOTS) do
@@ -886,6 +917,7 @@ function sites.status(parent)
     growth = growth.status(site),
     role = sites.is_mother(parent) and "mother" or site.role or "colony",
     founded_at = site.founded_at,
+    tier = site.tier,
     base_at = site.base_at,
     surface = site.surface
   }

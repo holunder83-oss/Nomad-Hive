@@ -751,3 +751,52 @@
 - Truppen-Befehle headless geprüft für alle Arten (Soldat, Drohne, Auto, Panzer, Laserpanzer, Rifle, Terminator):
   Angriff + Wegpunkt, Halten, Patrouille, Wache, Auswahl nach Art, Einsteigen, Aussteigen. Fix: große Fahrzeuge fahren
   zum Einsteigen vor die Kaserne (vorher Weg in die Mitte → nie eingestiegen). Folgen nur im Spiel prüfbar.
+
+## Fortschritt statt fester Stufen (User, 2026-12-01: Balance-Runde Missionen, „im normalen Factorio ein Problem?“)
+- scripts/progress.lua: Fortschrittsstufe 0–8 je Force aus **hergestellten** Wissenschaftspaketen (≥ 50, alle
+  Oberflächen; Nomad erforscht vieles per Skript, deshalb nicht Forschungen): 1 grün, 2 blau/militär, 3 lila/gelb,
+  4 Weltraum, 5 ein / 6 drei Planetenpakete, 7 Kryo, 8 Promethium. Cache 5 min, fällt nie zurück.
+- **A Missionen nach Fortschritt:** Stufe beim Öffnen = bester Fortschritt der Forces mit dem Planeten +
+  MISSION.scale.planet_add (Fulgora/Aquilo +1), gespeichert in site.tier (alte Missionen ohne Stufe = volle Stärke).
+  Je Stufe: class_cap (Missions-Schiffe und Wachstation höchstens diese Klasse, „@type“-Stationen früh ersetzt),
+  keep_turrets (Geschütze zufällig entfernen, Wachstum im selben Verhältnis), reward (Hive-Kerne/-Daten inkl.
+  STATION/BASE_LOOT), Bonus-Gebäude (Arten/Stück/beste Qualität; Stufe 0–1: 1 Stück, höchstens „ungewöhnlich“).
+  Fenster zeigt „Stufe n“. /nh-mission [art] [stufe] [planet] bzw. Remote open_mission(kind, tier, planet).
+- **B Mütter wachen gestaffelt auf** (auch mit Nomad): config.MOTHER_WAKE – Gleba 60 min nach der Entdeckung,
+  Haupt-Hive 180 min + Fortschritt 6. Nur wache Mütter bauen (sites.awake/producers), Forschungs-Angriffe sonst von
+  Gleba. Headless (Nomad, Zeitraffer 60): Gleba nach 60 min, Haupt-Hive erst nach drei Planetenpaketen.
+- **C Überfälle mit Zufallsbeute** (config.EARLY_RAID + RAID_THEMES, invasions.early_tick), User: „länger, Beute nur
+  so weit wie selbst geforscht, Seltenheit bis legendär, möglichst viel Variation themenbasiert, gesunder Abstand,
+  Trigger-Techs“: ab 20–30 min nach Spielstart (auch vor der Entdeckung, ohne Nomad) das ganze Spiel, alle 45–75 min,
+  dazu nach Auslöser-Forschungen (selbst erforscht) in 3–6 min, nie näher als 20 min am letzten (Meldung
+  raid-triggered). Planet mit den meisten Gebäuden (≥ 20). Themen nach Fortschritt: Späher, Drohnenschwarm,
+  Droiden-Kommando (Robot Army), Fahrzeug-Kolonne, Flammen-Trupp, Panzerangriff (Fahrzeuge über veh.pick-Stil; fehlt der
+  Stil, entfällt das Thema). Kapseln/Einheiten wachsen mit dem Fortschritt. Alle tot → Beute: 1–2 Gegenstände aus
+  freigeschalteten Rezepten (ohne Recycling/Fässer/nh-), 70 % aus der Item-Gruppe des Themas, Qualität bis legendär,
+  per lootfly.deliver. Headless ohne Nomad: Beute erst Zahnräder/Brenner-Greifarme, später mehr; Droiden-, Drohnen-,
+  Späher- und Fahrzeug-Überfälle kommen.
+- Test-Falle: Erste Termine werden bei Tick 0 geplant – ein später per Remote gesetzter Zeitraffer gilt erst danach.
+
+## Schiffskampf verfeinert (2026-12-01, Skill /refine)
+- Fehler (committet): ohne Robot Army Absturz bei Tick 0 (allies.units_of filterte fehlende Untergruppe
+  nh-ally-droids); Schilde ließen tödliche Treffer durch (shields.on_damaged: jetzt ganz abgefangen, wenn der Schild
+  reicht; Leben danach ≤ Trefferschaden, da Factorio den Schaden nicht kappt und das Leben davor unbekannt ist).
+- **Wehrlos = Plündern + Abzug** (User-Entscheidung zu „keine Geschütze mehr“): Spielerschiff ohne Munitions-/
+  Lasertürme (3 s nach Kampfbeginn) → Hive nimmt config.PLUNDER_SHARE (20 %) jeder Sorte aus dem Hub, Enterer
+  verschwinden, Angreifer zieht ab. Stationen bleiben, legen die Beute in entry.loot (zurück beim Sieg) und greifen
+  die Force PLUNDER_SPARE (10 min) nicht an (entry.spare). Headless: Kreuzer gegen 12 Gatlings → Eisen 1000 → 800,
+  Schiff bleibt (vorher Hub von Enterern zerstört).
+- Hive-Hub-Zähigkeit je Klasse (config.HUB_TOUGHNESS, Schaden ÷ 1 … 4, Stationen 3), Leben vor tödlichem Treffer
+  in storage.nh_hub_hp. Headless: Fregatte fällt nach ~25 s und erst nach ihren Geschützen (vorher 15 s mit allen).
+- Hive-Schilde wirken (vorher Deko in 71 Entwürfen): starten voll, laden HIVE_SHIELD_REGEN (1 MJ/s) solange Strom
+  (Kraftwerk zerstört → Schilde weg), fangen auch Treffer am Hive-Hub ab, Kreise orange/grau für alle sichtbar,
+  Ausfall wird dem Gegner gemeldet (shields.on_hive_fail).
+- Zielwerkzeug: Raketen/Kanonen immer, Streufeuer zu AIM_SPRAY (30 %) auf markierte Ziele. Mörser trifft Hive-Hubs.
+- Kampf-Fenster jede Sekunde neu (combat.after_tick = gui.tick, ohne control.lua), im Gefecht Lage:
+  Feind-Hub-Balken (Tooltip Panzerung), Geschütze beider Seiten + eigene Verluste (f.start_turrets), Feind-Schilde,
+  Abzug, nächste Enterwelle, Countdown bis Feuer frei (combat.fight_info).
+- Alarm/Pin jede Sekunde je verbundenem Spieler nachgeholt (combat.alerts, f.pinned) – auch für spät Beitretende.
+- combat.on_damaged bricht ohne laufenden Kampf sofort ab; Randpunkt-Rechnung als edge(); hive_alive entfernt.
+- Im Spiel prüfen: Kampf-Fenster (Lage, Flackern beim Neuaufbau?), orange Hive-Schildkreise, Plünder-Meldung mit
+  Item-Symbolen, Zielwerkzeug mit Raketen. Balance der Hive-Schilde/Zähigkeit per /balance nachmessen.
+- Headless-Test dieser Sitzung: Scratchpad ctest, Port 34221, ohne Nomad.

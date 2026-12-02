@@ -339,6 +339,7 @@ local function mission_card(parent, player, name, st)
   local info = card.add{type = "flow", direction = "horizontal"}
   info.style.horizontal_spacing = 16
   colored(info, {"nomad-hive.win-buildings", st.base}, C_DIM)
+  if st.tier then colored(info, {"nomad-hive.win-mission-tier", st.tier}, C_HEAD) end
   colored(info, st.station and {"nomad-hive.win-station-up"} or {"nomad-hive.win-station-down"}, st.station and C_BAD or C_OK)
   if st.no_land then colored(info, {"nomad-hive.win-zone", st.no_land}, C_DIM) end
   if st.growth then colored(info, {"nomad-hive.win-growth", st.growth.modules, st.growth.max}, C_DIM) end

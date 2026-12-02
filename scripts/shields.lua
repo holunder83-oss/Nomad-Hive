@@ -54,7 +54,9 @@ local function generators(surface)
     cache = {until_tick = game.tick + 600, ids = {}}
     for _, e in pairs(surface.find_entities_filtered{name = "nh-shield-generator"}) do
       local id = e.unit_number
-      gens[id] = gens[id] or {entity = e, buf = 0, failed = false}
+      -- Hive-Schilde starten voll (sie haben keine Akkus, die vorher laden).
+      gens[id] = gens[id] or {entity = e, failed = false,
+        buf = e.force.name == config.FORCE and shields.capacity(e.force) or 0}
       cache.ids[#cache.ids + 1] = id
     end
     storage.shield_surfaces[surface.index] = cache
@@ -79,6 +81,15 @@ function shields.charge(platform)
   local gens = generators(surface)
   if #gens == 0 then return end
   local cap = shields.capacity(platform.force)
+  if platform.force.name == config.FORCE then
+    -- Hive-Schilde (vorher nur Deko): laden ohne Akkus, solange der Generator Strom hat – fällt das Kraftwerk,
+    -- fallen auch die Schilde.
+    for _, g in pairs(gens) do
+      if powered(g) then g.buf = math.min(cap, g.buf + config.HIVE_SHIELD_REGEN * config.FIRE_TICKS / 60) end
+      if g.failed and g.buf >= cap * config.SHIELD_RESTART then g.failed = false end
+    end
+    return
+  end
   local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
   local available = 0
   for _, b in pairs(batteries) do available = available + b.energy end
@@ -150,8 +161,12 @@ local function take(surface, force, position, amount)
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
     g.failed = true
-    force.print({"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
-      math.floor(g.entity.position.y), surface.name)})
+    if force.name == config.FORCE then
+      if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position) end
+    else
+      force.print({"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
+        math.floor(g.entity.position.y), surface.name)})
+    end
   end
   return amount - absorb
 end
@@ -235,10 +250,15 @@ end
 function shields.draw(platform)
   if not (platform.valid and platform.surface) then return end
   local r = shields.radius(platform.force)
+  -- Hive-Schilde sieht der Gegner (orange aktiv, grau ausgefallen), eigene nur die eigene Force (blau/rot).
+  local hive = platform.force.name == config.FORCE
   for _, g in pairs(generators(platform.surface)) do
     local ok = not g.failed and powered(g) and g.buf > 0
-    rendering.draw_circle{color = ok and {r = 0.2, g = 0.5, b = 1, a = 0.25} or {r = 1, g = 0.15, b = 0.1, a = 0.25},
-      radius = r, width = 3, target = g.entity, surface = platform.surface, forces = {platform.force},
+    local color
+    if hive then color = ok and {r = 1, g = 0.45, b = 0.1, a = 0.3} or {r = 0.4, g = 0.4, b = 0.4, a = 0.2}
+    else color = ok and {r = 0.2, g = 0.5, b = 1, a = 0.25} or {r = 1, g = 0.15, b = 0.1, a = 0.25} end
+    rendering.draw_circle{color = color,
+      radius = r, width = 3, target = g.entity, surface = platform.surface, forces = not hive and {platform.force} or nil,
       time_to_live = config.FIRE_TICKS + 2}
   end
 end

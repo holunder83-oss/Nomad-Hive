@@ -118,10 +118,19 @@ function veh.spawn(surface, pos, v, home, leash)
 end
 
 -- Ein paar Fahrzeuge auf einmal (Wachen einer Basis, Ausladen am Vorposten). Gibt die Einheiten zurück.
-function veh.spawn_many(surface, pos, count, bonus, home, leash)
+-- Gibt es Fahrzeuge in diesem Stil (Mod vorhanden)?
+function veh.has_style(style)
+  local filter = STYLES[style]
+  if not filter then return false end
+  local all = list()
+  for i, v in ipairs(all) do if filter(v, i, #all) and v.kind ~= "spider" then return true end end
+  return false
+end
+
+function veh.spawn_many(surface, pos, count, bonus, home, leash, style)
   local units = {}
   for _ = 1, count do
-    local e, is_unit = veh.spawn(surface, pos, veh.pick(bonus), home, leash)
+    local e, is_unit = veh.spawn(surface, pos, veh.pick(bonus, style), home, leash)
     if e and is_unit then units[#units + 1] = e end
   end
   return units

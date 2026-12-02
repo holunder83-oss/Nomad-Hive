@@ -171,6 +171,17 @@ local config = {
   -- Vorwarnung vor automatischen Kaempfen; Sichtweite der Anheftung unter der Minikarte (Felder).
   WARNING_TICKS = 10 * 60,
   PIN_DISTANCE = 40,
+  -- Schiffskampf verfeinert (2026-12-01):
+  -- Spielerschiff ohne Geschütze (Munitions-/Lasertürme): Hive hört auf, nimmt PLUNDER_SHARE jeder Sorte aus dem
+  -- Hub, holt ihre Enterer zurück und zieht ab (Stationen bleiben, greifen diese Force PLUNDER_SPARE Ticks nicht an).
+  PLUNDER_SHARE = 0.2,
+  PLUNDER_SPARE = 10 * 60 * 60,
+  -- Zähigkeit der Hive-Hubs je Klasse: Schaden am Hub wird durch diesen Wert geteilt (Hub-Prototyp hat 5000 Leben).
+  HUB_TOUGHNESS = {scout = 1, corvette = 1.5, frigate = 2, destroyer = 3, cruiser = 4, mission = 3, station = 3},
+  -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
+  HIVE_SHIELD_REGEN = 1000000,
+  -- Zielwerkzeug: Raketen/Kanonen nehmen markierte Ziele immer zuerst, Streufeuer zu diesem Anteil.
+  AIM_SPRAY = 0.3,
 
   -- Landesperrzone um eine Hive-Basis: weitestes Gebäude + NO_LAND_MARGIN Felder (nur weiche Landungen).
   NO_LAND_MARGIN = 30,
@@ -235,6 +246,34 @@ local config = {
   -- Mutter-Hives (User, 2026-11-29): nur diese beiden gibt es fest. Sie gründen Kolonien auf den übrigen
   -- Hive-Orten (nh-hive-<planet>, auch Nauvis). prod_bonus: Stufen extra für ihre Schiffe (sonst tier_bonus).
   MOTHERS = {"gleba", "prime"},
+  -- Mütter wachen gestaffelt auf (User, 2026-12-01: „der Aquilo-Hive soll später aufwachen“, auch mit Nomad):
+  -- Minuten nach der Entdeckung der Force, dazu eine Fortschrittsstufe (scripts/progress.lua: 6 = drei Planetenpakete).
+  MOTHER_WAKE = {gleba = {after = 60, tier = 0}, prime = {after = 180, tier = 6}},
+  -- Überfälle mit Zufallsbeute (User, 2026-12-01: „Invasionen am Anfang mit Zufallsbeute; die Beute höchstens so weit,
+  -- wie man selbst geforscht hat, außer Seltenheit, die bis legendär“): kleine Kapsel-Trupps auf den Planeten mit den
+  -- meisten Gebäuden, ab Spielbeginn (auch vor der Entdeckung) das ganze Spiel lang. Je Fortschrittsstufe
+  -- (scripts/progress.lua) `pods_per_tier` Kapseln mehr. Beute: `loot_kinds` zufällige Gegenstände aus Rezepten, die die
+  -- Force freigeschaltet hat (Gebäude 1–`building_max`, sonst bis `stack_part` eines Stapels), Qualität nach `quality`.
+  -- Abstand (User: „gesunder Abstand, vielleicht ein paar Trigger-Techs“): regulär alle `every` Minuten, dazu nach
+  -- `trigger_techs` (selbst erforscht) einer in `trigger_delay` Minuten – nie näher als `min_gap` am letzten.
+  -- Themen (User: „möglichst viel Variation, themenbasiert“): je Überfall eines aus RAID_THEMES ab seiner Stufe.
+  EARLY_RAID = {first = {20, 30}, every = {45, 75}, min_gap = 20, trigger_delay = {3, 6},
+    trigger_techs = {"military", "automation-2", "logistics-2", "oil-processing", "military-2", "advanced-circuit",
+      "electric-energy-distribution-1", "military-3", "space-platform", "rocket-silo"},
+    pods = {1, 2}, pods_per_tier = 0.5, units_per_tier = 0.3,
+    min_buildings = 20, loot_kinds = {1, 2}, building_max = 4, stack_part = 0.25, theme_loot = 0.7,
+    quality = {{"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}},
+  -- infantry = Hive-Soldaten, drones = Hive-Drohnen, vehicles = Fahrzeuge im Stil `style` (scripts/hive-vehicles.lua:
+  -- leicht, panzer, flammen, droiden = Robot Army). Fehlt der Stil (Mod nicht da), fällt das Thema aus.
+  -- loot = Item-Gruppe, aus der die Beute meist stammt (Rest beliebig aus den freigeschalteten Rezepten).
+  RAID_THEMES = {
+    {name = "scouts", min_tier = 0, weight = 10, infantry = {2, 3}, drones = {0, 1}, loot = "intermediate-products"},
+    {name = "swarm", min_tier = 1, weight = 7, drones = {3, 5}, loot = "logistics"},
+    {name = "droids", min_tier = 1, weight = 8, style = "droiden", vehicles = {2, 3}, loot = "combat"},
+    {name = "convoy", min_tier = 2, weight = 7, style = "leicht", vehicles = {1, 2}, infantry = {1, 2}, loot = "logistics"},
+    {name = "flames", min_tier = 2, weight = 6, style = "flammen", vehicles = {1, 2}, infantry = {1, 2}, loot = "production"},
+    {name = "armor", min_tier = 4, weight = 6, style = "panzer", vehicles = {2, 3}, drones = {1, 2}, loot = "combat"}
+  },
   -- Kolonien: erste 2–3 h nach dem Auftauchen der Mutter, danach 4–6 h Pause (Minuten, Zeitraffer gilt),
   -- Kolonieschiff steht `travel` im Orbit des Ziels (abfangbar), zerstörte Kolonie-Plätze sind `cooldown` gesperrt.
   -- Start klein (seed/station), wachsen mit den Baudrohnen. Entdecken: alle `scan_every` je versteckter Kolonie
@@ -256,6 +295,19 @@ local config = {
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
   LOOK = {prime = "vulcanus"},
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
+    -- Schwierigkeit und Belohnung nach Fortschritt (User, 2026-12-01): Stufe = höchster Fortschritt der Forces, die den
+    -- Planeten haben (scripts/progress.lua, 0–8) + Aufschlag je Planet. Je Stufe (Index Stufe + 1): stärkste Schiffs-
+    -- klasse der Missions-Schiffe (Wachstation darunter = Schiff dieser Klasse statt eigener Station), Anteil der
+    -- Geschütze, die stehen bleiben, Faktor auf Hive-Beute, Bonus-Gebäude (Arten, Stück, beste Qualität).
+    scale = {
+      planet_add = {nauvis = 0, vulcanus = 0, gleba = 0, fulgora = 1, aquilo = 1},
+      class_cap = {"scout", "scout", "corvette", "corvette", "frigate", "frigate", "destroyer", "cruiser", "cruiser"},
+      keep_turrets = {0.25, 0.35, 0.5, 0.6, 0.75, 0.9, 1, 1, 1},
+      reward = {0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5},
+      bonus_kinds = {{1, 1}, {1, 1}, {1, 2}, {1, 2}, {1, 3}, {2, 3}, {2, 3}, {2, 3}, {3, 3}},
+      bonus_count = {{1, 1}, {1, 1}, {1, 2}, {2, 2}, {2, 3}, {2, 3}, {2, 3}, {3, 4}, {3, 4}},
+      quality_max = {"uncommon", "uncommon", "rare", "rare", "epic", "epic", "legendary", "legendary", "legendary"}
+    },
     seed = {"class:frigate", "breaker", "raider"}, station = {"class:corvette", "scout"}, loot = {{name = "nh-hive-data", count = 20}},
     -- Bonus-Beute je Mission (User, 2026-11-30): `kinds` verschiedene Gebäude aus `pool` (Gewicht), je `count` Stück,
     -- jedes in zufälliger Qualität (Gewichte; nur Qualitäten, die es gibt). Beim Öffnen gewürfelt, im Fenster sichtbar.
