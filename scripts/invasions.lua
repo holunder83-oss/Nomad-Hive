@@ -111,7 +111,9 @@ local function nearest_structure(surface, from, radius, taken)
     if ships.is_target_force(force) then
       -- höchstens 400 je Suchring (große Basen): nicht exakt das nächste, aber nah genug und billig
       for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = force, limit = 400}) do
-        if e.valid and e.destructible and not MOBILE[e.type] and not (taken and e.unit_number and taken[e.unit_number]) then
+        -- nur Ziele mit Lebenspunkten (die fliegende Silo-Rakete z. B. ist zerstörbar, aber nicht angreifbar)
+        if e.valid and e.destructible and e.is_entity_with_health and not MOBILE[e.type]
+          and not (taken and e.unit_number and taken[e.unit_number]) then
           local dx, dy = e.position.x - from.x, e.position.y - from.y
           local d = dx * dx + dy * dy
           if not bd or d < bd then best, bd = e, d end
@@ -198,7 +200,12 @@ local function attack(surface, units, from, taken)
     group.set_command{type = defines.command.attack_area, destination = target.position, radius = 30,
       distraction = defines.distraction.by_anything}
   else
-    group.set_command{type = defines.command.attack, target = target, distraction = defines.distraction.by_enemy}
+    local ok = pcall(group.set_command, {type = defines.command.attack, target = target,
+      distraction = defines.distraction.by_enemy})
+    if not ok then
+      group.set_command{type = defines.command.attack_area, destination = target.position, radius = 20,
+        distraction = defines.distraction.by_anything}
+    end
   end
   group.start_moving()
   -- Trupp merken: Ziel und letzte Bewegung, damit regroup festhängende Trupps erkennt.
