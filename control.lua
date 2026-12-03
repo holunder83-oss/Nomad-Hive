@@ -46,6 +46,7 @@ script.on_configuration_changed(function()
   hive_force()
   -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
   if storage.nh_allies then storage.nh_allies.scanned = nil end
+  for _, f in pairs(game.forces) do allies.sync_vehicle_recipes(f) end
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
@@ -120,7 +121,9 @@ script.on_event(defines.events.on_research_finished, function(event)
   threat.on_research_finished(event)
   sites.on_research_finished(event)
   invasions.on_research_finished(event)
+  allies.sync_vehicle_recipes(event.research.force)
 end)
+script.on_event(defines.events.on_research_reversed, function(event) allies.sync_vehicle_recipes(event.research.force) end)
 script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
 local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end

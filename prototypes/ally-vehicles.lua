@@ -38,6 +38,23 @@ local function ammo_of(category)
 end
 
 local recipes = {}
+-- Forschung des Fahrzeugs selbst je Truppen-Rezept (User, 2026-12-03: „Fahrzeuge erst, wenn sie auch erforscht
+-- sind“). Das Skript (allies.sync_vehicle_recipes) schaltet ein Rezept nur frei, wenn diese Forschung UND
+-- „Kaserne: Fahrzeuge“ erforscht sind.
+local vehicle_tech = {}
+local function tech_for_item(item_name)
+  local producing = {}
+  for rname, r in pairs(data.raw.recipe) do
+    for _, res in pairs(r.results or {}) do
+      if res.name == item_name then producing[rname] = true end
+    end
+  end
+  for tname, t in pairs(data.raw.technology) do
+    for _, e in pairs(t.effects or {}) do
+      if e.type == "unlock-recipe" and producing[e.recipe] then return tname end
+    end
+  end
+end
 local protos = {}
 for car_name, car in pairs(data.raw.car) do
   local hive = data.raw.unit["nh-v-" .. car_name]
@@ -91,6 +108,7 @@ for car_name, car in pairs(data.raw.car) do
       hide_from_player_crafting = true
     }
     recipes[#recipes + 1] = {type = "unlock-recipe", recipe = name}
+    vehicle_tech[name] = tech_for_item(item.name) or false
   end
 end
 
@@ -129,6 +147,8 @@ if #droid_protos > 0 then
   data:extend{{type = "item-subgroup", name = "nh-ally-droids", group = "combat", order = "z-nh-allies-d"}}
   data:extend(droid_protos)
 end
+
+data:extend{{type = "mod-data", name = "nh-ally-vehicle-tech", data = vehicle_tech}}
 
 if #protos > 0 then
   table.sort(recipes, function(a, b) return a.recipe < b.recipe end)
