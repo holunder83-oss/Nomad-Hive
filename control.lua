@@ -109,6 +109,7 @@ script.on_event(defines.events.on_gui_opened, function(event)
   local player = game.get_player(event.player_index)
   if player then thudland.refresh(player) end
 end)
+script.on_event(defines.events.on_gui_selected_tab_changed, windows.on_tab_changed)
 script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
   if thudland.on_click(event) then return end

@@ -699,6 +699,15 @@ function windows.tick()
   end
 end
 
+-- Reiter gewechselt (User, 2026-12-03: „wenn man auf Missionen oder Satelliten drückt, wartet man manchmal 5 s“):
+-- der neue Reiter wurde erst beim nächsten 5-s-Takt gefüllt. Jetzt sofort.
+function windows.on_tab_changed(event)
+  local el = event.element
+  if not (el and el.valid and el.name == "pane") then return end
+  local player = game.get_player(event.player_index)
+  if player and player.gui.screen[MAIN] then refresh(player) end
+end
+
 function windows.on_click(event)
   if slotbar.on_click(event) then return true end
   local el = event.element
