@@ -557,13 +557,27 @@ local function rand_minutes(range) return config.ticks(math.random(range[1], ran
 -- Orbit zählen nicht – das Neuanlegen der Oberfläche trifft sie nicht; sonst blockierten geparkte Schiffe Plätze.)
 -- (User: „man wird plötzlich nach Nauvis zurückgeschickt“ – das Löschen einer Oberfläche schiebt alle Spieler dort
 -- nach Nauvis). Solche Plätze werden weder neu belegt noch zurückgesetzt; Trümmer (neutral) zählen nicht.
+-- Gelände-Gebäude, die das Spiel selbst dem Spieler gibt (Fulgora: Blitzableiter-Ruinen), zählen nicht.
+local WORLD_OWNED
+local function world_owned()
+  if not WORLD_OWNED then
+    WORLD_OWNED = {}
+    for name in pairs(prototypes.entity) do
+      if name:find("^fulgoran%-ruin") then WORLD_OWNED[#WORLD_OWNED + 1] = name end
+    end
+  end
+  return WORLD_OWNED
+end
+
 local function occupied(parent)
   local location = sites.location(parent)
   local planet = game.planets[location]
   local surface = planet and planet.surface
   for _, f in pairs(game.forces) do
-    if ships.is_target_force(f) then
-      if surface and surface.valid and surface.count_entities_filtered{force = f, limit = 1} > 0 then return true end
+    if ships.is_target_force(f) and surface and surface.valid then
+      local n = surface.count_entities_filtered{force = f}
+      if n > 0 and #world_owned() > 0 then n = n - surface.count_entities_filtered{force = f, name = world_owned()} end
+      if n > 0 then return true end
     end
   end
   if surface and surface.valid then
