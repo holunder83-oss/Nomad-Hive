@@ -38,6 +38,8 @@ for _, parent_name in pairs(HIVE_PLANETS) do
 
     -- Keine Beißer, Pentapoden oder Dämonen: die Bewohner sind der Hive.
     local mgs = hive.map_gen_settings
+    -- Keine Würmer (Vulkanus-„Zerstörer“ kommen über territory_settings, nicht über Autoplace; User, 2026-12-03)
+    if mgs then mgs.territory_settings = nil end
     if mgs then
       if mgs.autoplace_controls then
         mgs.autoplace_controls["enemy-base"] = nil
@@ -100,6 +102,8 @@ do
       prime.starmap_icon = nil
     end
     local mgs = prime.map_gen_settings
+    -- Keine Würmer (Vulkanus-„Zerstörer“ kommen über territory_settings, nicht über Autoplace; User, 2026-12-03)
+    if mgs then mgs.territory_settings = nil end
     local ent = mgs and mgs.autoplace_settings and mgs.autoplace_settings.entity and mgs.autoplace_settings.entity.settings
     if ent then
       for entity_name in pairs(ent) do
@@ -160,6 +164,8 @@ for _, near_name in pairs(SLOT_PLANETS) do
         planet.starmap_icon = nil
       end
       local mgs = planet.map_gen_settings
+      -- Keine Würmer (Vulkanus-„Zerstörer“ kommen über territory_settings, nicht über Autoplace; User, 2026-12-03)
+      if mgs then mgs.territory_settings = nil end
       if mgs then
         if mgs.autoplace_controls then
           mgs.autoplace_controls["enemy-base"] = nil

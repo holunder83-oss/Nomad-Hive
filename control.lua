@@ -47,6 +47,7 @@ script.on_configuration_changed(function()
   -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
   if storage.nh_allies then storage.nh_allies.scanned = nil end
   for _, f in pairs(game.forces) do allies.sync_vehicle_recipes(f) end
+  sites.clear_all_demolishers()
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.

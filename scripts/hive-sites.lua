@@ -1190,6 +1190,37 @@ function sites.status(parent)
   }
 end
 
+-- Vulkanus-Würmer („Zerstörer“) von Hive-Orten entfernen (User, 2026-12-03: „der erste leichte Außenposten ist
+-- umwühlt von Zerstörern“). Die Kopien der Planeten hatten die Revier-Einstellungen (territory_settings) noch;
+-- neue Oberflächen haben sie nicht mehr (prototypes/hive-planets.lua), bestehende werden hier bereinigt.
+function sites.clear_demolishers(surface)
+  if not (surface and surface.valid) then return 0 end
+  local n = 0
+  pcall(function()
+    local mgs = surface.map_gen_settings
+    if mgs.territory_settings then
+      mgs.territory_settings = nil
+      surface.map_gen_settings = mgs
+    end
+  end)
+  pcall(function()
+    for _, t in pairs(surface.get_territories()) do
+      for _, u in pairs(t.get_segmented_units()) do if u.valid then u.destroy() n = n + 1 end end
+      t.destroy()
+    end
+    for _, u in pairs(surface.get_segmented_units()) do
+      if u.valid and u.force.name ~= config.FORCE then u.destroy() n = n + 1 end
+    end
+  end)
+  return n
+end
+
+function sites.clear_all_demolishers()
+  for _, surface in pairs(game.surfaces) do
+    if surface.name:match("^nh%-hive%-") then sites.clear_demolishers(surface) end
+  end
+end
+
 -- Für das Missions-Fenster: alle Hive-Orte (Mütter und Plätze) mit Eintrag.
 function sites.list()
   local out = {}
