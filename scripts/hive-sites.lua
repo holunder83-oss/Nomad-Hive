@@ -179,8 +179,11 @@ local function build_base(parent, site)
       veh.pick(bonus, site.vehicles),
       at, site.no_land + config.DEFENCE.watch)
   end
+  -- Erst unsichtbar: sichtbar nur für Forces, die die Mitte der Basis kartiert haben (zone_tick). Vorher verriet der
+  -- Kreis in der Fernansicht die Lage der Basis (User, 2026-12-03: „sah die Basis manchmal auch ohne Satellit“).
   site.zone = rendering.draw_circle{surface = surface, target = at, radius = site.no_land,
-    color = {r = 0.8, g = 0.1, b = 0.1, a = 0.6}, width = 6, filled = false, draw_on_ground = true}
+    color = {r = 0.8, g = 0.1, b = 0.1, a = 0.6}, width = 6, filled = false, draw_on_ground = true, visible = false}
+  site.zone_seen = nil
   growth.init(surface, site, bonus)
 end
 
@@ -463,6 +466,29 @@ local AMMO_OF = {}  -- Turm-Name → Munition (Prototypen ändern sich zur Laufz
 
 -- Leistung (User, 2026-12-02): Mit acht Hive-Orten kostete dieser Durchlauf ~8 ms alle 5 s. Solange niemand die
 -- Basis angreift (defend findet kein Ziel, site.alerted leer), schießen ihre Geschütze nicht und sie kann nicht
+-- Landesperrzone nur den Forces zeigen, die die Basis-Mitte kartiert haben (Satellit, Radar, eigene Leute dort).
+local function zone_tick(site)
+  local z = site.zone
+  if not (z and z.valid and site.base_at and site.surface and site.surface.valid) then return end
+  local chunk = {math.floor(site.base_at.x / 32), math.floor(site.base_at.y / 32)}
+  local seen, key = {}, {}
+  for _, f in pairs(game.forces) do
+    if ships.is_target_force(f) and f.is_chunk_charted(site.surface, chunk) then
+      seen[#seen + 1] = f
+      key[#key + 1] = f.index
+    end
+  end
+  local k = table.concat(key, ",")
+  if site.zone_seen == k then return end
+  site.zone_seen = k
+  if #seen == 0 then
+    z.visible = false
+  else
+    z.forces = seen
+    z.visible = true
+  end
+end
+
 -- fallen: Munition dann nicht auffüllen, „zerstört?“ nur alle 30 s prüfen, Depots nur im Gebiet der Basis suchen.
 function sites.tick()
   travel.tick()
@@ -470,6 +496,7 @@ function sites.tick()
   sites.colony_tick()
   lootfly.pending_tick(ships.is_target_force)
   for parent, site in pairs(data()) do
+    zone_tick(site)
     guard_landing(parent, site)
     -- ruhige Basis: nur alle 15 s nach Angreifern sehen, im Gefecht alle 5 s
     if site.alerted or (site.defend_at or 0) <= game.tick then
