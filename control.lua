@@ -11,6 +11,7 @@ local mortar = require("scripts.mortar")
 local shields = require("scripts.shields")
 local threat = require("scripts.threat")
 local sites = require("scripts.hive-sites")
+local turretassist = require("scripts.turret-assist")
 local sats = require("scripts.satellites")
 local invasions = require("scripts.invasions")
 local windows = require("scripts.windows")
@@ -79,6 +80,8 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
     sats.tick()
   end
   if phase == 180 then timed("invasions", invasions.tick) end
+  -- Geschütze gegen Hive-Gebäude (nicht-militärische Ziele) alle 2 s, versetzt zu den 5-s-Aufgaben
+  if event.tick % 120 == 60 then timed("turrets", turretassist.tick) end
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
