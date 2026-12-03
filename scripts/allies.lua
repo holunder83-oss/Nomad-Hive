@@ -97,6 +97,23 @@ local function rescan(s, full)
   end
 end
 
+-- Fahrzeug-Truppen erst baubar, wenn „Kaserne: Fahrzeuge“ und die Forschung des Fahrzeugs selbst erforscht sind
+-- (mod-data nh-ally-vehicle-tech: Rezept → Forschung, false = Fahrzeug ohne Forschung). Die Forschung
+-- nh-ally-vehicles schaltet zuerst alle frei, das hier nimmt die noch nicht erforschten gleich wieder weg.
+function allies.sync_vehicle_recipes(force)
+  local md = prototypes.mod_data["nh-ally-vehicle-tech"]
+  if not (md and force and force.valid) then return end
+  local base = force.technologies["nh-ally-vehicles"]
+  local base_done = base and base.researched
+  for recipe, tech in pairs(md.data) do
+    local r = force.recipes[recipe]
+    if r then
+      local t = tech and force.technologies[tech]
+      r.enabled = base_done and (not tech or not t or t.researched) or false
+    end
+  end
+end
+
 local function garrison_count(b)
   local n = 0
   for _, c in pairs(b.garrison or {}) do n = n + c end
