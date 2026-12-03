@@ -1186,10 +1186,17 @@
    Einheiten, Kollisionsmaske ohne eigene Gebäude-Ebenen prüfen, Aussteigen nicht in/zwischen Gebäude
    (find_non_colliding_position mit größerem Radius, Rand des Landeplatzes), festhängende Truppen erkennen
    (keine Bewegung trotz Befehl) und freiteleportieren, Wegfindung (pathfind flags, radius).
-2. Lufttruppen: passende Mods suchen (Vulkanus-Gelände), dann einbauen.
-3. Truppen-Leiste: Knopf je einzelner Truppenart; „Halten“ = Position halten; neuer Befehl „Stopp“.
-4. Screenshots nötig: Gebäude „einen Block höher als die Textur“, Silo wirkt 4x4 statt 3x3.
-5. Satellit hat eine Mission „wieder direkt gefunden“ – klären, ob gewollt.
-6. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
+2. **Kasernen-Seltenheit wirkt im Spiel nicht** (User, 2026-12-04): Qualitäts-Forschung nh-ally-quality-n scheint
+   keine höheren Truppen zu liefern, und das Info-Feld unten im Kasernen-Fenster zeigt keinen Qualitäts-Bonus.
+   Vermutungen: Bonus ist reines Skript (b.q_up in allies.lua, wirkt erst beim Aussteigen/Einsteigen) → das Spiel
+   zeigt ihn nie an; force.is_quality_unlocked(next) verlangt freigeschaltete Qualität (ohne Qualitätsmodul-Forschung
+   nichts); headless kamen 4/24 „ungewöhnlich“. Lösung prüfen: echter Qualitäts-Effekt über die Kaserne (z. B.
+   effect_receiver.base_effect.quality je Stufe per Kasernen-Variante wie bei den Modulplätzen) → wirkt und wird
+   angezeigt; im Spiel nachmessen.
+3. Lufttruppen: passende Mods suchen (Vulkanus-Gelände), dann einbauen.
+4. Truppen-Leiste: Knopf je einzelner Truppenart; „Halten“ = Position halten; neuer Befehl „Stopp“.
+5. Screenshots nötig: Gebäude „einen Block höher als die Textur“, Silo wirkt 4x4 statt 3x3.
+6. Satellit hat eine Mission „wieder direkt gefunden“ – klären, ob gewollt.
+7. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
    Tresor-Text/Knopf, Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler.
-7. Veröffentlichung: Zip ohne test-ships/ und tools/, Beschreibung, Bild, Portal-Seite, Namensnennung CMA Graphics.
+8. Veröffentlichung: Zip ohne test-ships/ und tools/, Beschreibung, Bild, Portal-Seite, Namensnennung CMA Graphics.
