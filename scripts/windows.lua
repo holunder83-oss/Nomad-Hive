@@ -430,7 +430,10 @@ local function fill_missions(body, player)
       row.style.vertical_align = "center"
       row.style.horizontal_spacing = 10
       row.add{type = "label", caption = mark("done")}
-      local n = colored(row, {"nomad-hive-mission." .. e.kind}, nil, "default-bold")
+      local head = (e.type == "kolonie" or not (e.kind and config.SHIPS[e.kind] and config.SHIPS[e.kind].mission))
+        and {(e.type == "kolonie") and "nomad-hive.mission-colony-title" or "nomad-hive.mission-generic-title"}
+        or {"nomad-hive-mission." .. e.kind}
+      local n = colored(row, head, nil, "default-bold")
       n.style.width = 200
       local w = colored(row, {"nomad-hive.win-done-line", loc_name(e.parent), minutes(e.took), minutes(game.tick - e.done)}, C_DIM)
       w.style.width = 330

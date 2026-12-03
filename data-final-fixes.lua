@@ -18,3 +18,24 @@ for _, lab in pairs(data.raw.lab or {}) do
   end
   if space and not has then table.insert(inputs, "nh-hive-science-pack") end
 end
+
+-- Namen für unsichtbare Hilfs-Objekte (Geschosse, Strahlen, Satelliten-Auge, Silo-Anschlüsse …), damit nirgends
+-- „Unknown key“ erscheint (Karte, Schadensmeldungen, Editor). Sichtbare Gebäude haben eigene Texte.
+local HELPER_NAMES = {
+  ["nh-hive-power-core"] = {"entity-name.nh-hive-power-core"},
+  ["nh-drop-pod"] = {"entity-name.nh-drop-pod"},
+  ["nh-trade-pod"] = {"entity-name.nh-trade-pod"},
+  ["nh-silo-port-fuel"] = {"entity-name.nh-silo-port", {"fluid-name.thruster-fuel"}},
+  ["nh-silo-port-oxidizer"] = {"entity-name.nh-silo-port", {"fluid-name.thruster-oxidizer"}}
+}
+for _, kind in pairs{"projectile", "artillery-projectile", "beam", "stream", "radar", "electric-energy-interface",
+  "storage-tank"} do
+  for name, p in pairs(data.raw[kind] or {}) do
+    if name:find("^nh%-") and not p.localised_name then
+      p.localised_name = HELPER_NAMES[name]
+        or (name:find("^nh%-satellite%-eye") and {"entity-name.nh-satellite-eye"})
+        or ((kind == "projectile" or kind == "beam" or kind == "stream" or kind == "artillery-projectile")
+          and {"entity-name.nh-projectile"}) or nil
+    end
+  end
+end

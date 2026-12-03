@@ -99,6 +99,12 @@ local function schedule_invasion(force, invasion, hive, kind, prep, tech, idle, 
   force.play_sound{path = "utility/alert_destroyed"}
 end
 
+-- Name einer Forschung (Stufen-Forschungen wie „…-3“ haben keinen eigenen Locale-Schlüssel).
+local function tech_name(tech)
+  local p = prototypes.technology[tech]
+  return p and p.localised_name or tech
+end
+
 -- Angriff fuer `tech` der Force `force` einplanen.
 local function schedule(force, tech)
   local trig = config.TRIGGERS[tech]
@@ -118,7 +124,7 @@ local function schedule(force, tech)
   end
   local hive = producer(force)
   if not hive then
-    force.print({"nomad-hive.threat-no-hive", {"technology-name." .. tech}})
+    force.print({"nomad-hive.threat-no-hive", tech_name(tech)})
     return
   end
   local count = s.threat_count[force.index] or 0
@@ -132,7 +138,7 @@ local function schedule(force, tech)
   s.threat_count[force.index] = count + 1
   s.threats[#s.threats + 1] = {force = force.index, kind = kind, tech = tech, hive = hive, arrive = game.tick + prep,
     half = game.tick + math.floor(prep / 2), told_half = false, told_minute = prep <= 3600}
-  force.print({"nomad-hive.threat-started", {"technology-name." .. tech}, ship_name(kind),
+  force.print({"nomad-hive.threat-started", tech_name(tech), ship_name(kind),
     minutes_text(prep), hive_name(hive)})
   force.play_sound{path = "utility/alert_destroyed"}
 end

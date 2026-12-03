@@ -138,7 +138,9 @@ end
 -- Name der Mission (Locale aus dem Generator) für Meldungen.
 local function title(site)
   if site.mission and site.mission.type == "kolonie" then return {"nomad-hive.mission-colony-title"} end
-  return {"nomad-hive-mission." .. (site.base_kind or "?")}
+  local def = site.base_kind and config.SHIPS[site.base_kind]
+  if not (def and def.mission) then return {"nomad-hive.mission-generic-title"} end  -- Rückfall-Basis ohne Missionsname
+  return {"nomad-hive-mission." .. site.base_kind}
 end
 missions.title = title
 
@@ -544,7 +546,7 @@ local function finish(parent, site)
   site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
   if m.type == "kolonie" or more then return end
   storage.nh_mission_log = storage.nh_mission_log or {}
-  table.insert(storage.nh_mission_log, 1, {kind = site.base_kind, parent = parent, done = game.tick,
+  table.insert(storage.nh_mission_log, 1, {kind = site.base_kind, type = m.type, parent = parent, done = game.tick,
     took = game.tick - ((chain and chain.started) or m.started or game.tick), loot = list,
     legs = chain and chain.legs})
   while #storage.nh_mission_log > 12 do table.remove(storage.nh_mission_log) end

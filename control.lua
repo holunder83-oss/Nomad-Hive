@@ -253,7 +253,7 @@ commands.add_command("nh-hive-unlock", {"nomad-hive.command-hive-unlock"}, funct
     local parent = name:match("^nh%-hive%-(.+)$")
     if parent and (not wanted or wanted == parent) then
       player.force.unlock_space_location(name)
-      player.print({"nomad-hive.hive-unlocked", {"space-location-name." .. name}})
+      player.print({"nomad-hive.hive-unlocked", config.loc_name(name)})
       sites.ensure(parent)
     end
   end
