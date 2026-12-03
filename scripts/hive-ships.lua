@@ -2,6 +2,7 @@
 
 local config = require("scripts.config")
 local power = require("scripts.hive-power")
+local shipnames = require("scripts.ship-names")
 
 local ships = {}
 
@@ -114,10 +115,21 @@ function ships.build(surface, def, offset)
     end
   end
   surface.set_tiles(tiles, true, false, true, false)
+  -- Rezepte der Generator-Entwürfe ("u,v,rezept", Mitte des Gebäudes): Triebwerks-Treibstoff, Brecher, Munition …
+  local recipes = {}
+  for _, r in pairs(def.recipes or {}) do
+    local u, v, name = r:match("^([^,]+),([^,]+),(.+)$")
+    if name and prototypes.recipe[name] then
+      recipes[tostring(tonumber(u) + ox) .. "," .. tostring(tonumber(v) + oy)] = name
+      if force.recipes[name] then force.recipes[name].enabled = true end
+    end
+  end
   local poles, modded = {}, {}
   for _, p in pairs(parts) do
     local ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = p.direction,
       quality = p.quality, force = force, raise_built = false})
+    local recipe = ok and e and recipes[tostring(p.position[1]) .. "," .. tostring(p.position[2])]
+    if recipe then pcall(e.set_recipe, recipe) end
     if ok and e and e.type == "electric-pole" then poles[#poles + 1] = e end
     if ok and e and p.mod then modded[#modded + 1] = e end
   end
@@ -187,14 +199,14 @@ function ships.extent(def)
 end
 
 -- Hive-Schiff `kind` am Ort `location` erzeugen. `target_force`: wen es angreifen soll (Meldung).
--- `opts.station`: Wachstation eines Hive-Orts (bleibt, bis sie besiegt ist), `opts.name`: Plattformname.
+-- `opts.station`: Wachstation eines Hive-Orts (bleibt, bis sie besiegt ist), `opts.title`: Titel vor dem Eigennamen (sonst die Klasse, scripts/ship-names.lua).
 function ships.spawn(kind, location, target_force, opts)
   opts = opts or {}
   local def = config.SHIPS[kind]
   if not def then return end
   local force = hive()
   local planet = prototypes.space_location[location] and game.planets[location] and location or "nauvis"
-  local platform = force.create_space_platform{name = opts.name or ("Hive " .. kind), planet = planet,
+  local platform = force.create_space_platform{name = shipnames.make(kind, opts.title), planet = planet,
     starter_pack = "space-platform-starter-pack"}
   if not platform then return end
   platform.apply_starter_pack()

@@ -44,7 +44,24 @@ end
 
 -- Forschungen, die das Paket brauchen (1 je Einheit). Alle hängen über Schildgenerator bzw. Aufklärungssatellit
 -- an der Hive-Analyse.
-local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite"}
+-- Auto-Zielen (User, 2026-12-02): ohne diese Forschung feuern die Geschütze im Schiffskampf nur per Klick in der
+-- Gefechtsleiste. Icon: Geschützturm-Forschung + Hive-Daten unten links.
+local CHIP = "__space-age__/graphics/icons/quantum-processor.png"
+local CRYSTAL = "__space-age__/graphics/icons/promethium-asteroid-chunk.png"
+data:extend{{
+  type = "technology",
+  name = "nh-auto-targeting",
+  icons = {
+    {icon = "__base__/graphics/technology/gun-turret.png", icon_size = 256},
+    {icon = CHIP, icon_size = 64, scale = 0.8, shift = {-40, 40}, tint = {r = 0.85, g = 0.4, b = 1}, floating = true},
+    {icon = CRYSTAL, icon_size = 64, scale = 0.34, shift = {-29, 51}, tint = {r = 1, g = 0.35, b = 0.25}, floating = true}
+  },
+  effects = {{type = "nothing", effect_description = {"nomad-hive.effect-auto-targeting"}}},
+  prerequisites = {"nh-hive-analysis", "military-2"},
+  unit = {count = 200, ingredients = {{"automation-science-pack", 1}, {"logistic-science-pack", 1}}, time = 30}
+}}
+
+local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite", "nh-auto-targeting"}
 for _, kind in pairs{"nh-shield-capacity-", "nh-shield-radius-", "nh-sat-optics-", "nh-sat-drive-", "nh-sat-scan-",
   "nh-sat-signal-", "nh-sat-life-"} do
   for level = 1, 4 do USERS[#USERS + 1] = kind .. level end

@@ -29,8 +29,24 @@ local function nearest(surface, name, force, pos)
   return best
 end
 
+-- Kernkraft-Module glühen (User, 2026-12-03: „wenn Nuklearreaktoren spawnen, mach, dass sie 1000 Grad heiß sind“):
+-- Reaktor, Wärmerohre und Wärmetauscher auf 1000 °C. Ohne Brennstoff und ohne Wasser verbraucht nichts die Wärme,
+-- und alle haben 1000 °C als Höchstwert → die Temperatur bleibt.
+local HEAT_TYPES = {"reactor", "heat-pipe", "heat-interface"}
+local HOT = 1000
+
+local function heat_up(surface, force)
+  for _, e in pairs(surface.find_entities_filtered{type = HEAT_TYPES, force = force}) do
+    pcall(function() e.temperature = HOT end)
+  end
+  for _, e in pairs(surface.find_entities_filtered{name = "heat-exchanger", force = force}) do
+    pcall(function() e.temperature = HOT end)
+  end
+end
+
 -- Kerne fuer alle Turbinen/Generatoren der Force auf der Flaeche setzen (bereits versorgte werden uebersprungen).
 function power.setup(surface, force)
+  heat_up(surface, force)
   local have = {}
   for _, p in pairs(list()) do
     if p.gen.valid then have[p.gen.unit_number] = true end

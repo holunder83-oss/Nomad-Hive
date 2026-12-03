@@ -147,8 +147,16 @@ function veh.tick(find)
     else
       refill(e)
       local target = s.target
-      if not (target and target.valid) or not e.autopilot_destination then
-        target = find(e.surface, e.position)
+      if (not (target and target.valid) or not e.autopilot_destination) and (s.search_at or 0) <= game.tick then
+        -- Wachen suchen nur im Umkreis ihrer Leine (von der Spinne aus: Leine + Abstand zur Basis).
+        local max
+        if s.home then
+          local hx, hy = e.position.x - s.home.x, e.position.y - s.home.y
+          max = s.leash + math.sqrt(hx * hx + hy * hy)
+        end
+        target = find(e.surface, e.position, max)
+        -- nichts gefunden: 15 s Pause bis zur nächsten Suche
+        if not target then s.search_at = game.tick + 900 end
         if target and s.home then
           local dx, dy = target.position.x - s.home.x, target.position.y - s.home.y
           if dx * dx + dy * dy > s.leash * s.leash then target = nil end
@@ -178,11 +186,13 @@ local function depots_state()
   return storage.nh_depots
 end
 
-function veh.depot_tick(surface, bonus, home, leash, style)
+-- `area` (optional): nur dort suchen. Auf Spieler-Planeten nötig – die ganze Oberfläche abzusuchen kostete je
+-- Vorposten ~1 ms (Leistung, User 2026-12-02).
+function veh.depot_tick(surface, bonus, home, leash, style, area)
   local cfg = config.VEHICLES
   local out = {}
   local st = depots_state()
-  for _, d in pairs(surface.find_entities_filtered{name = "nh-vehicle-depot", force = config.FORCE}) do
+  for _, d in pairs(surface.find_entities_filtered{name = "nh-vehicle-depot", force = config.FORCE, area = area}) do
     local id = d.unit_number
     local ds = st[id]
     if not ds then

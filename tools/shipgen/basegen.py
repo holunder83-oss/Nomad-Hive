@@ -529,7 +529,7 @@ def pick_theme(kind, ch, master):
 def make_one(kind, planet, layout, theme, ch, master, report, label):
     seed = master.randrange(1 << 30)
     ship, attempts = generate_base(kind, planet, seed, layout, theme, ch)
-    for _ in range(10):
+    for _ in range(30):
         if ship:
             break
         seed = master.randrange(1 << 30)

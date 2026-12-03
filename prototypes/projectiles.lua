@@ -3,6 +3,7 @@
 
 -- Kugeln fliegen waagerecht aus der Richtung des Feindschiffs ueber das Schiff und treffen das erste
 -- Gebaeude auf ihrem Weg (Mauern am Rand fangen sie ab). Trifft eine nichts, fliegt sie ins Leere.
+local SPRAY_SALVO = 3
 local function shot(name, damage, kind)
   return {
     type = "projectile",
@@ -42,14 +43,14 @@ bolt.action = {
     type = "instant",
     target_effects = {
       {type = "create-entity", entity_name = "laser-bubble"},
-      {type = "damage", damage = {amount = 40, type = "laser"}}
+      {type = "damage", damage = {amount = 120, type = "laser"}}  -- 1 Blitz je Laserturm und Salve (vorher 3 × 40)
     }
   }
 }
 
 -- Farbige Blitze je Waffenart (User: „Animationen sind wichtig, damit man sieht, was was tut“):
 -- Plasma (Bob's Plasmatürme) groß und violett mit Einschlag, Tesla hellblau.
-local function tinted(name, tint, scale, effect, damage)
+local function tinted(name, tint, scale, effect, damage, damage_type)
   local b = table.deepcopy(bolt)
   b.name = name
   local function paint(anim)
@@ -62,7 +63,7 @@ local function tinted(name, tint, scale, effect, damage)
   paint(b.animation)
   b.action.action_delivery.target_effects = {
     {type = "create-entity", entity_name = effect},
-    {type = "damage", damage = {amount = damage, type = "laser"}}
+    {type = "damage", damage = {amount = damage, type = damage_type or "laser"}}
   }
   return b
 end
@@ -90,12 +91,86 @@ local targeting = {
   }
 }
 
+-- Feuer-Werkzeug (User, 2026-12-02: „erst Waffe auswählen, dann aufs Ziel klicken“): kommt in die Hand, wenn man
+-- in der Gefechtsleiste eine Waffe wählt; Klick auf ein Gebäude des Feindschiffs = Salve dorthin.
+local fire_control = table.deepcopy(targeting)
+fire_control.name = "nh-fire-control"
+fire_control.icon = nil
+fire_control.icons = {{icon = "__space-age__/graphics/icons/rocket-turret.png", icon_size = 64, tint = {r = 1, g = 0.45, b = 0.35}}}
+fire_control.order = "z[nomad-hive]-a[fire-control]"
+fire_control.select = {border_color = {r = 1, g = 0.25, b = 0.1}, cursor_box_type = "entity", mode = {"any-entity"}}
+fire_control.alt_select = {border_color = {r = 0.6, g = 0.6, b = 0.6}, cursor_box_type = "entity", mode = {"nothing"}}
+
 data:extend{
   bolt,
-  tinted("nh-plasma-bolt", {r = 0.8, g = 0.35, b = 1, a = 1}, 2, "explosion", 40),
-  tinted("nh-tesla-bolt", {r = 0.45, g = 0.85, b = 1, a = 1}, 1.2, "laser-bubble", 40),
+  fire_control,
+  -- Plasma = Schildbrecher: eigene Schadensart, die Schilde kosten plasma_shield-mal so viel (scripts/shields.lua)
+  {type = "damage-type", name = "nh-plasma"},
+  tinted("nh-plasma-bolt", {r = 0.8, g = 0.35, b = 1, a = 1}, 2, "explosion", 120, "nh-plasma"),
+  tinted("nh-pulse-bolt", {r = 1, g = 0.35, b = 0.6, a = 1}, 0.7, "laser-bubble", 50),
+  tinted("nh-tesla-bolt", {r = 0.45, g = 0.85, b = 1, a = 1}, 1.2, "laser-bubble", 120),
   targeting,
-  shot("nh-shot-firearm", 5),
-  shot("nh-shot-piercing", 8),
-  shot("nh-shot-uranium", 24)
+  -- Schaden je Kugel × SPRAY_SALVO (= config.COOLDOWN bullet 180 ÷ FIRE_TICKS 60): eine Salve hat so viele Kugeln
+  -- wie früher eine Sekunde, aber den Schaden von drei (weniger Geschosse auf einmal = weniger Ruckeln).
+  shot("nh-shot-firearm", 5 * SPRAY_SALVO),
+  shot("nh-shot-piercing", 8 * SPRAY_SALVO),
+  shot("nh-shot-uranium", 24 * SPRAY_SALVO)
 }
+
+-- Tesla-Kettenblitz im Schiffskampf (scripts/combat.lua tesla_chain): Space-Age-Strahlen ohne eigenen Schaden
+-- (den macht das Skript), nh-tesla-beam-start / nh-tesla-beam-bounce.
+for _, n in pairs{"chain-tesla-turret-beam-start", "chain-tesla-turret-beam-bounce"} do
+  local b = data.raw.beam and data.raw.beam[n]
+  if b then
+    local c = table.deepcopy(b)
+    c.name = n:gsub("^chain%-tesla%-turret", "nh-tesla")
+    c.action = nil
+    c.damage_interval = 1000
+    data:extend{c}
+  end
+end
+
+-- Salven-Geschosse (User, 2026-12-02: „10 Raketentürme = 10 Raketen“): je Turm und Salve genau ein Geschoss, das
+-- dafür den Schaden der ganzen Abklingzeit trägt. SALVO = config.COOLDOWN rocket/cannon-shell ÷ FIRE_TICKS (240/60).
+local SALVO = 4
+local function scale_damage(t, k)
+  if type(t) ~= "table" then return end
+  if t.type == "damage" and t.damage and t.damage.amount then t.damage.amount = t.damage.amount * k end
+  for _, v in pairs(t) do scale_damage(v, k) end
+end
+for _, name in pairs{"rocket", "explosive-rocket", "cannon-projectile", "explosive-cannon-projectile",
+  "uranium-cannon-projectile", "explosive-uranium-cannon-projectile"} do
+  local base = data.raw.projectile[name]
+  if base then
+    local p = table.deepcopy(base)
+    p.name = "nh-salvo-" .. name
+    p.hidden = true
+    scale_damage(p.action, SALVO)
+    scale_damage(p.final_action, SALVO)
+    -- Raketen = Flächenschaden (Waffen-Rollen, User 2026-12-03): zusätzlich Splitter im Umkreis um den Einschlag
+    if name == "rocket" or name == "explosive-rocket" then
+      local splash = {type = "area", radius = 3.5, force = "not-same", action_delivery = {type = "instant",
+        target_effects = {{type = "damage", damage = {amount = 240, type = "explosion"}}}}}
+      local boom = {type = "direct", action_delivery = {type = "instant",
+        target_effects = {{type = "create-entity", entity_name = "big-explosion"}}}}
+      if p.action and p.action.type then p.action = {p.action, splash, boom}
+      elseif p.action then table.insert(p.action, splash) table.insert(p.action, boom)
+      else p.action = {splash, boom} end
+    end
+    data:extend{p}
+  end
+end
+-- Nur Grafik: Raketen/Granaten fliegen auf dem eigenen Schiff vom Turm Richtung Gegner (Schuss sichtbar).
+for _, name in pairs{"rocket", "cannon-projectile"} do
+  local base = data.raw.projectile[name]
+  if base then
+    local p = table.deepcopy(base)
+    p.name = "nh-fx-" .. name
+    p.hidden = true
+    p.action = nil
+    p.final_action = nil
+    p.collision_box = nil
+    p.force_condition = nil
+    data:extend{p}
+  end
+end

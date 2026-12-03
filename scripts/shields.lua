@@ -74,6 +74,16 @@ local function powered(g)
   return g.entity.energy > 0
 end
 
+-- Aktive Schildgeneratoren einer Force auf der Fläche (nicht ausgefallen, Strom, Ladung). Der Hive-Hub ist erst
+-- angreifbar, wenn das 0 ist (User, 2026-12-03: „sonst ist es zu einfach“).
+function shields.active_count(surface, force)
+  local n = 0
+  for _, g in pairs(generators(surface)) do
+    if g.entity.force == force and not g.failed and g.buf > 0 and powered(g) then n = n + 1 end
+  end
+  return n
+end
+
 -- Jede Sekunde: Schiffsakku gleichmaessig auf die Generatoren verteilen.
 function shields.charge(platform)
   if not (platform.valid and platform.surface) then return end
@@ -150,14 +160,16 @@ local function cover(surface, force, position)
 end
 
 -- `amount` Schaden am Ort abfangen; gibt den Rest zurueck.
-local function take(surface, force, position, amount)
+-- `mult`: Schildkosten je Schadenspunkt × mult (Plasma = Schildbrecher).
+local function take(surface, force, position, amount, mult, fx_at)
   local g = cover(surface, force, position)
   if not g then return amount end
-  local absorb = math.min(amount, g.buf / config.SHIELD_JOULES)
-  g.buf = g.buf - absorb * config.SHIELD_JOULES
+  local cost = config.SHIELD_JOULES * (mult or 1)
+  local absorb = math.min(amount, g.buf / cost)
+  g.buf = g.buf - absorb * cost
   local st = stats(surface)
   st.hit_acc = st.hit_acc + absorb * config.SHIELD_JOULES
-  surface.create_entity{name = "nh-shield-hit", position = position}
+  surface.create_entity{name = "nh-shield-hit", position = fx_at or position}
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
     g.failed = true
@@ -169,6 +181,54 @@ local function take(surface, force, position, amount)
     end
   end
   return amount - absorb
+end
+
+-- Schildblase (User, 2026-12-03: „irgendwie blocken die Schilde die Kugeln nicht“): Vorher flog jedes Geschoss bis ans
+-- Gebäude und der Schaden wurde danach zurückgebucht – man sah keinen Schild. Jetzt prüft combat beim Abschuss, ob das
+-- Ziel unter einer Blase liegt, die den Treffer noch tragen kann. Dann zahlt der Schild sofort und das Geschoss endet
+-- am Rand der Blase (Einschlag und Schild-Blitz dort). Gibt den Punkt am Rand zurück, sonst nil.
+local DAMAGE
+local function projectile_damage(name)
+  if DAMAGE == nil then
+    local md = prototypes.mod_data and prototypes.mod_data["nh-proj-damage"]
+    DAMAGE = md and md.data or {}
+  end
+  return DAMAGE[name]
+end
+
+-- `share`: Anteil des Schadens, den der Schild zahlt (Streukugeln/Fehlschüsse ohne festes Ziel hätten oft nichts
+-- getroffen, config.SHIELD_LOOSE_SHARE).
+function shields.intercept(surface, attacker, from, to, projectile, share)
+  local platform = surface.platform
+  if not (platform and platform.force ~= attacker) then return nil end
+  local force = platform.force
+  local amount = projectile_damage(projectile)
+  if not amount then return nil end
+  amount = amount * (share or 1)
+  local to_p = {x = to.x or to[1], y = to.y or to[2]}
+  local g = cover(surface, force, to_p)
+  if not g then return nil end
+  local mult = projectile:find("plasma") and config.WEAPONS.plasma_shield or 1
+  if g.buf < amount * config.SHIELD_JOULES * mult then return nil end
+  -- Eintritt in den Kreis auf der Linie from → to
+  local c, r = g.entity.position, shields.radius(force)
+  local fx, fy = from.x or from[1], from.y or from[2]
+  local dx, dy = to_p.x - fx, to_p.y - fy
+  local len = math.sqrt(dx * dx + dy * dy)
+  if len < 0.01 then return nil end
+  dx, dy = dx / len, dy / len
+  local ox, oy = fx - c.x, fy - c.y
+  local b = ox * dx + oy * dy
+  local disc = b * b - (ox * ox + oy * oy - r * r)
+  local t = 0
+  if disc > 0 then t = math.max(0, -b - math.sqrt(disc)) end
+  local edge = {x = fx + dx * t, y = fy + dy * t}
+  take(surface, force, to_p, amount, mult, edge)
+  -- Kurzer Lichtblitz auf der Blase, für beide Seiten sichtbar
+  local hive = force.name == config.FORCE
+  rendering.draw_circle{surface = surface, target = edge, radius = 0.7, filled = true, time_to_live = 8,
+    color = hive and {r = 1, g = 0.5, b = 0.1, a = 0.5} or {r = 0.3, g = 0.6, b = 1, a = 0.5}}
+  return edge
 end
 
 -- Skript-Schaden (Railgun, Moerser) vorher vom Schild abziehen lassen.
@@ -193,17 +253,18 @@ function shields.on_damaged(event, in_fight)
   local platform = entity.surface.platform
   if not (platform and in_fight(platform)) then return end
   local amount = event.final_damage_amount
+  local mult = event.damage_type and event.damage_type.name == "nh-plasma" and config.WEAPONS.plasma_shield or 1
   if event.final_health <= 0 then
     -- Tödlicher Treffer (vorher ging er ganz am Schild vorbei): Die Lebenspunkte vor dem Treffer kennt man nicht
     -- (der Schaden wird nicht gekappt). Fängt der Schild den ganzen Treffer, überlebt das Gebäude mit höchstens
     -- so viel Leben, wie der Treffer hatte (≥ dem Leben davor); reicht der Schild nicht, zahlt er nichts.
     local g = cover(entity.surface, entity.force, entity.position)
-    if not (g and g.buf >= amount * config.SHIELD_JOULES) then return end
-    take(entity.surface, entity.force, entity.position, amount)
+    if not (g and g.buf >= amount * config.SHIELD_JOULES * mult) then return end
+    take(entity.surface, entity.force, entity.position, amount, mult)
     entity.health = math.min(entity.max_health, amount)
     return
   end
-  local rest = take(entity.surface, entity.force, entity.position, amount)
+  local rest = take(entity.surface, entity.force, entity.position, amount, mult)
   local restored = amount - rest
   if restored > 0 then entity.health = entity.health + restored end
 end

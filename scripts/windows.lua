@@ -9,6 +9,7 @@ local sites = require("scripts.hive-sites")
 local threat = require("scripts.threat")
 local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
+local slotbar = require("scripts.slot-bar")
 
 local windows = {}
 
@@ -274,11 +275,17 @@ local function mission_card(parent, player, name, st)
   top.add{type = "sprite-button", sprite = icon, style = "slot_button", enabled = false}
   local names = top.add{type = "flow", direction = "vertical"}
   names.style.vertical_spacing = 0
-  colored(names, st.mission and {"nomad-hive-mission." .. st.mission} or loc_name(name), C_HEAD, "default-large-bold")
+  local head = (pr and pr.type == "kolonie") and {"nomad-hive.mission-colony-title"}
+    or (st.mission and {"nomad-hive-mission." .. st.mission}) or loc_name(name)
+  colored(names, head, C_HEAD, "default-large-bold")
   local sub = {"", loc_name(name)}
   if pr then
     sub[#sub + 1] = "  ·  "
     sub[#sub + 1] = pr.done and {"nomad-hive.win-mission-done"} or {"nomad-hive.win-phase-of", math.min(pr.phase, pr.count), pr.count}
+    if pr.chain then
+      sub[#sub + 1] = "  ·  "
+      sub[#sub + 1] = {"nomad-hive.slot-bar-chain", pr.chain.leg, pr.chain.legs}
+    end
   end
   if st.founded_at then
     sub[#sub + 1] = "  ·  "
@@ -292,8 +299,16 @@ local function mission_card(parent, player, name, st)
       tags = {nh = "win_course", location = sites.location(name)}}
   end
   view_or_bearing(top, player, st)
+  if pr and not pr.done and st.role == "mission" then
+    top.add{type = "button", caption = {"nomad-hive.slot-bar-abort"}, tooltip = {"nomad-hive.slot-bar-abort-tooltip"},
+      style = "red_button", tags = {nh = "slot_abort", parent = name}}
+  end
   -- Lagebericht
-  if st.mission then wrap(colored(card, {"nomad-hive-mission-text." .. st.mission}, C_DIM)) end
+  if pr and pr.type == "kolonie" then
+    wrap(colored(card, {"nomad-hive.mission-colony-text"}, C_DIM))
+  elseif st.mission then
+    wrap(colored(card, {"nomad-hive-mission-text." .. st.mission}, C_DIM))
+  end
   if not pr then
     colored(card, {"nomad-hive.win-reward"}, C_OK)
     return
@@ -332,10 +347,15 @@ local function mission_card(parent, player, name, st)
   -- Belohnung und Lage
   local def = st.base_kind and config.SHIPS[st.base_kind]
   local final = {}
-  for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
-  for _, it in pairs(def and def.loot or {}) do final[#final + 1] = it end
-  for _, it in pairs(pr and pr.bonus or {}) do final[#final + 1] = it end
-  loot_row(card, final, {"nomad-hive.win-mission-reward"})
+  if pr.type == "kolonie" then
+    for _, it in pairs(config.BASE_LOOT) do final[#final + 1] = it end
+  else
+    for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
+    for _, it in pairs(def and def.loot or {}) do final[#final + 1] = it end
+    for _, it in pairs(pr and pr.bonus or {}) do final[#final + 1] = it end
+  end
+  loot_row(card, final, pr.chain and pr.chain.leg < pr.chain.legs and {"nomad-hive.win-chain-reward", pr.chain.legs}
+    or {"nomad-hive.win-mission-reward"})
   local info = card.add{type = "flow", direction = "horizontal"}
   info.style.horizontal_spacing = 16
   colored(info, {"nomad-hive.win-buildings", st.base}, C_DIM)
@@ -348,11 +368,18 @@ end
 local function fill_missions(body, player)
   local force = player.force
   local shown = {mother = {}, mission = {}, colony = {}}
+  local leftover = {}
   for _, name in pairs(sites.list()) do
     local st = sites.status(name)
     local running = st and st.progress and not st.progress.done
-    if st and (not st.destroyed or running) and force.is_space_location_unlocked(sites.location(name)) then
-      table.insert(shown[st.role], {name = name, st = st})
+    if st and force.is_space_location_unlocked(sites.location(name)) then
+      if running or (st.progress and not st.destroyed) then
+        table.insert(shown.mission, {name = name, st = st})
+      elseif not st.destroyed then
+        table.insert(shown[st.role], {name = name, st = st})
+      elseif st.role ~= "mother" and not st.wiped then
+        leftover[#leftover + 1] = {name = name, st = st}
+      end
     end
   end
   -- Missionen: aktive zuerst, dann nach Phase
@@ -372,6 +399,22 @@ local function fill_missions(body, player)
     colored(mb, {"nomad-hive.win-no-missions"})
   end
   for _, e in ipairs(shown.mission) do mission_card(mb, player, e.name, e.st) end
+  -- Erledigte Plätze, deren Oberfläche noch steht (User: „Planetenoberfläche löschen“)
+  if #leftover > 0 then
+    local lb = section(body, {"nomad-hive.win-head-leftover", #leftover})
+    for _, e in ipairs(leftover) do
+      local row = lb.add{type = "flow", direction = "horizontal"}
+      row.style.vertical_align = "center"
+      row.style.horizontal_spacing = 10
+      local n = colored(row, loc_name(e.name), nil, "default-bold")
+      n.style.width = 200
+      local fill = row.add{type = "empty-widget"}
+      fill.style.horizontally_stretchable = true
+      row.add{type = "button", style = "red_button", enabled = not e.st.wipe,
+        caption = e.st.wipe and {"nomad-hive.slot-bar-wipe-pending"} or {"nomad-hive.slot-bar-wipe"},
+        tooltip = {"nomad-hive.slot-bar-wipe-tooltip"}, tags = {nh = "slot_wipe", parent = e.name}}
+    end
+  end
   for _, role in ipairs{"colony", "mother"} do
     if #shown[role] > 0 then
       local b = section(body, {"nomad-hive.win-head-" .. role, #shown[role]})
@@ -642,6 +685,7 @@ function windows.open(player, tab)
 end
 
 function windows.tick()
+  slotbar.tick()
   for _, player in pairs(game.connected_players) do
     ensure_button(player)
     if player.gui.screen[MAIN] then
@@ -653,6 +697,7 @@ function windows.tick()
 end
 
 function windows.on_click(event)
+  if slotbar.on_click(event) then return true end
   local el = event.element
   local tags = el and el.valid and el.tags
   if not (tags and tags.nh) then return false end

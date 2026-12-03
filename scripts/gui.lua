@@ -7,6 +7,8 @@ local shields = require("scripts.shields")
 local threat = require("scripts.threat")
 local sats = require("scripts.satellites")
 local travel = require("scripts.hive-travel")
+local battlebar = require("scripts.battle-bar")
+local trader = require("scripts.trader")
 
 local gui = {}
 
@@ -60,6 +62,8 @@ function gui.build(player)
     inner.add{type = "label", caption = {"nomad-hive.gui-head-satellites"}, style = "caption_label"}
     inner.add{type = "button", caption = {"nomad-hive.win-open-sat", #report}, tags = {nh = "win_sat"}}
   end
+  local back = trader.return_in()
+  if back then inner.add{type = "label", caption = {"nomad-hive.trader-returns", back}} end
   local list = enemies_here(platform)
   inner.add{type = "label", caption = {"nomad-hive.gui-head-enemies"}, style = "caption_label"}
 
@@ -71,9 +75,11 @@ function gui.build(player)
     local row = inner.add{type = "flow", direction = "horizontal"}
     row.style.vertical_align = "center"
     local fighting = combat.fight_of(platform, enemy) ~= nil
+    local is_trader = trader.is_trader(enemy)
     local name = row.add{type = "label", caption = enemy.name, style = "bold_label"}
     name.style.minimal_width = 110
-    row.add{type = "label", caption = fighting and {"nomad-hive.gui-fighting"} or {"nomad-hive.gui-ready"}}
+    row.add{type = "label", caption = fighting and {"nomad-hive.gui-fighting"}
+      or is_trader and {"nomad-hive.gui-trader"} or {"nomad-hive.gui-ready"}}
     local spacer = row.add{type = "empty-widget"}
     spacer.style.horizontally_stretchable = true
     row.add{type = "button", caption = {"nomad-hive.gui-view"}, tags = {nh = "view", platform = enemy.index}}
@@ -81,8 +87,15 @@ function gui.build(player)
       row.add{type = "button", caption = {"nomad-hive.gui-aim"}, tooltip = {"nomad-hive.gui-aim-tooltip"},
         tags = {nh = "aim", platform = enemy.index}}
     end
+    if is_trader and not fighting then
+      row.add{type = "button", style = "green_button", caption = {"nomad-hive.gui-trade"},
+        tags = {nh = "trade", platform = enemy.index}}
+      row.add{type = "button", caption = {"nomad-hive.trader-dismiss"}, tooltip = {"nomad-hive.trader-dismiss-tooltip",
+        config.TRADER.recall[1], config.TRADER.recall[2]}, tags = {nh = "trader_dismiss"}}
+    end
     if not fighting then
       row.add{type = "button", style = "red_button", caption = {"nomad-hive.gui-attack"},
+        tooltip = is_trader and {"nomad-hive.gui-attack-trader"} or nil,
         tags = {nh = "attack", platform = enemy.index}}
     end
     local info = fighting and combat.fight_info(platform, enemy)
@@ -106,7 +119,10 @@ function gui.fight_box(parent, info)
     local bar = row.add{type = "progressbar", value = info.hub,
       tooltip = {"nomad-hive.gui-fight-hub-tooltip", string.format("%g", info.toughness)}}
     bar.style.horizontally_stretchable = true
-    bar.style.color = {r = 0.9, g = 0.2, b = 0.15}
+    bar.style.color = (info.hub_shielded or 0) > 0 and {r = 0.3, g = 0.55, b = 1} or {r = 0.9, g = 0.2, b = 0.15}
+    if (info.hub_shielded or 0) > 0 then
+      box.add{type = "label", caption = {"nomad-hive.gui-fight-hub-shielded", info.hub_shielded}}
+    end
   end
   box.add{type = "label", caption = {"nomad-hive.gui-fight-turrets", info.turrets, info.own_turrets, info.lost}}
   if info.shields_up then
@@ -121,6 +137,7 @@ end
 -- Jede Sekunde (aus combat.tick): offenes Kampf-Fenster neu füllen, solange der Hub geöffnet ist
 -- (neue Gegner, Kampfbeginn, Schildbalken und Lage erscheinen ohne erneutes Öffnen).
 function gui.tick()
+  battlebar.tick()
   for _, player in pairs(game.connected_players) do
     if player.gui.relative[NAME] then
       local opened = player.opened
@@ -162,12 +179,22 @@ function gui.on_click(event)
     if player then gui.build(player) end
     return
   end
+  if tags.nh == "bb_fire" or tags.nh == "bb_all" or tags.nh == "bb_view" then
+    if player then battlebar.on_click(event, player) end
+    return
+  end
+  if tags.nh == "trade" or tags.nh == "trader_buy" or tags.nh == "trader_close" or tags.nh == "trader_dismiss" then
+    if player then trader.on_click(event, player) end
+    return
+  end
   if tags.nh == "sat_control" then
     if player then sats.take_control(player, tags.location) end
     return
   end
   local enemy = platform_by_index(tags.platform)
   if not (player and enemy) then return end
+  -- „Zielen“ = alle Waffen wählen und Feuer-Werkzeug (Gefechtsleiste); ohne Kampf wie bisher Markier-Werkzeug.
+  if tags.nh == "aim" and battlebar.select_against(player, enemy) then return end
   if tags.nh == "view" or tags.nh == "aim" then
     player.force.chart_all(enemy.surface)
     player.set_controller{type = defines.controllers.remote, surface = enemy.surface, position = {0, 0}}

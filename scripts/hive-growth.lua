@@ -149,12 +149,28 @@ local function count_ghosts(surface, pos, size, kind)
   return surface.count_entities_filtered{area = area, type = kind, force = config.FORCE}
 end
 
+-- Endloses Wachstum (User, 2026-12-03: „langsamer bauen, aber nicht aufhören, bis man ihn besiegt – Hives und
+-- Koloniemissionen“): Mütter und Kolonien haben keine Obergrenze; der Abstand zwischen zwei Bauteilen wächst mit
+-- jedem Bauteil (config.GROWTH.endless). Missionen bleiben gedeckelt (g.max).
+local function endless(site) return site.role ~= "mission" end
+
+local function wait_ticks(site)
+  local g = site.growth
+  local e = config.GROWTH.endless
+  if g.endless then
+    local t = math.min(e.max_every, e.every * (1 + e.per_module * g.modules))
+    return math.floor(config.ticks(t) * (1 - 0.05 * g.bonus))
+  end
+  return math.floor(config.ticks(config.GROWTH.every) * (1 - 0.1 * g.bonus))
+end
+
 -- Basis bekommt Roboport, Lager und Drohnen (beim Bau der Hive-Basis).
 function growth.init(surface, site, bonus)
   local at = site.base_at
   local g = {modules = 0, max = config.GROWTH.max + config.GROWTH.max_per_tier * bonus, bonus = bonus,
     radius = site.no_land and (site.no_land - config.NO_LAND_MARGIN + 10) or 40, next_at = game.tick + config.ticks(config.GROWTH.first)}
   site.growth = g
+  g.endless = endless(site)
   hive().create_ghost_on_entity_death = true
   local pp = surface.find_non_colliding_position(PORT, at, 40, 1)
   local port = pp and surface.create_entity{name = PORT, position = pp, force = config.FORCE}
@@ -245,8 +261,12 @@ local function finish(surface, site)
     if site.zone and site.zone.valid then site.zone.radius = r end
   end
   g.current = nil
-  local wait = config.ticks(config.GROWTH.every)
-  g.next_at = game.tick + math.floor(wait * (1 - 0.1 * g.bonus))
+  g.next_at = game.tick + wait_ticks(site)
+  -- Mehr Bauteile = mehr Drohnen (sonst baut eine große Basis ihre Verluste nicht mehr nach)
+  if g.endless and g.modules % 4 == 0 and g.storage and g.storage.valid then
+    local port = surface.find_entities_filtered{name = PORT, force = config.FORCE, limit = 1}[1]
+    if port then port.insert{name = BOT, count = 5} end
+  end
 end
 
 -- Absicherung: Geister, die die Drohnen nach config.GROWTH.assist Ticks nicht gebaut haben (kommt vor: Fundament
@@ -287,6 +307,7 @@ end
 function growth.tick(surface, site)
   local g = site.growth
   if not g or site.destroyed then return end
+  if g.endless == nil then g.endless = endless(site) end  -- ältere Spielstände
   -- Generator-Bauteile laden (nach dem Laden eines Spielstands kann ein „gen:“-Bauteil schon im Bau sein).
   load_generated()
   if g.current and not MODULES[g.current.name] then
@@ -316,7 +337,7 @@ function growth.tick(surface, site)
       g.current = nil  -- hängt (z. B. kein Weg für die Drohnen): später neues Bauteil
       g.next_at = game.tick + config.ticks(config.GROWTH.every)
     end
-  elseif g.modules < g.max and game.tick >= g.next_at then
+  elseif (g.endless or g.modules < g.max) and game.tick >= g.next_at then
     start_module(surface, site)
   end
 end
@@ -333,7 +354,8 @@ end
 function growth.status(site)
   local g = site.growth
   if not g then return nil end
-  return {modules = g.modules, max = g.max, radius = g.radius, current = g.current and g.current.name,
+  return {modules = g.modules, max = g.endless and "∞" or g.max, radius = g.radius,
+    next_in = not g.current and g.next_at and math.max(0, g.next_at - game.tick) or nil, current = g.current and g.current.name,
     phase = g.current and g.current.phase, no_land = site.no_land}
 end
 

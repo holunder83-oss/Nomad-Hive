@@ -91,7 +91,7 @@ local function build_station(parent, site)
   if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
   local loot = sc and missions.scaled_loot(site, config.STATION_LOOT) or config.STATION_LOOT
   site.station = ships.spawn(kind, sites.location(parent), nil,
-    {station = true, name = "Hive-Station " .. parent, loot = loot})
+    {station = true, title = "Wachstation", loot = loot})
   site.station_spawned = site.station ~= nil
 end
 
@@ -459,6 +459,11 @@ local function migrate()
 end
 
 -- Alle 5 s: Landeplätze, Abwehr, Munition der Basis, Zerstörung, Sperren, Kolonien.
+local AMMO_OF = {}  -- Turm-Name → Munition (Prototypen ändern sich zur Laufzeit nicht)
+
+-- Leistung (User, 2026-12-02): Mit acht Hive-Orten kostete dieser Durchlauf ~8 ms alle 5 s. Solange niemand die
+-- Basis angreift (defend findet kein Ziel, site.alerted leer), schießen ihre Geschütze nicht und sie kann nicht
+-- fallen: Munition dann nicht auffüllen, „zerstört?“ nur alle 30 s prüfen, Depots nur im Gebiet der Basis suchen.
 function sites.tick()
   travel.tick()
   migrate()
@@ -466,24 +471,37 @@ function sites.tick()
   lootfly.pending_tick(ships.is_target_force)
   for parent, site in pairs(data()) do
     guard_landing(parent, site)
-    defend(parent, site)
-    if site.surface and site.surface.valid then growth.tick(site.surface, site) end
-    if site.surface and site.surface.valid and site.base_built and not site.destroyed then
-      veh.depot_tick(site.surface, def_of(parent).tier_bonus or 0, site.base_at,
-        (site.no_land or 60) + config.DEFENCE.watch, site.vehicles)
+    -- ruhige Basis: nur alle 15 s nach Angreifern sehen, im Gefecht alle 5 s
+    if site.alerted or (site.defend_at or 0) <= game.tick then
+      site.defend_at = game.tick + 900
+      defend(parent, site)
     end
-    check_destroyed(parent, site)
+    local surface = site.surface
+    local valid = surface and surface.valid
+    if valid then growth.tick(surface, site) end
+    if valid and site.base_built and not site.destroyed then
+      local at, r = site.base_at or {x = 0, y = 0}, (site.no_land or 60) + 20
+      veh.depot_tick(surface, def_of(parent).tier_bonus or 0, site.base_at,
+        (site.no_land or 60) + config.DEFENCE.watch, site.vehicles, {{at.x - r, at.y - r}, {at.x + r, at.y + r}})
+    end
+    if site.alerted or (site.check_at or 0) <= game.tick then
+      site.check_at = game.tick + 1800
+      check_destroyed(parent, site)
+    end
     if site.role == "mission" then
       -- Offene Missionen aus älteren Versionen bekommen ihre Phasen nachträglich.
       if not site.mission and not site.destroyed and site.base_built then missions.start(parent, site) end
       if site.mission then missions.tick(parent, site) end
     end
     try_lock(parent, site)
-    local surface = site.surface
-    if surface and surface.valid and not site.destroyed then
+    if valid and site.alerted and not site.destroyed then
       for _, t in pairs(surface.find_entities_filtered{type = "ammo-turret", force = config.FORCE}) do
-        local categories = t.prototype.attack_parameters.ammo_categories
-        local ammo = categories and config.HIVE_AMMO[categories[1]]
+        local ammo = AMMO_OF[t.name]
+        if ammo == nil then
+          local categories = t.prototype.attack_parameters.ammo_categories
+          ammo = categories and config.HIVE_AMMO[categories[1]] or false
+          AMMO_OF[t.name] = ammo
+        end
         if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
       end
       -- Reparaturtürme (Repair Turret) bekommen Reparaturpakete nach.
@@ -495,7 +513,6 @@ function sites.tick()
     end
   end
 end
-
 -- Lebt der Hive dieses Orts (auch unentdeckt)? Mütter von Anfang an bis zur Zerstörung, Kolonien ab Gründung.
 function sites.alive(parent)
   if not prototypes.space_location[sites.location(parent)] then return false end
@@ -617,6 +634,123 @@ local function recycle(parent, site)
   data()[parent] = nil
 end
 
+local function target_forces()
+  local out = {}
+  for _, f in pairs(game.forces) do if ships.is_target_force(f) then out[#out + 1] = f end end
+  return out
+end
+
+-- Ist jemand körperlich unten? Spieler (Figur, Fernansicht zählt nicht), Figuren, gelandete T.H.U.D-Hubs. Solange,
+-- wird die Oberfläche nicht gelöscht (game.delete_surface schöbe die Spieler nach Nauvis).
+local function people_on(surface)
+  if not (surface and surface.valid) then return false end
+  for _, player in pairs(game.players) do
+    if player.physical_surface == surface then return true end
+  end
+  for _, f in pairs(game.forces) do
+    if ships.is_target_force(f) then
+      if surface.count_entities_filtered{force = f, type = "character", limit = 1} > 0 then return true end
+      if prototypes.entity["thud-landed-hub"]
+        and surface.count_entities_filtered{force = f, name = "thud-landed-hub", limit = 1} > 0 then return true end
+    end
+  end
+  return false
+end
+
+-- Platz „fertig“: Basis zerstört, Mission erledigt oder abgebrochen.
+local function finished(site)
+  return site and (site.destroyed or (site.mission and site.mission.done)) and true or false
+end
+sites.finished = finished
+
+-- Oberfläche eines Platzes löschen (Eintrag bleibt bis zur Sperrzeit). Gibt true zurück, wenn gelöscht.
+local function wipe_now(parent, site)
+  local planet = game.planets[sites.location(parent)]
+  local surface = planet and planet.surface
+  if surface and people_on(surface) then return false end
+  if site.station and site.station.valid then ships.remove(site.station) end
+  if surface then
+    growth.shutdown(surface)
+    local ok, err = pcall(game.delete_surface, surface)
+    if not ok then log("[nomad-hive] Oberfläche " .. parent .. " nicht gelöscht: " .. tostring(err)) return false end
+  end
+  site.surface = nil
+  site.wipe = nil
+  site.wiped = true
+  site.lock_pending = true
+  return true
+end
+
+-- Knopf „Planetenoberfläche löschen“ (User, 2026-12-03): erst nach dem Sieg (oder Abbruch). Steht noch jemand unten,
+-- geschieht es, sobald alle abgehoben sind. Gibt "done", "later" oder einen Grund zurück.
+function sites.wipe(parent, force)
+  local site = data()[parent]
+  if not site then return "none" end
+  if not finished(site) then return "running" end
+  if site.wiped then return "done" end
+  site.wipe = true
+  if wipe_now(parent, site) then
+    if force then force.print({"nomad-hive.slot-wiped", config.loc_name(sites.location(parent))}) end
+    return "done"
+  end
+  if force then force.print({"nomad-hive.slot-wipe-later", config.loc_name(sites.location(parent))}) end
+  return "later"
+end
+
+-- Knopf „Mission abbrechen“ (User, 2026-12-03: „Hive rächt sich“): Mission endet ohne Belohnung, Wachschiffe und
+-- Basis verschwinden mit der Oberfläche (sobald niemand mehr unten ist), die Hive schickt ein Racheschiff.
+-- Kolonien lassen sich nicht abbrechen (die muss man zerstören). Gibt "ok" oder einen Grund zurück.
+function sites.abort(parent, force)
+  local site = data()[parent]
+  local m = site and site.mission
+  if not m or site.role ~= "mission" then return "none" end
+  if finished(site) then return "finished" end
+  m.done = game.tick
+  m.aborted = true
+  site.destroyed = true
+  site.chain = nil
+  site.free_at = game.tick + config.ticks(config.MISSION.abort_cooldown * 3600)
+  -- Missions-Schiffe im Orbit ziehen ab
+  for _, st in pairs(m.state or {}) do
+    for _, o in ipairs(st) do
+      for _, p in pairs(o.platforms or {}) do if p and p.valid then ships.remove(p) end end
+    end
+  end
+  if site.zone and site.zone.valid then site.zone.destroy() end
+  if site.surface and site.surface.valid then growth.shutdown(site.surface) end
+  site.wipe = true
+  wipe_now(parent, site)
+  local name = missions.title(site)
+  for _, f in pairs(target_forces()) do
+    if f.is_space_location_unlocked(sites.location(parent)) then
+      f.print({"nomad-hive.mission-aborted", name, config.loc_name(sites.location(parent))})
+    end
+  end
+  if sites.on_abort and force then sites.on_abort(force, site.tier or 0, parent) end
+  return "ok"
+end
+
+-- Alle 5 s: Oberflächen fertiger Plätze aufräumen (User: „1–3 nur da, wenn wirklich gebraucht“). Ausdrücklich
+-- bestellt (Knopf/Abbruch) → sobald niemand unten ist; sonst automatisch, wenn auch keine Spieler-Sachen unten stehen.
+local function cleanup_tick()
+  for parent, site in pairs(data()) do
+    if not sites.is_mother(parent) and finished(site) and not site.wiped then
+      if site.wipe then
+        if wipe_now(parent, site) then
+          for _, f in pairs(target_forces()) do
+            if f.is_space_location_unlocked(sites.location(parent)) then
+              f.print({"nomad-hive.slot-wiped", config.loc_name(sites.location(parent))})
+            end
+          end
+        end
+      elseif not site.lock_pending and not occupied(parent) then
+        wipe_now(parent, site)
+        site.lock_pending = nil
+      end
+    end
+  end
+end
+
 local function found(parent, mother, role, tier)
   storage.nh_sites = storage.nh_sites or {}
   storage.nh_sites[parent] = storage.nh_sites[parent] or {}
@@ -624,6 +758,8 @@ local function found(parent, mother, role, tier)
   storage.nh_sites[parent].tier = tier  -- Missionen: Stufe nach Fortschritt (missions.scale)
   local site = sites.ensure(parent)
   if site then site.mother = mother end
+  -- Kolonie = Mission „Kolonie zerstören“ (User, 2026-12-03): sichtbar für alle mit dem Planeten (reveal_missions)
+  if site and (role or "colony") == "colony" then missions.start(parent, site, "kolonie") end
   return site
 end
 
@@ -645,7 +781,18 @@ end
 local function radar_chance(force, planet)
   local cfg = config.COLONY
   local surface = game.surfaces[sites.planet_of(planet)]
-  local radars = surface and surface.valid and surface.count_entities_filtered{type = "radar", force = force} or 0
+  -- Zählung über den ganzen Planeten ist teuer (~15 ms auf großen Karten): 30 min gemerkt (Leistung, 2026-12-02).
+  local radars = 0
+  if surface and surface.valid then
+    storage.nh_radar_count = storage.nh_radar_count or {}
+    local k = surface.index .. "|" .. force.index
+    local rc = storage.nh_radar_count[k]
+    if not rc or game.tick >= rc.until_tick then
+      rc = {n = surface.count_entities_filtered{type = "radar", force = force}, until_tick = game.tick + 30 * 3600}
+      storage.nh_radar_count[k] = rc
+    end
+    radars = rc.n
+  end
   local bonus = 0
   for i = 1, 2 do
     local t = force.technologies["nh-sat-signal-" .. i]
@@ -705,7 +852,7 @@ local function colonize_tick()
       if #slots > 0 then
         local parent = slots[math.random(#slots)]
         local kind = pick(cfg.ship)
-        local p = kind and ships.spawn(kind, sites.location(parent), nil, {invader = true, name = "Hive-Kolonieschiff " .. m})
+        local p = kind and ships.spawn(kind, sites.location(parent), nil, {invader = true, title = "Kolonieschiff"})
         if p then
           st.ships[p.index] = {platform = p, parent = parent, mother = m, land_at = game.tick + config.ticks(cfg.travel),
             told = {}}
@@ -735,10 +882,26 @@ local function running_mission(site)
   return site and site.founded and site.role == "mission" and not (site.mission and site.mission.done)
     and not (site.destroyed and not site.mission)
 end
+-- Laufende Kolonie (Mission „Kolonie zerstören“)
+local function running_colony(site)
+  return site and site.founded and site.role ~= "mission" and not site.destroyed
+end
 
 local function reveal_missions()
   for _, m in pairs(config.SLOTS) do
     local site = data()[m]
+    -- Kolonien aus älteren Versionen (versteckt, ohne Mission) bekommen ihre Mission nachträglich
+    if running_colony(site) and not site.mission and site.base_built then missions.start(m, site, "kolonie") end
+    if running_colony(site) then
+      local location = sites.location(m)
+      for _, f in pairs(forces()) do
+        if f.is_space_location_unlocked(sites.planet_of(m)) and not f.is_space_location_unlocked(location) then
+          f.unlock_space_location(location)
+          f.print({"nomad-hive.colony-mission-opened", config.loc_name(location)})
+          f.play_sound{path = "utility/new_objective"}
+        end
+      end
+    end
     if running_mission(site) then
       local location = sites.location(m)
       for _, f in pairs(forces()) do
@@ -790,11 +953,6 @@ local function mission_tick(forced)
   end
   if open >= cfg.max_open or #free == 0 then return end
   local m = free[math.random(#free)]
-  if data()[m] then
-    local planet = game.planets[sites.location(m)]
-    if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
-    data()[m] = nil
-  end
   -- Stufe: bester Fortschritt der Forces, die den Planeten haben, + Aufschlag des Planeten (config.MISSION.scale).
   local seeing = {}
   for _, f in pairs(forces()) do
@@ -803,8 +961,39 @@ local function mission_tick(forced)
   local tier = progress.max(seeing) + (cfg.scale.planet_add[sites.planet_of(m)] or 0)
   if want.tier then tier = want.tier end
   tier = math.max(0, math.min(8, tier))
+  -- Kette über mehrere Planeten (User, 2026-12-03: „Vulkanus 1 → Gleba 3 → Fulgora 2“): Länge nach Gewicht, ab
+  -- chain.min_tier; nie länger als Planeten erreichbar sind. Die weiteren Plätze erscheinen erst nacheinander.
+  local legs = 1
+  if want.legs then
+    legs = want.legs
+  elseif tier >= cfg.chain.min_tier then
+    local total = 0
+    for _, w in pairs(cfg.chain.weights) do total = total + w[2] end
+    local r = math.random() * total
+    for _, w in pairs(cfg.chain.weights) do
+      r = r - w[2]
+      if r <= 0 then legs = w[1] break end
+    end
+  end
+  local planets = {}
+  for _, slot in pairs(config.SLOTS) do if reachable(slot) then planets[sites.planet_of(slot)] = true end end
+  local np = 0
+  for _ in pairs(planets) do np = np + 1 end
+  legs = math.max(1, math.min(legs, np))
+  sites.open_at(m, tier, legs > 1 and {legs = legs, leg = 1, planets = {sites.planet_of(m)}, started = game.tick} or nil)
+end
+
+-- Mission auf Platz `m` öffnen: alte Oberfläche weg, Basis gründen, Phasen starten, für Forces mit dem Planeten
+-- freischalten. `chain`: Kette, zu der dieser Abschnitt gehört (sonst nil).
+function sites.open_at(m, tier, chain)
+  if data()[m] then
+    local planet = game.planets[sites.location(m)]
+    if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+    data()[m] = nil
+  end
   local site = found(m, nil, "mission", tier)
   if not site then return end
+  site.chain = chain
   missions.start(m, site)
   local def = site.base_kind and config.SHIPS[site.base_kind]
   for _, f in pairs(forces()) do
@@ -815,13 +1004,46 @@ local function mission_tick(forced)
         f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
           {"nomad-hive-mission-text." .. site.base_kind}})
       end
+      if chain then f.print({"nomad-hive.mission-chain-info", chain.leg, chain.legs}) end
       f.play_sound{path = "utility/new_objective"}
     end
   end
+  return site
 end
+
+-- Nächster Abschnitt einer Kette (missions.finish): freier, erreichbarer Platz, möglichst auf einem Planeten, auf dem
+-- die Kette noch nicht war. Gibt den neuen Platz zurück (nil = keiner frei, Kette endet).
+function sites.next_leg(parent, site)
+  local chain = site.chain
+  local function reachable(m)
+    for _, f in pairs(forces()) do
+      if f.is_space_location_unlocked(sites.planet_of(m)) then return true end
+    end
+    return false
+  end
+  local fresh, any = {}, {}
+  local been = {}
+  for _, pl in pairs(chain.planets or {}) do been[pl] = true end
+  for _, m in pairs(free_slots()) do
+    if m ~= parent and reachable(m) then
+      any[#any + 1] = m
+      if not been[sites.planet_of(m)] then fresh[#fresh + 1] = m end
+    end
+  end
+  local list = #fresh > 0 and fresh or any
+  if #list == 0 then return nil end
+  local m = list[math.random(#list)]
+  local planets = {}
+  for _, pl in pairs(chain.planets or {}) do planets[#planets + 1] = pl end
+  planets[#planets + 1] = sites.planet_of(m)
+  local new = sites.open_at(m, site.tier, {legs = chain.legs, leg = chain.leg + 1, planets = planets,
+    started = chain.started})
+  return new and m or nil
+end
+
 -- Befehl /nh-mission: sofort ein Hive-Signal öffnen (auch vor dem Erwachen der Mütter). Gibt den Ort zurück.
 -- `kind` (optional): Missions-Art (werft, labor, …).
-sites.open_mission = function(kind, tier, planet)
+sites.open_mission = function(kind, tier, planet, legs)
   local st = colony_state()
   local before = {}
   for _, m in pairs(config.SLOTS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
@@ -829,7 +1051,7 @@ sites.open_mission = function(kind, tier, planet)
   local open = config.MISSION.max_open
   config.MISSION.max_open = 99  -- Befehl darf über die Höchstzahl hinaus
   storage.nh_mission_want = kind ~= "" and kind or nil
-  storage.nh_mission_force = {tier = tier, planet = planet}  -- Befehl: feste Stufe und/oder Planet
+  storage.nh_mission_force = {tier = tier, planet = planet, legs = legs}  -- Befehl: Stufe, Planet, Kettenlänge
   local ok, err = pcall(mission_tick, true)
   storage.nh_mission_want = nil
   storage.nh_mission_force = nil
@@ -886,6 +1108,7 @@ function sites.colony_tick()
   if game.tick % 1800 < 300 then mother_reveal_tick() end
   colonize_tick()
   mission_tick()
+  cleanup_tick()
   for parent, site in pairs(data()) do
     if site.destroyed and not sites.is_mother(parent) then recycle(parent, site) end
   end
@@ -933,7 +1156,10 @@ function sites.status(parent)
     founded_at = site.founded_at,
     tier = site.tier,
     base_at = site.base_at,
-    surface = site.surface
+    surface = site.surface,
+    chain = site.chain,
+    wipe = site.wipe,
+    wiped = site.wiped
   }
 end
 
@@ -968,6 +1194,23 @@ function sites.mission_overview()
   end
   return {open = open, max = config.MISSION.max_open,
     next_in = (#sites.mothers() > 0 and next(st.mothers) ~= nil and st.mission_at) and math.max(0, st.mission_at - game.tick) or nil}
+end
+
+-- Test: aktuelle Phase einer Mission sofort als erfüllt markieren (Ziele erledigt, Basis gilt bei "base" als zerstört).
+function sites.debug_finish_phase(parent)
+  local site = data()[parent]
+  local m = site and site.mission
+  if not m or m.done then return false end
+  for _, o in ipairs(m.state[m.phase] or {}) do o.done = true end
+  for _, obj in ipairs(missions.TYPES[m.type][m.phase] or {}) do
+    if obj.k == "base" and site.surface and site.surface.valid then
+      for _, e in pairs(site.surface.find_entities_filtered{force = config.FORCE}) do
+        if e.valid and e.type ~= "unit" then e.destroy() end
+      end
+    end
+  end
+  missions.tick(parent, site)
+  return true
 end
 
 missions.sites = sites

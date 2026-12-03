@@ -226,7 +226,7 @@ function sats.report(force)
       local hive_ships = {}
       for _, entry in pairs(ships.data()) do
         local p = entry.platform
-        if p and p.valid and p.space_location and p.space_location.name == s.location then
+        if p and p.valid and not entry.trader and p.space_location and p.space_location.name == s.location then
           hive_ships[#hive_ships + 1] = p.name
         end
       end

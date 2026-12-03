@@ -266,9 +266,10 @@ function threat.tick()
         t.invasion, t.shown = nil, nil
       end
     elseif game.tick >= t.arrive then
-      local p = (t.idle and platform_near(force, t.hive)) or target_platform(force)
+      local p = (t.near and platform_near(force, t.near)) or (t.idle and platform_near(force, t.hive))
+        or target_platform(force)
       if p then
-        ships.spawn(t.kind, p.space_location.name, force, {name = "Hive " .. (t.hive or "") .. " " .. t.kind})
+        ships.spawn(t.kind, p.space_location.name, force, {})
         table.remove(s.threats, i)
         if t.idle then idle_done(t) end
       elseif not t.told_waiting then
@@ -307,6 +308,21 @@ function threat.skip()
     t.told_half, t.told_minute = true, true
   end
 end
+
+-- Mission abgebrochen (User, 2026-12-03: „Hive rächt sich“): Ein Hive-Schiff passend zur Missions-Stufe kommt nach
+-- kurzem Vorlauf (config.MISSION.revenge) zum Schiff am Missions-Planeten, sonst zum größten Schiff.
+function threat.revenge(force, mission_tier, parent)
+  local hive = producer(force) or sites.mothers()[1]
+  local cfg = config.MISSION.revenge
+  local tier = math.max(1, math.min(#config.TIERS, cfg.tier_base + math.floor((mission_tier or 0) * cfg.tier_per)))
+  local kind = config.resolve(config.TIERS[tier])
+  if not kind then return end
+  local prep = config.ticks(cfg.prep * 3600)
+  add_threat(force, {kind = kind, hive = hive, near = parent}, prep)
+  force.print({"nomad-hive.mission-revenge", ship_name(kind), minutes_text(prep)})
+  force.play_sound{path = "utility/alert_destroyed"}
+end
+sites.on_abort = threat.revenge
 
 -- Test: Angriff wie nach Forschung `tech` (ohne Pruefung, ob schon erlebt).
 function threat.trigger(force, tech)

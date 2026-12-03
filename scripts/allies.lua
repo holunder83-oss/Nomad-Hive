@@ -69,14 +69,21 @@ local function count_force(s, force)
   return n
 end
 
--- Kasernen auf allen Oberflaechen finden, auch auf Plattformen (keine Bau-Ereignisse noetig).
-local function rescan(s)
-  for _, surface in pairs(game.surfaces) do
-    for _, b in pairs(surface.find_entities_filtered{name = "nh-ally-barracks"}) do
-      if not s.barracks[b.unit_number] then
-        s.next_no = (s.next_no or 0) + 1
-        s.barracks[b.unit_number] = {entity = b, units = {}, garrison = {}, no = s.next_no}
-      end
+local function register(s, b)
+  if not s.barracks[b.unit_number] then
+    s.next_no = (s.next_no or 0) + 1
+    s.barracks[b.unit_number] = {entity = b, units = {}, garrison = {}, no = s.next_no}
+  end
+end
+
+-- Kasernen kommen über Bau-Ereignisse (allies.on_built). Alle Oberflächen absuchen nur einmal nach dem Laden einer
+-- neuen Mod-Version (s.scanned) bzw. mit `full`: Auf einer Karte mit 7800 Chunks kostete jede Suche über einen Planeten
+-- ~12 ms, vorher alle 5 s (Leistung, User 2026-12-02).
+local function rescan(s, full)
+  if full or not s.scanned then
+    s.scanned = true
+    for _, surface in pairs(game.surfaces) do
+      for _, b in pairs(surface.find_entities_filtered{name = "nh-ally-barracks"}) do register(s, b) end
     end
   end
   for id, b in pairs(s.barracks) do
@@ -305,6 +312,15 @@ local function spread(pos, i, n)
   return {x = pos.x + math.cos(a) * r, y = pos.y + math.sin(a) * r}
 end
 
+-- Höchstens alle RETRY Ticks einen Befehl neu geben, wenn der alte weg ist (gescheiterte Wegsuche hätte sonst
+-- jede Sekunde eine neue ausgelöst – Leistung, User 2026-12-02).
+local RETRY = 300
+local function may_retry(u)
+  if (u.retry_at or 0) > game.tick then return false end
+  u.retry_at = game.tick + RETRY
+  return true
+end
+
 local function attack_cmd(ent, p)
   ent.commandable.set_command{type = defines.command.attack_area, destination = p, radius = 12,
     distraction = defines.distraction.by_enemy}
@@ -385,12 +401,12 @@ local function run_orders(s)
             if o.kind == "patrol" then o.idx = 1 else u.order = {kind = "hold", pos = p} end
           end
           u.issued = nil
-        elseif not cmd.has_command or u.issued ~= o.idx then
+        elseif u.issued ~= o.idx or (not cmd.has_command and may_retry(u)) then
           u.issued = o.idx
           attack_cmd(ent, p)
         end
       elseif o.kind == "hold" then
-        if not cmd.has_command and not near(ent.position, o.pos, 6) then
+        if not cmd.has_command and not near(ent.position, o.pos, 6) and may_retry(u) then
           cmd.set_command{type = defines.command.go_to_location, destination = o.pos, radius = 2,
             distraction = defines.distraction.by_enemy}
         end
@@ -415,7 +431,7 @@ local function run_orders(s)
           b.units[id] = nil
           s.units[id] = nil
           ent.destroy()
-        elseif not cmd.has_command or not u.issued then
+        elseif not u.issued or (not cmd.has_command and may_retry(u)) then
           u.issued = game.tick
           -- Vor die Kaserne (südlich), nicht in ihre Mitte: große Fahrzeuge kämen dort nie hin (Weg schlägt fehl).
           local bp = b.entity.position
@@ -431,14 +447,14 @@ end
 function allies.tick(tick)
   local s = state()
   run_orders(s)
-  if tick % 300 == 0 then
-    rescan(s)
-    allies.adopt_droids(s)
-  end
+  -- versetzt zu den anderen 5-Sekunden-Aufgaben (control.lua: 0 regroup, 120 sites, 180 invasions)
+  if tick % 300 == 240 then rescan(s) end
+  -- Rückfall für Droiden ohne Bau-Ereignis (z. B. Editor): selten, weil es jeden Planeten absucht.
+  if tick % 36000 == 240 then allies.adopt_droids(s) end
   for id, b in pairs(s.barracks) do
     if b.entity.valid then
       release(s, id, b)
-      if tick % 300 == 0 then guard(s, b) end
+      if tick % 300 == 240 then guard(s, b) end
     end
   end
 end
@@ -457,35 +473,7 @@ function allies.adopt_droids(s)
   for _, surface in pairs(game.surfaces) do
     if not surface.platform then
       for _, d in pairs(surface.find_entities_filtered{name = names, type = "unit"}) do
-        local force = d.force
-        if d.valid and not s.units[d.unit_number] and force.name ~= config.FORCE and force.name ~= "enemy"
-          and force.name ~= "neutral" then
-          local has_assembler = prototypes.entity["droid-assembling-machine"]
-            and surface.count_entities_filtered{name = "droid-assembling-machine", force = force, limit = 1} > 0
-          if not has_assembler then
-            local name, pos, health = d.name, d.position, d.health
-            d.destroy()
-            local ent = surface.create_entity{name = name, position = pos, force = force}
-            if ent then
-              ent.health = health
-              local home, best, bd = {pos.x, pos.y}, nil, nil
-              for id, b in pairs(s.barracks) do
-                local e = b.entity
-                if e.valid and e.surface == surface and e.force == force then
-                  local dd = (e.position.x - pos.x) ^ 2 + (e.position.y - pos.y) ^ 2
-                  if not bd or dd < bd then best, bd = id, dd end
-                end
-              end
-              if best then
-                local be = s.barracks[best].entity
-                home = {be.position.x, be.position.y + 3}
-                s.barracks[best].units[ent.unit_number] = true
-              end
-              s.units[ent.unit_number] = {entity = ent, home = home, barracks = best}
-              adopted[force.index] = (adopted[force.index] or 0) + 1
-            end
-          end
-        end
+        allies.adopt_one(s, d, adopted)
       end
     end
   end
@@ -494,12 +482,57 @@ function allies.adopt_droids(s)
   end
 end
 
+-- Einen Droiden übernehmen, wenn seine Force auf dieser Oberfläche kein Droiden-Montagewerk hat.
+function allies.adopt_one(s, d, adopted)
+  if not (d.valid and not s.units[d.unit_number]) then return end
+  local surface, force = d.surface, d.force
+  if force.name == config.FORCE or force.name == "enemy" or force.name == "neutral" then return end
+  if prototypes.entity["droid-assembling-machine"]
+    and surface.count_entities_filtered{name = "droid-assembling-machine", force = force, limit = 1} > 0 then
+    return
+  end
+  local name, pos, health = d.name, d.position, d.health
+  d.destroy()
+  local ent = surface.create_entity{name = name, position = pos, force = force}
+  if not ent then return end
+  ent.health = health
+  local home, best, bd = {pos.x, pos.y}, nil, nil
+  for id, b in pairs(s.barracks) do
+    local e = b.entity
+    if e.valid and e.surface == surface and e.force == force then
+      local dd = (e.position.x - pos.x) ^ 2 + (e.position.y - pos.y) ^ 2
+      if not bd or dd < bd then best, bd = id, dd end
+    end
+  end
+  if best then
+    local be = s.barracks[best].entity
+    home = {be.position.x, be.position.y + 3}
+    s.barracks[best].units[ent.unit_number] = true
+  end
+  s.units[ent.unit_number] = {entity = ent, home = home, barracks = best}
+  adopted[force.index] = (adopted[force.index] or 0) + 1
+end
+-- Bau-Ereignisse (control.lua, Filter: Kaserne + Einheiten): Kaserne anmelden, hingestellte Droiden übernehmen.
+function allies.on_built(event)
+  local e = event.entity or event.destination
+  if not (e and e.valid) then return end
+  local s = state()
+  if e.name == "nh-ally-barracks" then register(s, e) return end
+  units_of()
+  if DROID[e.name] and not s.units[e.unit_number] then
+    local adopted = {}
+    allies.adopt_one(s, e, adopted)
+    for index, n in pairs(adopted) do game.forces[index].print({"nomad-hive.ally-adopted-droids", n}) end
+  end
+end
+
+
 -- Befehl/Remote fill_barracks: alle Kasernen der Force bis zur Kapazität mit Besatzung füllen. `item` = Ausbildungs-
 -- Item (Standard: das eingestellte Rezept der Kaserne, sonst Soldat). Am Boden steigen sie in der nächsten Sekunde
 -- aus, im All bleiben sie an Bord. Gibt die Zahl der neuen Truppen zurück.
 function allies.fill(force, item)
   local s = state()
-  rescan(s)
+  rescan(s, true)
   local cap = cfg().capacity
   local added = 0
   for _, b in pairs(s.barracks) do

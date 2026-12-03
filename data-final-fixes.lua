@@ -5,6 +5,8 @@ require("prototypes.hive-growth")
 require("prototypes.vehicle-depot")
 require("prototypes.hive-vehicles")
 require("prototypes.ally-vehicles")
+require("prototypes.fire-tools")
+require("prototypes.ammo-shots")
 
 -- Hive-Wissenschaft (prototypes/hive-science.lua) in jedes Labor, das Weltraum-Wissenschaft annimmt (auch Mod-Labore).
 for _, lab in pairs(data.raw.lab or {}) do

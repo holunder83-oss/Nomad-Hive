@@ -22,8 +22,11 @@ local function retarget(m)
   local unit = m.unit
   local target = unit.surface.find_nearest_enemy{position = unit.position, max_distance = config.MOVER_SEARCH,
     force = unit.force}
+  -- Nur bei neuem Ziel (oder ohne Befehl) einen Befehl geben: jeder Befehl startet eine Wegsuche, und die
+  -- Einheiten werden hier ohnehin geschoben (Leistung, User 2026-12-02).
+  local same = target == m.target and unit.commandable and unit.commandable.has_command
   m.target = target
-  if target and target.valid and unit.commandable then
+  if not same and target and target.valid and unit.commandable then
     unit.commandable.set_command{type = defines.command.attack, target = target,
       distraction = defines.distraction.by_anything}
   end

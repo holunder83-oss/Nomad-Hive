@@ -72,11 +72,26 @@ local MOBILE = {character = true, car = true, ["spider-vehicle"] = true, locomot
   ["logistic-robot"] = true, ["entity-ghost"] = true, ["tile-ghost"] = true}
 
 -- Anker: Gebäude der Force, sonst irgendein festes Bauwerk von ihr (Kiste, Band, Mast ...).
+-- Leistung (User, 2026-12-02): alle Gebäude einer großen Basis in eine Liste zu holen kostete ~50 ms je Invasion.
+-- Jetzt Stichprobe: zufällige erzeugte Chunks, je ein Gebäude (höchstens 20 Anker); erst wenn das nichts findet
+-- (Basis winzig gegen die Karte), eine begrenzte Suche über den ganzen Planeten.
 local function anchors_of(force, surface)
-  local list = surface.find_entities_filtered{force = force, type = BUILDINGS}
+  local list = {}
+  for _ = 1, 400 do
+    local c = surface.get_random_chunk()
+    if not c then break end
+    local area = {{c.x * 32, c.y * 32}, {c.x * 32 + 32, c.y * 32 + 32}}
+    local e = surface.find_entities_filtered{area = area, force = force, type = BUILDINGS, limit = 1}[1]
+    if e then
+      list[#list + 1] = e
+      if #list >= 20 then break end
+    end
+  end
+  if #list > 0 then return list end
+  list = surface.find_entities_filtered{force = force, type = BUILDINGS, limit = 500}
   if #list > 0 then return list end
   list = {}
-  for _, e in pairs(surface.find_entities_filtered{force = force, limit = 5000}) do
+  for _, e in pairs(surface.find_entities_filtered{force = force, limit = 500}) do
     if not MOBILE[e.type] then list[#list + 1] = e end
   end
   return list
@@ -109,11 +124,12 @@ local function nearest_structure(surface, from, radius, taken)
   local best, bd
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      -- höchstens 400 je Suchring (große Basen): nicht exakt das nächste, aber nah genug und billig
-      for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = force, limit = 400}) do
+      -- höchstens 80 je Suchring (dichte Basen): nicht exakt das nächste, aber nah genug und billig.
+      -- Leistung (User, 2026-12-02): mit 400 kostete jede Suche ~1 ms, bei 10 Trupps 10–15 ms in einem Tick.
+      for _, e in pairs(surface.find_entities_filtered{position = from, radius = radius, force = force, limit = 80}) do
         -- nur Ziele mit Lebenspunkten (die fliegende Silo-Rakete z. B. ist zerstörbar, aber nicht angreifbar)
-        if e.valid and e.destructible and e.is_entity_with_health and not MOBILE[e.type]
-          and not (taken and e.unit_number and taken[e.unit_number]) then
+        local id = e.unit_number
+        if not (taken and id and taken[id]) and not MOBILE[e.type] and e.is_entity_with_health and e.destructible then
           local dx, dy = e.position.x - from.x, e.position.y - from.y
           local d = dx * dx + dy * dy
           if not bd or d < bd then best, bd = e, d end
@@ -167,16 +183,20 @@ local function nearest_troop(surface, from, forces)
   return best
 end
 
-local function nearest_target(surface, from, taken)
+-- `max` (optional): nicht weiter suchen (Wachen mit Leine – Leistung, User 2026-12-02: Spinnen-Wachen ohne Ziel
+-- suchten alle 5 s bis 10 000 Felder weit und verwarfen das Ergebnis dann, bis zu 225 ms je Durchlauf).
+local function nearest_target(surface, from, taken, max)
   local forces = target_forces()
   if #forces == 0 then return end
   local troop = nearest_troop(surface, from, forces)
   if troop then return troop, true end
   for _, radius in ipairs(config.INVASION.search) do
+    if max and radius > max then radius = max end
     local military, md = nearest_military(surface, from, radius, forces)
     local building, bd = nearest_structure(surface, from, radius, taken)
     if military and (not building or md <= bd) then return military, true end
     if building then return building, false end
+    if max and radius >= max then return end
   end
 end
 
@@ -258,7 +278,8 @@ local function nest_alert()
   local alerted = storage.nh_nest_alert
   for _, sq in pairs(storage.nh_squads or {}) do
     local g = sq.group
-    if g and g.valid and #g.members > 0 then
+    if g and g.valid and (sq.nest_at or 0) <= game.tick and #g.members > 0 then
+      sq.nest_at = game.tick + 900
       local surface, p = g.surface, g.position
       for _, nest in pairs(surface.find_entities_filtered{type = "unit-spawner", force = "enemy", position = p,
         radius = cfg.nest_alert}) do
@@ -282,7 +303,7 @@ local function nest_alert()
   end
 end
 
-inv.nearest_target = function(surface, from) return (nearest_target(surface, from)) end
+inv.nearest_target = function(surface, from, max) return (nearest_target(surface, from, nil, max)) end
 
 
 function inv.regroup()
@@ -355,27 +376,56 @@ function inv.regroup()
     end
   end
   storage.nh_no_target = storage.nh_no_target or {}
+  -- Trupps bilden, aber erst inv.dispatch schickt sie los – verteilt über die nächsten Sekunden statt alle in
+  -- diesem Tick (Leistung, User 2026-12-02).
+  local queue = {}
   for index, list in pairs(by_surface) do
-    if (storage.nh_no_target[index] or 0) > game.tick then goto continue end
-    -- grob in Haufen teilen: je Einheit ihr eigener Ausgangspunkt, Nachbarn in 30 Feldern gehen mit
-    -- Trupps aus bis zu config.INVASION.squad nahen Einheiten, jeder Trupp ein anderes Ziel.
-    local done, taken = {}, {}
-    for _, u in pairs(list) do
-      if not done[u.unit_number] then
-        local pack = {}
-        for _, v in pairs(list) do
-          if #pack < config.INVASION.squad and not done[v.unit_number]
-            and (v.position.x - u.position.x) ^ 2 + (v.position.y - u.position.y) ^ 2 < 900 then
-            pack[#pack + 1] = v
-            done[v.unit_number] = true
+    if (storage.nh_no_target[index] or 0) <= game.tick then
+      -- grob in Haufen teilen: je Einheit ihr eigener Ausgangspunkt, Nachbarn in 30 Feldern gehen mit
+      -- Trupps aus bis zu config.INVASION.squad nahen Einheiten, jeder Trupp ein anderes Ziel.
+      local done = {}
+      for _, u in pairs(list) do
+        if not done[u.unit_number] then
+          local pack = {}
+          for _, v in pairs(list) do
+            if #pack < config.INVASION.squad and not done[v.unit_number]
+              and (v.position.x - u.position.x) ^ 2 + (v.position.y - u.position.y) ^ 2 < 900 then
+              pack[#pack + 1] = v
+              done[v.unit_number] = true
+            end
           end
+          queue[#queue + 1] = {surface = index, units = pack, from = u.position}
         end
-        attack(game.surfaces[index], pack, u.position, taken)
-        if (storage.nh_no_target[index] or 0) > game.tick then break end
       end
     end
-    ::continue::
   end
+  storage.nh_dispatch = {queue = queue, next = 1, taken = {}}
+end
+
+-- Jede Sekunde: höchstens DISPATCH Trupps aus der Warteschlange von regroup losschicken.
+local DISPATCH = 4
+function inv.dispatch()
+  local d = storage.nh_dispatch
+  if not d then return end
+  local sent = 0
+  while sent < DISPATCH and d.queue[d.next] do
+    local job = d.queue[d.next]
+    d.next = d.next + 1
+    local surface = game.surfaces[job.surface]
+    if surface and (storage.nh_no_target[job.surface] or 0) <= game.tick then
+      local units = {}
+      for _, u in pairs(job.units) do
+        local c = u.valid and u.commandable
+        -- inzwischen schon in einem anderen Trupp? dann nicht anfassen
+        if c and not c.parent_group then units[#units + 1] = u end
+      end
+      if #units > 0 then
+        attack(surface, units, units[1].position, d.taken)
+        sent = sent + 1
+      end
+    end
+  end
+  if not d.queue[d.next] then storage.nh_dispatch = nil end
 end
 
 -- track: siehe oben (gemerkte Invasions-Einheiten).
@@ -662,7 +712,7 @@ function inv.start(force, t)
   local radius = ships.extent(def) + 4
   local site, why = landing_site(force, surface, radius, {radius + cfg.ship_distance[1], radius + cfg.ship_distance[2]})
   if not site then return false, why end
-  local platform = ships.spawn(t.kind, t.planet, nil, {invader = true, name = "Hive " .. t.hive .. " Invasion"})
+  local platform = ships.spawn(t.kind, t.planet, nil, {invader = true, title = "Landungsschiff"})
   if not platform then return false, "no-ship" end
   local ok, why
   if t.invasion == "landing" then
@@ -692,6 +742,7 @@ end
 local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
 
 -- Alle 5 s: Vorposten nach der Landung einrichten, Munition, Wellen, Zerstörung.
+local AMMO_OF = {}  -- Turm-Name → Munition (Prototypen ändern sich zur Laufzeit nicht)
 function inv.tick()
   inv.early_tick()
   local cfg = config.INVASION
@@ -735,8 +786,12 @@ function inv.tick()
           table.remove(list, i)
         else
           for _, t in pairs(surface.find_entities_filtered{area = area, type = "ammo-turret", force = config.FORCE}) do
-            local categories = t.prototype.attack_parameters.ammo_categories
-            local ammo = categories and config.HIVE_AMMO[categories[1]]
+            local ammo = AMMO_OF[t.name]
+            if ammo == nil then
+              local categories = t.prototype.attack_parameters.ammo_categories
+              ammo = categories and config.HIVE_AMMO[categories[1]] or false
+              AMMO_OF[t.name] = ammo
+            end
             if ammo and t.get_item_count(ammo) < 10 then t.insert{name = ammo, count = 10} end
           end
           if prototypes.entity["repair-turret"] then
@@ -745,7 +800,7 @@ function inv.tick()
             end
           end
           local bonus_d = (config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0
-          local fresh = veh.depot_tick(surface, bonus_d)
+          local fresh = veh.depot_tick(surface, bonus_d, nil, nil, nil, area)
           if #fresh > 0 then attack(surface, track(fresh), o.at) end
           if game.tick >= o.next_wave then
             local bonus = (config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0

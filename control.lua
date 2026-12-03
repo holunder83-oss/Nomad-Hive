@@ -5,6 +5,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local gui = require("scripts.gui")
+local battlebar = require("scripts.battle-bar")
 local movers = require("scripts.movers")
 local mortar = require("scripts.mortar")
 local shields = require("scripts.shields")
@@ -18,7 +19,11 @@ local allies = require("scripts.allies")
 local allybar = require("scripts.ally-bar")
 local lootfly = require("scripts.loot-fly")
 local thudland = require("scripts.thud-land")
-combat.on_won = function(force) sites.on_won(force) end
+local trader = require("scripts.trader")
+combat.on_won = function(force, entry)
+  if entry and entry.trader then trader.on_won(force, entry) return end
+  sites.on_won(force)
+end
 
 local function hive_force()
   local force = game.forces[config.FORCE]
@@ -36,34 +41,66 @@ local function hive_force()
 end
 
 script.on_init(hive_force)
-script.on_configuration_changed(hive_force)
+script.on_configuration_changed(function()
+  hive_force()
+  -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
+  if storage.nh_allies then storage.nh_allies.scanned = nil end
+end)
+
+-- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
+local dmg_prof, dmg_count
+local function timed(label, fn, ...)
+  if not storage.nh_prof then return fn(...) end
+  local p = helpers.create_profiler()
+  fn(...)
+  p.stop()
+  log({"", "[nh-prof] ", label, " ", p})
+end
 
 script.on_nth_tick(config.FIRE_TICKS, function(event)
-  combat.tick()
+  timed("combat", combat.tick)
+  if storage.nh_prof and dmg_prof then
+    log({"", "[nh-prof] damaged x", dmg_count, " ", dmg_prof})
+    dmg_prof, dmg_count = nil, 0
+  end
   sats.move()
   windows.tick()
   allies.tick(event.tick)
   allybar.tick()
   thudland.tick()
-  if event.tick % 300 == 0 then invasions.regroup() end
+  trader.tick()
+  trader.gui_tick()
+  -- Die 5-Sekunden-Aufgaben laufen in verschiedenen Ticks (Leistung, User 2026-12-02: vorher alle im selben Tick).
+  local phase = event.tick % 300
+  if phase == 0 then timed("regroup", invasions.regroup) else timed("dispatch", invasions.dispatch) end
   threat.tick()
-  if event.tick % 300 == 0 then
-    sites.tick()
+  if phase == 120 then
+    timed("sites", sites.tick)
     sats.tick()
-    invasions.tick()
   end
+  if phase == 180 then timed("invasions", invasions.tick) end
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
 script.on_event(defines.events.on_tick, function(event)
-  movers.on_tick(event)
+  if storage.nh_prof and event.tick % 60 == 30 then timed("movers", movers.on_tick, event) else movers.on_tick(event) end
   lootfly.on_tick(event)
+  combat.on_tick(event)
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
   invasions.on_trigger(event)
+  trader.on_trigger(event)
 end)
-script.on_event(defines.events.on_entity_damaged, combat.on_damaged)
+-- Schadens-Ereignisse beim Messen aufsummieren (dmg_prof/dmg_count oben bei timed).
+script.on_event(defines.events.on_entity_damaged, function(event)
+  if not storage.nh_prof then return combat.on_damaged(event) end
+  local p = helpers.create_profiler()
+  combat.on_damaged(event)
+  p.stop()
+  if dmg_prof then dmg_prof.add(p) else dmg_prof = p end
+  dmg_count = (dmg_count or 0) + 1
+end)
 script.on_event(defines.events.on_gui_opened, function(event)
   gui.on_opened(event)
   local player = game.get_player(event.player_index)
@@ -84,7 +121,20 @@ script.on_event(defines.events.on_space_platform_changed_state, ships.on_platfor
 local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
 script.on_event(defines.events.on_entity_died, power.on_died, died_filter)
-script.on_event(defines.events.on_robot_built_entity, power.on_robot_built, died_filter)
+-- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden
+-- Planeten abzusuchen – Leistung, User 2026-12-02).
+local built_filter = {{filter = "name", name = "nh-ally-barracks"}, {filter = "type", type = "unit"}}
+local robot_filter = {{filter = "name", name = "nh-ally-barracks"}}
+for _, f in pairs(died_filter) do robot_filter[#robot_filter + 1] = f end
+script.on_event(defines.events.on_robot_built_entity, function(event)
+  power.on_robot_built(event)
+  allies.on_built(event)
+end, robot_filter)
+-- Filter gehen nur bei einzeln angemeldeten Ereignissen.
+for _, ev in pairs({defines.events.on_built_entity, defines.events.script_raised_built, defines.events.script_raised_revive,
+  defines.events.on_space_platform_built_entity}) do
+  script.on_event(ev, allies.on_built, built_filter)
+end
 script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, allybar.on_input)
 script.on_event(defines.events.on_gui_location_changed, allybar.on_moved)
 script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed},
@@ -102,31 +152,49 @@ local function on_aim(event, clear)
   else player.print({"nomad-hive.aim-set", n}) end
 end
 script.on_event(defines.events.on_player_selected_area, function(event)
+  if battlebar.on_selected(event, false) then return end
   if sats.on_selected(event) then return end
   on_aim(event, false)
 end)
-script.on_event(defines.events.on_player_alt_selected_area, function(event) on_aim(event, true) end)
+script.on_event(defines.events.on_player_alt_selected_area, function(event)
+  if battlebar.on_selected(event, true) then return end
+  on_aim(event, true)
+end)
 
 -- Konsole (Admins): /nh-ship <art> holt ein Hive-Schiff an den Ort des Schiffs, auf dem man steht.
-local function ship_command(command, kind)
+-- /nh-ship <art|class:klasse> [anzahl 1–3]; class: wählt je Schiff zufällig einen Generator-Entwurf.
+local MAX_SHIPS = 3
+local function ship_command(command, kind, count)
   local player = command.player_index and game.get_player(command.player_index)
   if not player then return end
   if not player.admin then player.print({"nomad-hive.command-admin"}) return end
   local platform = player.surface.platform
   if not (platform and platform.space_location) then player.print({"nomad-hive.command-no-platform"}) return end
-  if not config.SHIPS[kind] then
-    local names = {}
-    for name in pairs(config.SHIPS) do names[#names + 1] = name end
+  if not config.resolve(kind) then
+    -- Liste: Klassen + feste Arten (Generator-Entwürfe einzeln wären Hunderte)
+    local names, classes = {}, {}
+    for name, def in pairs(config.SHIPS) do
+      if def.class == nil then names[#names + 1] = name
+      elseif def.class ~= "base" and def.class ~= "module" then classes["class:" .. def.class] = true end
+    end
+    for c in pairs(classes) do names[#names + 1] = c end
     table.sort(names)
     player.print({"nomad-hive.command-kinds", table.concat(names, ", ")})
     return
   end
-  if not ships.spawn(kind, platform.space_location.name, player.force) then player.print({"nomad-hive.command-failed"}) end
+  count = math.max(1, math.min(MAX_SHIPS, math.floor(count or 1)))
+  for _ = 1, count do
+    if not ships.spawn(config.resolve(kind), platform.space_location.name, player.force) then
+      player.print({"nomad-hive.command-failed"})
+      return
+    end
+  end
 end
 
 commands.add_command("nh-scout", {"nomad-hive.command-scout"}, function(command) ship_command(command, "scout") end)
 commands.add_command("nh-ship", {"nomad-hive.command-ship"}, function(command)
-  ship_command(command, command.parameter and command.parameter:match("%S+") or "")
+  local kind, count = (command.parameter or ""):match("^%s*(%S*)%s*(%d*)")
+  ship_command(command, kind or "", tonumber(count))
 end)
 -- /nh-skip: laufende Angriffs-Countdowns auf 10 s; /nh-threat <forschung>: Angriff wie nach dieser Forschung.
 local function admin(command)
@@ -134,18 +202,29 @@ local function admin(command)
   if player and not player.admin then player.print({"nomad-hive.command-admin"}) return nil end
   return player
 end
+-- /nh-trader: Händler sofort an den Ort deines Schiffs holen (Test).
+commands.add_command("nh-trader", {"nomad-hive.command-trader"}, function(command)
+  local player = admin(command)
+  if not player then return end
+  local platform = player.surface.platform
+  if not (platform and platform.space_location) then player.print({"nomad-hive.command-no-platform"}) return end
+  local ok, why = trader.spawn(platform.space_location.name, player.force)
+  if not ok then player.print({"nomad-hive.trader-cmd-" .. (why or "failed")}) end
+end)
 -- /nh-mission: sofort ein Hive-Signal (Mission) öffnen.
 commands.add_command("nh-mission", {"nomad-hive.command-mission"}, function(command)
   local player = admin(command)
   if command.player_index and not player then return end
-  -- /nh-mission [art] [stufe 0–8] [planet], z. B. „/nh-mission 3 nauvis“ oder „/nh-mission werft 5 fulgora“
-  local kind, tier, planet
+  -- /nh-mission [art] [stufe 0–8] [planet] [kette:n], z. B. „/nh-mission werft 5 fulgora kette:3“
+  local kind, tier, planet, legs
   for word in (command.parameter or ""):gmatch("%S+") do
-    if tonumber(word) then tier = tonumber(word)
+    local k = word:match("^kette:(%d)$") or word:match("^chain:(%d)$")
+    if k then legs = tonumber(k)
+    elseif tonumber(word) then tier = tonumber(word)
     elseif game.planets[word] then planet = word
     else kind = word end
   end
-  local m = sites.open_mission(kind, tier, planet)
+  local m = sites.open_mission(kind, tier, planet, legs)
   local target = player and player.force or game
   if m then target.print({"nomad-hive.command-mission-ok", config.loc_name(sites.location(m))})
   else target.print({"nomad-hive.command-mission-none"}) end
@@ -206,7 +285,18 @@ remote.add_interface("nomad-hive", {
     return ok
   end,
   outposts = function() return invasions.status() end,
-  open_mission = function(kind, tier, planet) return sites.open_mission(kind, tier, planet) end,
+  -- Händler (Tests): spawn an `location`, Zustand, Kauf eines Angebots für eine Force ohne Spieler
+  trader_spawn = function(location, force) return trader.spawn(location, game.forces[force or "player"]) end,
+  trader_status = function() return trader.status() end,
+  trader_dismiss = function(force) return trader.dismiss(game.forces[force or "player"]) end,
+  trader_return_in = function() return trader.return_in() end,
+  trader_sample = function(force) return trader.sample(game.forces[force or "player"]) end,
+  trader_buy = function(force, i) return trader.buy_for_test(game.forces[force or "player"], i) end,
+  open_mission = function(kind, tier, planet, legs) return sites.open_mission(kind, tier, planet, legs) end,
+  abort_mission = function(parent, force) return sites.abort(parent, game.forces[force or "player"]) end,
+  wipe_slot = function(parent, force) return sites.wipe(parent, game.forces[force or "player"]) end,
+  site_status = function(parent) local st = sites.status(parent) if st then st.surface = st.surface and st.surface.name end return st end,
+  finish_phase = function(parent) return sites.debug_finish_phase(parent) end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
   unlock_hive = function(force, parent)
@@ -214,14 +304,21 @@ remote.add_interface("nomad-hive", {
     sites.ensure(parent)
   end,
   site_status = function(parent) return sites.status(parent) end,
-  colony_status = function() return sites.colony_status() end,  -- Test: wache Mütter, Kolonieschiffe
+  colony_status = function() return sites.colony_status() end,
+  found_colony = function(parent, mother) return sites.found_colony(parent, mother) end,  -- Test: wache Mütter, Kolonieschiffe
   allies_status = function() return allies.status() end,
+  battle_bar = function(force) return battlebar.report(game.forces[force or "player"]) end,  -- Test: Gefechtsleiste
+  -- Test: Klick auf ein Feld der Gefechtsleiste (names = Liste von Turm-Namen)
+  fire = function(platform, names, target) combat.fire(platform, names, target and (target.object_name and {target} or target)) end,
+  -- Leistung messen: remote.call("nomad-hive", "profile", true) → je Sekunde Skriptzeit von Kampf/Invasionen im Log
+  profile = function(on) storage.nh_prof = on or nil end,
   -- Alle Kasernen der Force füllen: remote.call("nomad-hive", "fill_barracks", force_name, item?)
   fill_barracks = function(force, item) return allies.fill(game.forces[force or "player"], item) end,
   -- Tests: Beute fliegen lassen / im Orbit warten lassen (scripts/loot-fly.lua)
   loot_fly = function(target, items, side) return lootfly.send(target, items, nil, side) end,
   loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,
-  power_of = function(turret) return combat.power_of(turret) end,  -- Test: Stärke eines Turms im Schiffskampf
+  power_of = function(turret) return combat.power_of(turret) end,
+  weapon_stats = function() return combat.weapon_stats() end,  -- Test: wie oft jede Waffen-Rolle auslöste  -- Test: Stärke eines Turms im Schiffskampf
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
   ally_order = function(force, surface, kind, pos, queue, sel)
     return allies.order({force = game.forces[force], surface = surface, index = 0}, sel or {all = true}, kind, pos, queue)

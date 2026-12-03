@@ -800,3 +800,159 @@
 - Im Spiel prüfen: Kampf-Fenster (Lage, Flackern beim Neuaufbau?), orange Hive-Schildkreise, Plünder-Meldung mit
   Item-Symbolen, Zielwerkzeug mit Raketen. Balance der Hive-Schilde/Zähigkeit per /balance nachmessen.
 - Headless-Test dieser Sitzung: Scratchpad ctest, Port 34221, ohne Nomad.
+
+## Gefechtsleiste (User, 2026-12-02: „Minibar, die alle verfügbaren Geschütze anzeigt“)
+- scripts/battle-bar.lua, jede Sekunde aus gui.tick: solange ein Schiff der Force kämpft (auch in der Vorwarnung),
+  Fenster nh_battle_bar oben in der Mitte (verschiebbar, Platz je Spieler gemerkt), je Kampf eine Zeile „Schiff gegen
+  Gegner“ + Lage (Feuer frei in n s / Gegner-Geschütze, Hub %) + Knöpfe Zielen/Ansehen. Darunter ein Feld je
+  Geschützart (auch Mod-Türme): Anzahl, Farbe grau = alle bereit, gelb = teils, rot = keiner (Munition aus
+  config.AMMO_SHOTS/Kategorie bzw. Strom für eine Laser-Salve), Balken Munitions-/Ladestand, Tooltip mit Munition,
+  Stärke (combat.power_of), Takt. Flammenwerfer grau „nur gegen Enterer“. Neu gebaut nur bei geänderter
+  Zusammensetzung, sonst Werte in place (kein Tooltip-Flackern). Remote battle_bar(force) für Tests.
+- Headless (ctest): 8 Gatlings (2 ohne Munition → gelb), 3 Laser, Rakete, Flammenwerfer; Laser/Rakete werden im
+  Kampf rot, als Strom/Munition ausgehen. Aussehen nur im Spiel prüfbar.
+- **Feuern per Klick + Abklingzeit** (User, 2026-12-02: „schalte das automatische Schießen ab“, „später freischaltbar
+  mit Hive-Daten Autozielen“, „der Gegner muss auch eine Abklingzeit bekommen“): Abklingzeit je Geschützart für
+  beide Seiten (config.COOLDOWN: Gatling/Schrot 3 s, Rakete/Kanone 4 s; Laser/Mörser/Railgun LASER_/MORTAR_/
+  RAIL_EVERY), Salve = Takt/FIRE_TICKS Magazine (Feuerkraft gleich). Zustand storage.nh_fire[platform][name] =
+  {ready_at, queued, auto, every} (combat.group, may_fire einmal je Salve). Hive feuert automatisch, Arten versetzt
+  (zufälliger Start, je Kampf neu). Spieler: nur per Klick in der Gefechtsleiste (Feld = Salve dieser Art, wartet
+  sonst bis nachgeladen; „Feuer!“ = alle), Forschung nh-auto-targeting (config.AUTO_TECH, nach Hive-Analyse +
+  Militär 2, 200 × rot/grün/Hive-Wissenschaft) schaltet die Automatik frei, Rechtsklick je Art an/aus (Feld
+  „gedrückt“ = Automatik an). Balken unter dem Feld = Nachladen (grün bereit), Munition im Tooltip.
+- Headless: ohne Forschung feuert das Spielerschiff nicht (Hive bleibt heil, plündert nach 45 s); mit Forschung
+  gegen dieselbe Fregatte Sieg nach ~65 s, Munitionsverbrauch ~1 Magazin/s je Gatling wie vorher.
+- **Ein Geschoss je Turm** (User, 2026-12-02: „10 Raketentürme = 10 Raketen“): Raketen, Kanonen, Laser/Plasma/Tesla,
+  Mörser, Railgun feuern je Turm und Salve genau ein Geschoss. Es trägt den Salvenschaden: nh-salvo-<rocket|
+  explosive-rocket|cannon-projectile …> (prototypes/projectiles.lua, Schaden ×4 = COOLDOWN 240/60), Laserblitze
+  120 statt 3 × 40, Energie LASER_ENERGY je Blitz. Stärkere Türme (power_of) laden schneller nach (Takt ÷ Stärke,
+  auf ganze Sekunden) statt mehr Geschosse. Gatling/Schrot bleiben Streufeuer (Kugeln × Salve × Stärke).
+  Headless: 10 Raketentürme → 10 Raketen je 4 s, 3 Laser → 3 Blitze je 3 s, 1 Hive-Raketenturm → 1 Rakete.
+- Rückmeldung „schießt nicht, wechselt nicht sichtbar“: Klick feuert jetzt sofort (combat.fire ruft volley für das
+  Schiff, sonst bis zu 1 s Verzögerung ohne sichtbare Änderung). Raketen/Granaten fliegen als Grafik-Geschoss
+  nh-fx-rocket / nh-fx-cannon-projectile vom Turm zum Rand Richtung Gegner. Remote fire(platform, names) für Tests.
+  Headless: je Klick 10 nh-fx-rocket vom Spielerschiff, 10 nh-salvo-rocket beim Gegner.
+- **Waffe wählen, Ziel anklicken; Kampf langsamer** (User, 2026-12-02): Linksklick auf ein Feld der Leiste wählt die
+  Waffe (Feld gedrückt, nochmal = abwählen), „Alle Waffen“ wählt alle; Ansicht springt zum Feindschiff, Werkzeug
+  nh-fire-control (prototypes/projectiles.lua) in die Hand. Klick auf ein Gebäude des Feindschiffs → combat.fire(own,
+  names, target): Salve genau dorthin (decided["@"..name], auch Railgun/Mörser), lädt sie noch nach, feuert sie
+  danach (Fliegtext „feuert in n s“); roter Kreis am Ziel. Rechtsklick mit dem Werkzeug = abwählen; Werkzeug weg
+  oder Kampf vorbei = Auswahl weg (ps.sel). Rechtsklick auf ein Feld bleibt Automatik an/aus.
+  config.COMBAT_PACE = 2: alle Abklingzeiten ×2 bei gleicher Salve (Gatling 6 s, Rakete 8 s, Laser 6 s, Mörser 8 s,
+  Railgun 10 s) für beide Seiten → Kämpfe etwa doppelt so lang. Fix: Hive-Arten starten jetzt wirklich versetzt.
+  Headless: je Klick 10 Raketen aufs gewählte Hive-Geschütz, es fällt; alle 8 s eine Salve.
+- Rückmeldungen am Mauszeiger (Waffe gewählt → „Ziel anklicken“, „Feuer! (n)“, „feuert in n s“, „Feuer frei in n s“,
+  „keine Munition/kein Strom“); „Zielen“ (Kampf-Fenster) = alle Waffen wählen (bar.select_against), aus der Leiste
+  entfernt. Leisten-Signatur mit VERSION (alte Leiste aus Spielständen wird neu gebaut).
+- **Beschuss immer von vorne** (User: „von hinten getroffen ist nicht cool“): config.FIGHT_SIDE = "north" für beide
+  Schiffe (Plattformen fliegen nach Norden); nil = alte Zufallsrichtung.
+- **Kamera bei Waffenwahl** (User): bar.select setzt die Fernansicht immer auf den Hub des Feindschiffs, Zoom 0,6.
+- **Schiffsnamen** (User: „cooler klingen“, Stil „Mischung“): scripts/ship-names.lua, deutscher Titel nach Klasse
+  (Späher, Korvette, Fregatte, Zerstörer, Kreuzer; feste Arten Plünderer/Mauerbrecher/Kriegsschiff) + Hive-Name aus
+  Silben (Vex'Karath, Ath'Skarn), je Spiel ohne Wiederholung (storage.nh_ship_names). ships.spawn nimmt opts.title
+  statt opts.name: Wachstation, Kolonieschiff, Landungsschiff. Bestehende Schiffe behalten ihren alten Namen.
+- Absturz behoben (committet): Invasionstrupps wählten die fliegende Silo-Rakete als Ziel (kein Leben) →
+  nearest_structure nur is_entity_with_health, attack-Befehl per pcall mit attack_area als Rückfall.
+- Absturz behoben: roter Zielkreis wurde nach der sofortigen Salve gezeichnet (Ziel schon zerstört) → vorher zeichnen.
+- **Ziele einzeln** (User: „jedes Gebäude, das man anzielt, einzeln als Ziel“): Klick = genau das Gebäude unter der
+  Maus (daneben: nächstes in 2 Feldern), Rahmen = jedes Gebäude darin (max. 30), Salve reihum verteilt
+  (combat.fire(..., targets), forced(decided, name)). Remote fire(platform, names, entity) für Tests.
+- **Ruckeln beim Schießen** (User): Messung per remote profile(true) → Log „[nh-prof]“ (combat, damaged, regroup,
+  sites, invasions, movers). Kreuzer gegen 20 Gatlings + 10 Raketen + 6 Laser: Kampf-Tick 0,5–2 ms (einmalig ~5 ms
+  beim ersten Ziel-/Größen-Erfassen), Schadens-Handler ~25 µs je Treffer, Invasionen/Wachstum < 0,1 ms.
+  Gegenmittel: rollendes Feuer (Spur + Geschosse je Turm um 0–40 Ticks versetzt, storage.nh_launch, combat.on_tick
+  aus control.lua), Streufeuer nur noch Kugeln einer Sekunde je Salve mit ×3 Schaden (SPRAY_SALVO in
+  prototypes/projectiles.lua) → ein Drittel der Kugeln.
+- **Railgun-Stottern** (User): rail_shot suchte jedes Feld der Linie einzeln ab (100+ Suchen je Schuss) → eine Suche
+  über den achsenparallelen Streifen; Railgun-Schüsse laufen im rollenden Feuer (later, rail = true).
+- **Schüsse teilen sich auf** (User): Zielliste eines Klicks gilt für alle Waffenarten, Zähler list.cursor an der
+  Liste selbst → jeder Schuss (auch über Arten und Salven hinweg) geht ans nächste noch stehende Ziel.
+  Headless: 3 Raketentürme (je 1500 Leben) gewählt, eine Salve aus 10 Raketen → alle drei zerstört.
+- **Lags bei Kampfbeginn/Railgun auf großen Schiffen** (User): gemessen mit Schiff 160 × 160, 4800 Gebäude:
+  Ziele sammeln 14 ms (alle 10 s), Ausdehnung über alle Felder 25 ms (Kampfbeginn, jede Minute, Railgun braucht sie),
+  Enterwelle (shape: alle Felder) ~40 ms → Spitzen 44–58 ms. Jetzt: box_of über Chunks + Randstreifen (2,6 ms, 5 min
+  gemerkt), targets nur Geschütze/Spawner + Mauern per Typ-Filter + Vorrat von 40 zufälligen Gebäuden (1–4 ms je
+  10 s), Enterer suchen Zufallspunkte auf Fundament in der Ausdehnung (keine Feldliste mehr im Spielstand).
+  Ergebnis: einmalig ~8 ms bei Kampfbeginn, sonst 1–3,5 ms je Sekunde. chart_all bei Waffenwahl nur beim ersten Mal.
+  Messpunkte „[nh-prof] targets/box“ in combat.lua (nur mit profile).
+- **Wegsuche und 5-Sekunden-Ruckler** (User, 2026-12-02: „weitere Optimierungen beim Pathfinding und Lags“): gemessen
+  per `factorio --benchmark` (ganze Tick-Zeit inkl. pathFinder/commander, Skript scratchpad ctest\bench.ps1, Spielstand
+  bench.zip: 8700 Gebäude, 2 Kasernen mit 50 Truppen, 4 Invasionen). Engine-Wegsuche war nie das Problem (≤ 0,6 ms),
+  sondern ein Skript-Tick alle 5 s mit 13–19 ms: regroup suchte für jeden freien Trupp sofort ein Ziel (je ~1 ms,
+  400 Gebäude in Lua geprüft), dazu invasions.tick (veh.depot_tick suchte Depots auf der ganzen Oberfläche, ~1 ms
+  je Vorposten), alles im selben Tick wie sites und die Kasernen-Wache.
+  Jetzt: Zielsuche Stichprobe 80 statt 400, erster Suchring 16; regroup bildet nur die Trupps, inv.dispatch (jede
+  Sekunde aus control.lua) schickt höchstens 4 je Sekunde los; 5-s-Aufgaben versetzt (Phase 0 regroup, 120 sites,
+  180 invasions, 240 Kasernen-Scan/Wache); Depots nur im Vorposten-Gebiet (depot_tick area); Nester je Trupp alle
+  15 s; Munition je Turm-Name gemerkt. Wegsuche: movers gibt nur bei neuem Ziel einen Befehl (vorher alle 30 Ticks
+  je Enterer), eigene Truppen erneuern gescheiterte Befehle höchstens alle 5 s (may_retry).
+  Ergebnis: Spitzen 19,7 → 4 ms, Schnitt 0,32 → 0,30 ms; Invasion zerstört gleich viel, Truppen kämpfen.
+- **Runde 2 (User: „findest du noch mehr?“)**, gemessen auf einer Karte mit 7800 Chunks: jede Suche über einen ganzen
+  Planeten kostet dort 11–15 ms (auf größeren Karten mehr). Behoben:
+  - Kasernen-Suche und Droiden-Übernahme (allies) suchten alle 5 s jeden Planeten ab (~25 ms auf Nauvis) → Bau-Ereignisse
+    (on_built_entity, script_raised_built/revive, on_space_platform_built_entity, on_robot_built_entity mit
+    power.on_robot_built zusammen; Filter Kaserne + type unit), volle Suche nur einmal nach Versionswechsel
+    (s.scanned, in on_configuration_changed geleert) und bei fill_barracks; Droiden-Rückfall alle 10 min.
+    Kasernen anderer Mods per create_entity ohne raise_built werden erst nach dem nächsten Versionswechsel erkannt.
+  - Radar-Zählung für die Kolonie-Entdeckung 30 min gemerkt (storage.nh_radar_count).
+  - Invasionsstart: anchors_of holte alle Gebäude (47 ms bei 45 000) → Stichprobe aus surface.get_random_chunk
+    (20 Anker, 2 ms), Rückfall mit limit 500.
+  - Spinnen-Wachen in Hive-Basen suchten ohne Ziel alle 5 s bis 10 000 Felder weit (bis 225 ms je regroup) → Suche
+    nur im Umkreis der Leine (nearest_target max), ohne Fund 15 s Pause (s.search_at).
+  - sites.tick (8 Orte ~8 ms): Munition nur im Gefecht (site.alerted), zerstört-Prüfung sonst alle 30 s, Bodenabwehr
+    ruhiger Orte alle 15 s, Depots nur im Basisgebiet → ~1,3 ms. Headless: Basis zerstört 4 Geschütze am Rand weiter.
+  - Nicht lösbar: Hive-Schiff erzeugen kostet 85–140 ms (apply_starter_pack, Engine) + ~45 µs je Fundamentfeld
+    (set_tiles, auch ohne correct_tiles) → ein Hänger je ankommendem Schiff (alle 15–40 min).
+
+## Missionen über Plätze, Händler, Schilde, Spezialmunition (User, 2026-12-03)
+- **Plätze 1–3 nur für Missionen**: Kolonien sind jetzt Missionen „Kolonie zerstören“ (missions.TYPES.kolonie:
+  Wachstation, Basis), sofort sichtbar für Forces mit dem Planeten, bauen weiter Schiffe/Invasionen bis zerstört,
+  nicht abbrechbar. Invasionen gehen auf die echten Planeten.
+- **Ketten** (config.MISSION.chain, ab Stufe 2: 1/2/3 Abschnitte 45/35/20): sites.open_at, sites.next_leg – nächster
+  Platz erst nach dem Abschluss, möglichst anderer Planet; Endbelohnung × (1 + 0,5 je weiterem Abschnitt).
+  /nh-mission [art] [stufe] [planet] [kette:n].
+- **Leiste am Boden** (scripts/slot-bar.lua, gui.top, aus windows.tick): „Mission abbrechen“ (2 Klicks) bzw.
+  „Planetenoberfläche löschen“; dieselben Knöpfe im Missions-Fenster (+ Abschnitt „Erledigte Plätze“).
+  Abbrechen (sites.abort): keine Belohnung, Schiffe/Basis weg, Racheschiff über threat.revenge (3 min Vorlauf).
+  Löschen (sites.wipe) erst, wenn niemand körperlich unten ist; fertige Plätze ohne Spieler-Sachen räumt
+  cleanup_tick selbst ab. Fulgora-Ruinen (fulgoran-ruin-*) gehören dem Spieler und zählen nicht (Fix committet).
+- **Händler**: 3 große Gebäude (verschiedene Untergruppen) + Sonderware (config.TRADER.specials: Hive-Waffen,
+  Kaserne, Schilde, Nomad-Adern/-Antriebe/-Böden …) + Ausrüstung + Massenware (20–50 Kleinzeug, Böden, Munition),
+  Preisdeckel je Fortschritt, markup 1,6. Kauf kommt per Landekapsel (prototypes/trader.lua). Knopf „Händler
+  fortschicken“ → Rückkehr in 55–65 min (Anzeige im Kampf-Fenster).
+- **Waffen**: alle 46 Geschütze headless geprüft, Puls-Laser = Salvenfeuer (3 × 50 auf 3 Ziele). Plündern erst,
+  wenn kein Schiff der Force am Ort mehr Geschütze hat.
+- **Schildblase** (shields.intercept): Geschosse enden am Blasenrand, Schild zahlt beim Abschuss (Schaden je
+  Geschoss aus mod-data nh-proj-damage; Streukugeln/Fehlschüsse nur SHIELD_LOOSE_SHARE 0,35).
+- **Spezialmunition** (prototypes/ammo-shots.lua): Kugeln/Schrot nh-shot-a-<munition> mit echten Effekten,
+  Raketen/Granaten echtes Geschoss (Salven-Kopie), Artillerie echtes Geschoss; mod-data nh-ammo-shots.
+- Generator: Schilde ab Korvette (SHIELD_PAIRS), neu erzeugt; Generator jetzt bei Sitzung nomad-hive-a0.
+- Headless-Test dieser Sitzung: Scratchpad bbtest, Port 34226.
+- **Endloses Wachstum** (User, 2026-12-03: „langsamer bauen, aber nicht aufhören, bis man ihn besiegt“): Mütter und
+  Kolonien ohne Obergrenze (growth: g.endless = role ~= "mission"), Abstand config.GROWTH.endless: 10 min × (1 + 0,06
+  je Bauteil), höchstens 40 min, je Stärke-Stufe 5 % schneller; alle 4 Bauteile 5 Baudrohnen mehr. Missionen gedeckelt.
+  Headless (Zeitraffer 60 ≈ 25 Spielstunden): Kolonie 31 Bauteile, 340 → 1538 Gebäude, Sperrzone 70 → 95.
+
+## Generator: echtere Schiffe mit Charakter (User, 2026-12-03)
+- User: „mehr echtere Schiffe, die Sinn machen“ (gewählt: klare Bereiche + funktionierende Fabrik + schönere Rümpfe),
+  „mehr Gebäude, Schiffe sollen Charakter haben“, „mehr Schilde“, „Kernreaktoren beim Spawnen 1000 °C“. Basen unverändert.
+- shipgen.py: make_hull2 = Grundform ohne Zufallsbeulen/-löcher + gespiegelte Ausleger + **Maschinensektion**
+  (power_section, genau für die Kraftwerks-Module, place_power(target_v)) + **Triebwerkssektion** am Heck.
+  Klassen-Längen um die Sektionen gekürzt; Korvette jetzt Dampf (power dampf), Fregatte/Korvette etwas breiter.
+- Triebwerke (place_engines, ENGINES je Klasse 1/1/1/2/2 Paare): je Triebwerk zwei Chemiewerke (thruster-fuel /
+  thruster-oxidizer) mit echten Rohren (Anschlüsse aus den 2.1-Prototypen, gespiegelt mit getauschtem Rezept).
+- Munition: je Munitionsgeschütz ein Greifarm (turret_feeds), Band (lay_belt, Wegsuche nur linke Hälfte, gespiegelt)
+  von der Munitionsstraße (ammo_factory: Sammler → Brecher → Ofen → Assembler, waagerecht/senkrecht, kurz ohne Ofen)
+  oder aus Hub/Frachtbucht (hub_feeder), bis zu 3 Bänder; Greifarme ohne Band werden wieder entfernt.
+- Charakter-Gruppen (CLUSTERS, ROLE_CLUSTERS): Kommandobrücke/Signalmast, Drohnendeck, Munitionslager,
+  Waffenschmiede, Railgun-Werk, Energiebank, Forschungsdeck, Uran-Aufbereitung, Brutkammer, Recycling;
+  Kennzeichen je Rolle + 1–2 zufällige; Solar-Schiffe nur sparsame. Vorschau zeigt sie als Pillen (_groups).
+- Schilde ab Korvette mindestens ein Paar (sonst neuer Grundriss); Schnitt 2/4/4/6. Hive-Waffen nh-hive-gatling/
+  nh-hive-laser in den Familien sturm/laser ab Stufe 4 (selten).
+- Entwürfe haben `recipes = {"u,v,rezept", …}`; ships.build (hive-ships.lua) setzt sie nach dem Bau (schaltet sie
+  für die Hive-Force frei). hive-power.setup setzt Reaktoren/Wärmerohre/-tauscher auf 1000 °C (bleibt, nichts verbraucht).
+- Diagnose: shipgen.FAILS zählt verworfene Versuche je Zeile in generate().
+- Headless (Scratchpad rt, Port 34222): alle 200 Schiffe vollständig, 532/532 Triebwerke bekommen Treibstoff und
+  Oxidator über die Rohre, 1064/1064 Chemiewerke mit Rezept, 300/300 Reaktoren 1000 °C, 1349/1349 Geschütz-Greifarme
+  mit Band. Gebäude je Schiff etwa doppelt (Kreuzer ~480), Erzeugen 90–215 ms (vorher 85–140).
+- Im Spiel prüfen: Aussehen der neuen Rümpfe, Kampf-Balance (Geschützzahl gleich, Schilde mehr), Lags beim Ankommen.

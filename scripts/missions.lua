@@ -103,6 +103,12 @@ missions.TYPES = {
     {{k = "orbit", label = "alarm", ships = {"@type", "class:frigate"}, delay = 2},
       {k = "orbit", label = "alarm", ships = {"class:corvette"}, delay = 3}, loot = {{"nh-hive-core", 10}}},
   },
+  -- Kolonie der Hive (User, 2026-12-03: „Kolonie erscheint als Mission, schickt Angriffe, bis man sie zerstört“)
+  kolonie = {
+    icon = "item/nh-hive-core",
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "base"}},
+  },
   bunker = {
     icon = "item/stone-wall",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 5}},
@@ -130,7 +136,11 @@ local function tell(msg, sound)
 end
 
 -- Name der Mission (Locale aus dem Generator) für Meldungen.
-local function title(site) return {"nomad-hive-mission." .. site.base_kind} end
+local function title(site)
+  if site.mission and site.mission.type == "kolonie" then return {"nomad-hive.mission-colony-title"} end
+  return {"nomad-hive-mission." .. (site.base_kind or "?")}
+end
+missions.title = title
 
 -- Beute (User: „soll in den Hub fliegen“, „wie hebt man sie auf, wenn der Spieler nicht da ist?“):
 --   Schiff im Orbit → gelandeter T.H.U.D-Hub → Figur am Boden → sonst wartet sie im Orbit (scripts/loot-fly.lua).
@@ -411,24 +421,26 @@ local function thin_defences(site)
   if site.growth then site.growth.max = math.floor(site.growth.max * sc.keep) end
 end
 
-function missions.start(parent, site)
+-- `kind`: Missions-Art erzwingen (Kolonien: "kolonie"), sonst die des Generator-Entwurfs.
+function missions.start(parent, site, kind)
   local def = config.SHIPS[site.base_kind or ""]
-  if not (def and def.mission and missions.TYPES[def.mission]) or site.mission then return end
-  site.mission = {type = def.mission, phase = 1, state = {}, started = game.tick, kill_totals = {}}
-  missions.bonus(site)
+  kind = kind or (def and def.mission)
+  if not (kind and missions.TYPES[kind]) or site.mission then return end
+  site.mission = {type = kind, phase = 1, state = {}, started = game.tick, kill_totals = {}}
+  if kind ~= "kolonie" then missions.bonus(site) end
   -- Zählstände der Gebäude-Ziele beim Öffnen merken (die Drohnen bauen nach, das Ziel bleibt die Anfangszahl).
-  for _, phase in ipairs(missions.TYPES[def.mission]) do
+  for _, phase in ipairs(missions.TYPES[kind]) do
     for i, obj in ipairs(phase) do
       if obj.k == "kill" then site.mission.kill_totals[obj.label or i] = count_in_base(site, obj.names) end
     end
   end
   local n = 0
-  for _, phase in ipairs(missions.TYPES[def.mission]) do
+  for _, phase in ipairs(missions.TYPES[kind]) do
     for _, obj in ipairs(phase) do if obj.k == "camps" then n = n + obj.n end end
   end
   if n > 0 and site.surface and site.surface.valid then build_camps(parent, site, n) end
   -- Tresore gleich beim Öffnen (Ziel zählt schon vor seiner Phase).
-  for idx, phase in ipairs(missions.TYPES[def.mission]) do
+  for idx, phase in ipairs(missions.TYPES[kind]) do
     for i, obj in ipairs(phase) do
       if obj.k == "seize" then
         site.mission.state[idx] = site.mission.state[idx] or {}
@@ -454,7 +466,7 @@ local function check(parent, site, obj, o, active)
       for _ = 1, count do
         local kind = ship_kind(site, obj.ships)
         local p = kind and ships.spawn(kind, location(parent), nil,
-          {station = true, name = "Hive " .. (config.SHIPS[kind].title or kind), loot = {}})
+          {station = true, title = "Wachstation", loot = {}})
         if p then o.platforms[#o.platforms + 1] = p end
       end
       if #o.platforms > 0 then
@@ -487,21 +499,54 @@ local function check(parent, site, obj, o, active)
   return o.done == true
 end
 
+-- Belohnung am Ende einer Kette: Grundbeute × (1 + chain_bonus × weitere Abschnitte).
+local function chain_loot(site, list)
+  local legs = site.chain and site.chain.legs or 1
+  if legs <= 1 then return list end
+  local f = 1 + config.MISSION.chain_bonus * (legs - 1)
+  local out = {}
+  for _, it in pairs(list) do
+    local name, count = it.name or it[1], it.count or it[2]
+    out[#out + 1] = {name = name, count = math.ceil(count * f), quality = it.quality or it[3]}
+  end
+  return out
+end
+
 local function finish(parent, site)
   local m = site.mission
   m.done = game.tick
   local def = config.SHIPS[site.base_kind] or {}
   local list = {}
-  for _, it in pairs(config.MISSION.loot) do list[#list + 1] = it end
-  for _, it in pairs(def.loot or {}) do list[#list + 1] = it end
-  for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
-  deliver(parent, site, list)
-  tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
+  local chain = site.chain
+  local more = chain and chain.leg < chain.legs
+  if m.type == "kolonie" then
+    list = {}  -- Kolonie: Beute kam schon mit der zerstörten Basis (BASE_LOOT)
+  elseif more then
+    -- Abschnitt einer Kette: die Spur führt weiter (Belohnung erst am Ende)
+    local nxt = missions.sites and missions.sites.next_leg(parent, site)
+    if nxt then
+      tell({"nomad-hive.mission-leg-done", title(site), chain.leg, chain.legs,
+        config.loc_name(location(nxt))}, "utility/new_objective")
+    else
+      more = false  -- kein freier Platz mehr: Kette endet hier mit voller Belohnung
+    end
+  end
+  if not more and m.type ~= "kolonie" then
+    for _, it in pairs(chain_loot(site, config.MISSION.loot)) do list[#list + 1] = it end
+    for _, it in pairs(chain_loot(site, def.loot or {})) do list[#list + 1] = it end
+    for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
+    deliver(parent, site, list)
+    tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
+  elseif m.type == "kolonie" then
+    tell({"nomad-hive.colony-mission-done", config.loc_name(location(parent))}, "utility/game_won")
+  end
   site.lock_pending = true
   site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
+  if m.type == "kolonie" or more then return end
   storage.nh_mission_log = storage.nh_mission_log or {}
   table.insert(storage.nh_mission_log, 1, {kind = site.base_kind, parent = parent, done = game.tick,
-    took = game.tick - (m.started or game.tick), loot = list})
+    took = game.tick - ((chain and chain.started) or m.started or game.tick), loot = list,
+    legs = chain and chain.legs})
   while #storage.nh_mission_log > 12 do table.remove(storage.nh_mission_log) end
 end
 
@@ -543,7 +588,8 @@ function missions.status(site)
   if not m then return nil end
   local phases = missions.TYPES[m.type]
   local out = {type = m.type, icon = phases.icon, phase = m.phase, count = #phases, done = m.done, started = m.started,
-    phases = {}, bonus = missions.bonus(site)}
+    phases = {}, bonus = m.type ~= "kolonie" and missions.bonus(site) or {}, chain = site.chain,
+    aborted = m.aborted}
   for idx, phase in ipairs(phases) do
     local st = m.state[idx] or {}
     local p = {key = m.type .. "-" .. idx, state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),
