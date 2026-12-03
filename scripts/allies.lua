@@ -53,6 +53,14 @@ local BITER_TYPES = {"unit"}
 
 local function cfg() return config.ALLIES end
 
+-- Kasernen-Stufen (prototypes/barracks-upgrades.lua): Grundform ohne Modulplätze, -m1..-m4 mit 1–4 Plätzen.
+local BARRACKS_NAMES = {"nh-ally-barracks", "nh-ally-barracks-m1", "nh-ally-barracks-m2", "nh-ally-barracks-m3",
+  "nh-ally-barracks-m4"}
+local IS_BARRACKS = {}
+for _, n in pairs(BARRACKS_NAMES) do IS_BARRACKS[n] = true end
+allies.BARRACKS_NAMES = BARRACKS_NAMES
+allies.IS_BARRACKS = IS_BARRACKS
+
 local function state()
   storage.nh_allies = storage.nh_allies or {}
   local s = storage.nh_allies
@@ -83,7 +91,7 @@ local function rescan(s, full)
   if full or not s.scanned then
     s.scanned = true
     for _, surface in pairs(game.surfaces) do
-      for _, b in pairs(surface.find_entities_filtered{name = "nh-ally-barracks"}) do register(s, b) end
+      for _, b in pairs(surface.find_entities_filtered{name = BARRACKS_NAMES}) do register(s, b) end
     end
   end
   for id, b in pairs(s.barracks) do
@@ -96,6 +104,19 @@ local function rescan(s, full)
     end
   end
 end
+
+-- Besatzung mit Qualität (User, 2026-12-03): Schlüssel „item“ für normal, „item@qualität“ sonst; die Einheit bekommt
+-- beim Aussteigen dieselbe Qualität (Leben ×1,3 je Stufe macht das Spiel selbst).
+local function gkey(item, quality)
+  if quality and quality ~= "normal" then return item .. "@" .. quality end
+  return item
+end
+local function gsplit(k)
+  local item, q = k:match("^(.-)@(.+)$")
+  if item then return item, q end
+  return k, "normal"
+end
+allies.gsplit = gsplit
 
 -- Fahrzeug-Truppen erst baubar, wenn „Kaserne: Fahrzeuge“ und die Forschung des Fahrzeugs selbst erforscht sind
 -- (mod-data nh-ally-vehicle-tech: Rezept → Forschung, false = Fahrzeug ohne Forschung). Die Forschung
@@ -114,6 +135,8 @@ function allies.sync_vehicle_recipes(force)
   end
 end
 
+local upgraded  -- weiter unten (Kaserne-Upgrades)
+
 local function garrison_count(b)
   local n = 0
   for _, c in pairs(b.garrison or {}) do n = n + c end
@@ -121,12 +144,13 @@ local function garrison_count(b)
 end
 
 -- Eine Einheit neben der Kaserne erzeugen (Wache um `home`). Gibt false, wenn kein Platz ist.
-local function spawn(s, id, b, unit, radius)
+local function spawn(s, id, b, unit, radius, quality)
   local e = b.entity
   local home = {e.position.x, e.position.y + 3}
   local pos = e.surface.find_non_colliding_position(unit, home, radius, 0.5)
   if not pos then return false end
-  local ent = e.surface.create_entity{name = unit, position = pos, force = e.force}
+  local ent = e.surface.create_entity{name = unit, position = pos, force = e.force,
+    quality = quality and prototypes.quality[quality] and quality or nil}
   if not ent then return false end
   s.units[ent.unit_number] = {entity = ent, home = home, barracks = id}
   b.units[ent.unit_number] = true
@@ -144,13 +168,16 @@ local function release(s, id, b)
   -- Im All oder eingestiegen (Befehl „Einsteigen“): fertige Items in die Besatzung, niemand steigt aus.
   if e.surface.platform or b.boarded then
     if out and not out.is_empty() then
-      for item in pairs(units_of()) do
-        local have = out.get_item_count(item)
+      local units = units_of()
+      for _, it in pairs(out.get_contents()) do
         local room = c.capacity - garrison_count(b)
-        local n = math.min(have, room)
-        if n > 0 then
-          out.remove{name = item, count = n}
-          b.garrison[item] = (b.garrison[item] or 0) + n
+        local n = math.min(it.count, room)
+        if units[it.name] and n > 0 then
+          n = out.remove{name = it.name, quality = it.quality, count = n}
+          for _ = 1, n do
+            local k = gkey(it.name, upgraded(b, e.force, it.quality))
+            b.garrison[k] = (b.garrison[k] or 0) + 1
+          end
         end
       end
     end
@@ -160,23 +187,33 @@ local function release(s, id, b)
     return
   end
   local landed = garrison_count(b) > 0
-  for item, unit in pairs(units_of()) do
-    while (b.garrison[item] or 0) > 0 and count_force(s, e.force) < c.per_force do
-      if not spawn(s, id, b, unit, 25) then break end
-      b.garrison[item] = b.garrison[item] - 1
+  local units = units_of()
+  for k, n in pairs(b.garrison) do
+    local item, q = gsplit(k)
+    local unit = units[item]
+    if unit then
+      while n > 0 and count_force(s, e.force) < c.per_force do
+        if not spawn(s, id, b, unit, 25, q) then break end
+        n = n - 1
+      end
     end
-    if b.garrison[item] == 0 then b.garrison[item] = nil end
+    b.garrison[k] = n > 0 and n or nil
   end
   if landed and garrison_count(b) == 0 then
     e.force.print({"nomad-hive.ally-landed", table_size(b.units),
       string.format("[gps=%d,%d,%s]", e.position.x, e.position.y, e.surface.name)})
   end
   if out and not out.is_empty() then
-    for item, unit in pairs(units_of()) do
-      local have = out.get_item_count(item)
+    for _, it in pairs(out.get_contents()) do
+      local unit = units[it.name]
+      local have = unit and it.count or 0
       while have > 0 and table_size(b.units) < c.capacity and count_force(s, e.force) < c.per_force do
-        if not spawn(s, id, b, unit, 10) then break end
-        out.remove{name = item, count = 1}
+        local q = upgraded(b, e.force, it.quality)
+        if not spawn(s, id, b, unit, 10, q) then
+          if q ~= it.quality then b.q_up = (b.q_up or 0) + 1 end
+          break
+        end
+        out.remove{name = it.name, quality = it.quality, count = 1}
         have = have - 1
       end
     end
@@ -189,7 +226,7 @@ end
 -- T.H.U.D-Landung/-Start kopiert die Kaserne (on_entity_cloned): Besatzung geht mit auf die Kopie.
 function allies.on_cloned(event)
   local src, dst = event.source, event.destination
-  if not (dst and dst.valid and dst.name == "nh-ally-barracks") then return end
+  if not (dst and dst.valid and IS_BARRACKS[dst.name]) then return end
   local s = state()
   local old = src and src.valid and s.barracks[src.unit_number]
   local entry = {entity = dst, units = {}, garrison = {}}
@@ -300,8 +337,8 @@ function allies.groups(force, surface)
     if e.valid and e.force == force and e.surface == surface then
       barracks = barracks + 1
       if b.boarded then boarded = true end
-      for item, n in pairs(b.garrison or {}) do
-        local k = allies.kind_of(item)
+      for gk, n in pairs(b.garrison or {}) do
+        local k = allies.kind_of((gsplit(gk)))
         if k then by[k].garrison = by[k].garrison + n end
       end
     end
@@ -444,7 +481,10 @@ local function run_orders(s)
         elseif near(ent.position, b.entity.position, 6 + unit_reach(ent)) then
           units_of()
           local item = ITEM_OF[ent.name]
-          if item then b.garrison[item] = (b.garrison[item] or 0) + 1 end
+          if item then
+            local k = gkey(item, ent.quality and ent.quality.name)
+            b.garrison[k] = (b.garrison[k] or 0) + 1
+          end
           b.units[id] = nil
           s.units[id] = nil
           ent.destroy()
@@ -461,6 +501,106 @@ local function run_orders(s)
 end
 
 -- Aus control.lua jede Sekunde.
+-- Stufe einer Upgrade-Reihe (nh-ally-<kind>-1..n) für eine Force.
+local function level(force, kind, max)
+  local n = 0
+  for i = 1, max do
+    local t = force.technologies["nh-ally-" .. kind .. "-" .. i]
+    if t and t.researched then n = i else break end
+  end
+  return n
+end
+allies.level = level
+
+-- Modulplätze (Forschung nh-ally-modules-n): Kasernen der Force gegen die passende Stufe tauschen (fast_replace
+-- behält Rezept, Module, Ein- und Ausgang; Besatzung, Nummer und Truppen ziehen im Skript mit). `only` = nur diese.
+local function variant_for(force)
+  local n = level(force, "modules", 4)
+  return n == 0 and "nh-ally-barracks" or ("nh-ally-barracks-m" .. n)
+end
+
+function allies.sync_barracks(force, only)
+  if not (force and force.valid) then return end
+  local s = state()
+  local want = variant_for(force)
+  local list = {}
+  if only then list[1] = only else
+    for _, b in pairs(s.barracks) do if b.entity.valid and b.entity.force == force then list[#list + 1] = b end end
+  end
+  for _, b in pairs(list) do
+    local e = b.entity
+    if e.valid and e.name ~= want then
+      local old_id = e.unit_number
+      local ok, new = pcall(e.surface.create_entity, {name = want, position = e.position, direction = e.direction,
+        force = e.force, quality = e.quality, fast_replace = true, spill = true, create_build_effect_smoke = false})
+      if ok and new and new.valid and new ~= e then
+        s.barracks[old_id] = nil
+        b.entity = new
+        s.barracks[new.unit_number] = b
+        for uid in pairs(b.units) do
+          local u = s.units[uid]
+          if u then u.barracks = new.unit_number end
+        end
+      end
+    end
+  end
+end
+
+-- Tempo und Qualitäts-Chance (Forschung nh-ally-speed-n / nh-ally-quality-n), jede Sekunde je Kaserne:
+-- Tempo: Fortschritt der laufenden Ausbildung um Bonus × (Tempo / Rezeptzeit) nachschieben.
+-- Qualität: je fertig ausgebildetem Stück (products_finished) Chance, dass die nächste Truppe eine Seltenheit höher
+-- aussteigt bzw. an Bord geht (nur bis zur freigeschalteten Qualität der Force, höchstens 5 vorgemerkt).
+local SPEED_PER_LEVEL, QUALITY_PER_LEVEL = 0.25, 0.05
+local function boost(b)
+  local e = b.entity
+  local force = e.force
+  local sp = level(force, "speed", 4)
+  if sp > 0 and e.status == defines.entity_status.working then
+    local recipe, rq = e.get_recipe()
+    if recipe and recipe.energy > 0 then
+      local add = sp * SPEED_PER_LEVEL * e.crafting_speed / recipe.energy
+      e.crafting_progress = math.min(0.999, e.crafting_progress + add)
+      -- Bonusproduktion (User: „nicht vergessen“): Der Bonus-Balken wächst sonst nur mit dem echten Fortschritt →
+      -- im selben Verhältnis nachschieben (Produktivität aus Modulen + Forschung); voll = ein Stück extra.
+      local prod = (e.productivity_bonus or 0) + (recipe.productivity_bonus or 0)
+      if prod > 0 then
+        local bonus = e.bonus_progress + add * prod
+        if bonus >= 1 then
+          local main = recipe.prototype.main_product or recipe.products[1]
+          local out = e.get_output_inventory()
+          if main and main.type == "item" and out
+            and out.insert{name = main.name, quality = rq and rq.name or "normal", count = 1} > 0 then
+            bonus = bonus - 1
+          else
+            bonus = 0.999
+          end
+        end
+        e.bonus_progress = math.min(0.999, bonus)
+      end
+    end
+  end
+  local done = e.products_finished
+  local last = b.finished or done
+  b.finished = done
+  local new = done - last
+  local ql = level(force, "quality", 5)
+  if new <= 0 or ql == 0 then return end
+  -- Der Ausgang hat nur einen Platz je Ergebnis → Aufwertung vormerken, release() wendet sie beim Ausbilden an.
+  for _ = 1, math.min(new, 10) do
+    if math.random() < ql * QUALITY_PER_LEVEL then b.q_up = math.min(5, (b.q_up or 0) + 1) end
+  end
+end
+
+-- Vorgemerkte Aufwertung einlösen: Qualität eine Stufe höher (wenn freigeschaltet), sonst unverändert.
+function upgraded(b, force, quality)
+  if not (b.q_up and b.q_up > 0) then return quality end
+  local q = prototypes.quality[quality or "normal"]
+  local nxt = q and q.next
+  if not (nxt and force.is_quality_unlocked(nxt)) then return quality end
+  b.q_up = b.q_up - 1
+  return nxt.name
+end
+
 function allies.tick(tick)
   local s = state()
   run_orders(s)
@@ -470,6 +610,7 @@ function allies.tick(tick)
   if tick % 36000 == 240 then allies.adopt_droids(s) end
   for id, b in pairs(s.barracks) do
     if b.entity.valid then
+      boost(b)
       release(s, id, b)
       if tick % 300 == 240 then guard(s, b) end
     end
@@ -534,7 +675,11 @@ function allies.on_built(event)
   local e = event.entity or event.destination
   if not (e and e.valid) then return end
   local s = state()
-  if e.name == "nh-ally-barracks" then register(s, e) return end
+  if IS_BARRACKS[e.name] then
+    register(s, e)
+    allies.sync_barracks(e.force, s.barracks[e.unit_number])
+    return
+  end
   units_of()
   if DROID[e.name] and not s.units[e.unit_number] then
     local adopted = {}

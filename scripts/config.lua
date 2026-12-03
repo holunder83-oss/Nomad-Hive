@@ -178,6 +178,14 @@ local config = {
   SHIELD_CAP = 20000000,
   SHIELD_RADIUS = 12,
   SHIELD_RESTART = 0.25,
+  -- Überlast (User, 2026-12-03: „zu viel Schaden auf einmal → Schild geht für eine Weile down“): jeder Treffer heizt
+  -- den Generator um die abgefangene Energie auf, je Sekunde kühlt er um cool × Speicher ab. Über limit × Speicher
+  -- bricht der Schild für down Sekunden zusammen (Speicher bleibt), danach wieder an (mit SHIELD_RESTART-Regel).
+  -- Qualität unserer Gebäude (User, 2026-12-03): +30 % je Stufe wie im Grundspiel (legendär = Stufe 5 → ×2,5).
+  -- Schildgenerator: Speicher × und +1 Feld Radius je Stufe; Geschütze im Schiffskampf: Geschosse je Salve ×
+  -- (ohne Mehrverbrauch); Satelliten-Silo: Treibstoff −8 % je Stufe; Satellit: Reise schneller, schwerer abzuschießen.
+  QUALITY_BONUS = 0.3,
+  SHIELD_OVERLOAD = {limit = 0.6, cool = 0.12, down = 15},
 
   -- Mauerbrecher-Moerser: alle MORTAR_EVERY Ticks eine Granate (1 Munition), zielt auf eine Mauer des Gegners
   -- (sonst irgendein Ziel), schlaegt bis MORTAR_SPREAD Felder daneben ein. Schaden im Radius: Mauern/Tore viel.
@@ -328,6 +336,18 @@ local config = {
   HOME = {prime = "aquilo"},
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
   LOOK = {prime = "vulcanus"},
+  -- Außenposten (User, 2026-12-03: „Knopf Außenposten suchen – leicht/mittel/schwer, jede 10. ein Bosskampf, an den
+  -- Fortschritt angepasst, gemütlicher Anfang“): selbst angeforderte Missionen. tier_add = Stufe relativ zum
+  -- Fortschritt der Force, base_role = welche Basen (Kolonie-Basen klein, Missions-Basen größer), reward = Faktor auf
+  -- die End-Beute. Immer nur einer gleichzeitig.
+  SLOT_WORMS_TIER = 7,  -- ab diesem Fortschritt (Kryo = Aquilo) haben neue Vulkanus-Plätze wieder Würmer
+
+  OUTPOST = {boss_every = 10,
+    tier_add = {leicht = -1, mittel = 0, schwer = 1, boss = 1},
+    base_role = {leicht = "colony", mittel = "colony", schwer = "mission", boss = "mission"},
+    reward = {leicht = 0.5, mittel = 0.8, schwer = 1.2, boss = 2.5},
+    keep = {leicht = 0.6, mittel = 0.85, schwer = 1, boss = 1}},  -- Anteil Geschütze (× Stufen-Wert)
+
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
     -- Ketten über mehrere Planeten (User, 2026-12-03): Länge {Abschnitte, Gewicht} ab Stufe min_tier; Endbelohnung
     -- × (1 + chain_bonus je weiterem Abschnitt). Abbrechen: Platz nach abort_cooldown Minuten wieder frei, Racheschiff
@@ -416,8 +436,9 @@ local config = {
       {name = "ncs-promethium-foundation", count = {50, 100}, value = 60, weight = 4, min_tier = 7},
       {name = "ncs-bio-foundation", count = {100, 200}, weight = 5, min_tier = 5},
       {name = "ncs-jellynut-foundation", count = {100, 200}, weight = 4, min_tier = 5},
-      {name = "ncs-lava-pool", count = {20, 40}, value = 40, weight = 4, min_tier = 4},
-      {name = "ncs-ammonia-pool", count = {20, 40}, value = 40, weight = 4, min_tier = 6}
+      -- Becken (User, 2026-12-03: „voll cool, aber extrem gut – etwas teurer“): weniger Stück, deutlich teurer
+      {name = "ncs-lava-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 4},
+      {name = "ncs-ammonia-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 6}
     },
     quality = {{"uncommon", 40, -2}, {"rare", 32, 0}, {"epic", 18, 2}, {"legendary", 6, 1.5}},
     qmult = {normal = 1, uncommon = 2.5, rare = 5, epic = 10, legendary = 25},
@@ -428,16 +449,43 @@ local config = {
       "quantum-processor"}
   },
 
-  -- Aufklärungssatellit: Lebensdauer (Spielzeit, ohne Zeitraffer), Warnung davor, Scan bis zur Ortung des Hives
-  -- (mit Zeitraffer), Zeit bis zum Abschuss über einem Hive-Ort mit lebender Station.
-  SAT_LIFE = 20 * 60 * 60 * 60,      -- Grund-Lebensdauer; je Stufe „Satelliten-Lebensdauer“ (1–4) + SAT_LIFE_STEP
-  SAT_LIFE_STEP = 20 * 60 * 60 * 60, -- → höchstens 100 h
-  SAT_WARN = 30 * 60 * 60,
+  -- Aufklärungssatellit (User, 2026-12-03: überall hinschicken, Reisezeit und Treibstoff nach Entfernung, keine
+  -- Lebensdauer): Scan bis zur Ortung der Kolonien (mit Zeitraffer), Zeit bis zum Abschuss über einem Hive-Ort mit
+  -- lebender Station. Entfernung = Abstand auf der Sternenkarte × SAT_KM.
   SAT_SCAN = 5 * 60 * 60,
   SAT_SHOT_DOWN = 2 * 60 * 60,
-  SAT_SPEED = {20, 40, 70, 110},  -- Felder je Sekunde beim Steuern, je Stufe Antrieb (0–3)
+  SAT_SPEED = {20, 40, 70, 110, 160, 220},  -- Felder je Sekunde beim Steuern, je Stufe Antrieb (0–5)
+  SAT_TRAVEL_MULT = {1, 1.5, 2, 3, 4, 5},    -- Reisetempo je Stufe Antrieb (0–5)
+  SAT_FUEL_MULT = {1, 0.8, 0.65, 0.5},       -- Treibstoff je Start, je Stufe Treibstoff-Effizienz (0–3)
+  SAT_BOMB = {fall = 60},                     -- Clusterbombe: Abwurf-Höhe (Felder nördlich, sichtbarer Fall)
+  SAT_KM = 1000,                  -- km je Einheit der Sternenkarte
+  SAT_TRAVEL = {base = 60, per_1000km = 11, here = 10},  -- Sekunden Reisezeit (÷ SAT_TRAVEL_MULT); Nauvis → Aquilo ~5 min (User)
+  SAT_FUEL = {rocket = {base = 2, per_1000km = 1}, fluid = {base = 200, per_1000km = 50}},  -- je Start
   SAT_SIGNAL_BONUS = 0.1          -- Signalanalyse: +10 % Entdeckungs-Chance je Stufe (Kolonien)
 }
+
+-- Spielweise aus den Mod-Einstellungen (settings.lua): config.opt("invasions") usw.; fehlt die Einstellung
+-- (z. B. sehr alter Stand), gilt der Standard.
+local OPT_DEFAULT = {frequency = 1, strength = 0}
+function config.opt(name)
+  local s = settings.global["nh-" .. name]
+  if s == nil then
+    if OPT_DEFAULT[name] ~= nil then return OPT_DEFAULT[name] end
+    return true
+  end
+  return s.value
+end
+
+-- Abstände zwischen Hive-Ereignissen (eigene Fertigung, Überfälle, Missionen, Kolonien) nach der Einstellung
+-- „Häufigkeit“: 2 = doppelt so oft. Vorlauf/Bauzeit bleibt.
+function config.often(ticks)
+  return math.max(60, math.floor(ticks / math.max(0.05, config.opt("frequency"))))
+end
+
+-- Stufe eines Hive-Schiffs mit der Einstellung „Stärke der Hive“ (−2 … +3), begrenzt auf die Leiter.
+function config.tier(t)
+  return math.max(1, math.min(t + config.opt("strength"), #config.TIERS))
+end
 
 -- Wartezeiten durch den Zeitraffer der Einstellung `nh-time-scale` teilen (Test: z. B. 60 = 60-mal schneller).
 function config.ticks(t)

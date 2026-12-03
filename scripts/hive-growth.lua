@@ -307,6 +307,7 @@ end
 function growth.tick(surface, site)
   local g = site.growth
   if not g or site.destroyed then return end
+  if not config.opt("base-growth") then return end
   if g.endless == nil then g.endless = endless(site) end  -- ältere Spielstände
   -- Generator-Bauteile laden (nach dem Laden eines Spielstands kann ein „gen:“-Bauteil schon im Bau sein).
   load_generated()

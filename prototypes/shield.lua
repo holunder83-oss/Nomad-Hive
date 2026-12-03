@@ -1,4 +1,5 @@
 local T = require("prototypes.tech-icons")
+local cma = require("prototypes.cma")
 -- Schilde: Schild-Akkus (laden nur aus ueberschuessigem Strom, geben nichts ab) bilden den Schiffsakku.
 -- Schildgeneratoren decken je einen Kreis ab und bekommen ihren Anteil aus dem Schiffsakku (scripts/shields.lua).
 -- Upgrades: Schildkapazitaet und Schildreichweite (je 3 Stufen), grosser Schild-Kondensator.
@@ -6,33 +7,23 @@ local T = require("prototypes.tech-icons")
 local acc = data.raw["accumulator"]["accumulator"]
 local BLUE = {r = 0.45, g = 0.7, b = 1, a = 1}
 
-local function tinted(sprite, scale)
-  local copy = table.deepcopy(sprite)
-  local function apply(layer)
-    if layer.layers then
-      for _, l in pairs(layer.layers) do apply(l) end
-    else
-      if not layer.draw_as_shadow then layer.tint = BLUE end
-      if scale then
-        layer.scale = (layer.scale or 1) * scale
-        if layer.shift then layer.shift = {layer.shift[1] * scale, layer.shift[2] * scale} end
-      end
-    end
-  end
-  apply(copy)
-  return copy
-end
-
-local function icons(base)
-  return {{icon = base, tint = BLUE}}
-end
+-- Grafiken aus CMA Graphics (CC0, User 2026-12-03): Schildgenerator = Field Emitter Mk2 mit blauem Leuchten,
+-- Schild-Akku = Capacitor Bank Mk1, Schild-Kondensator = Capacitor Bank Mk3 (Leuchten steigt beim Laden).
+local GEN = cma.machine("field-emitter", {variant = "mk2", direction = "north", size = 3, glow = BLUE})
+local BAT = {
+  ["nh-shield-battery"] = cma.machine("capacitor-bank", {variant = "mk1", size = 2}),
+  ["nh-shield-capacitor"] = cma.machine("capacitor-bank", {variant = "mk3", size = 3})
+}
+local ICON = {["nh-shield-generator"] = GEN.icon, ["nh-shield-battery"] = BAT["nh-shield-battery"].icon,
+  ["nh-shield-capacitor"] = BAT["nh-shield-capacitor"].icon}
 
 -- Schild-Akku: Akku mit Ladung nur aus Ueberschuss (tertiaer), gibt nichts ins Netz.
 local function battery(name, size, capacity, input, scale)
   local b = table.deepcopy(acc)
+  local G = BAT[name]
   b.name = name
   b.icon = nil
-  b.icons = icons("__base__/graphics/icons/accumulator.png")
+  b.icons = {{icon = G.icon, icon_size = 64}}
   b.minable = {mining_time = 0.3, result = name}
   b.fast_replaceable_group = nil
   b.next_upgrade = nil
@@ -41,23 +32,22 @@ local function battery(name, size, capacity, input, scale)
   b.selection_box = {{-h, -h}, {h, h}}
   b.energy_source = {type = "electric", buffer_capacity = capacity, usage_priority = "tertiary",
     input_flow_limit = input, output_flow_limit = "0W"}
-  b.chargable_graphics = table.deepcopy(acc.chargable_graphics)
-  b.chargable_graphics.picture = tinted(acc.chargable_graphics.picture, scale)
-  if scale and scale ~= 1 then
-    b.chargable_graphics.charge_animation = nil
-    b.chargable_graphics.discharge_animation = nil
+  local back = {layers = {}}
+  for _, l in pairs(G.working.layers) do
+    local c = table.deepcopy(l)
+    c.run_mode = "backward"
+    back.layers[#back.layers + 1] = c
   end
+  b.chargable_graphics = {
+    picture = G.idle_sprite,
+    charge_animation = G.working,
+    charge_cooldown = 30,
+    discharge_animation = back,
+    discharge_cooldown = 60
+  }
   b.water_reflection = nil
   return b
 end
-
--- Radar-Bild als stehendes Bild (erstes Einzelbild der Drehung), blau.
-local generator_picture = tinted(data.raw["radar"]["radar"].pictures)
-local function still(layer)
-  if layer.layers then for _, l in pairs(layer.layers) do still(l) end
-  else layer.direction_count, layer.line_length, layer.frame_count, layer.axially_symmetrical = nil, nil, nil, nil end
-end
-still(generator_picture)
 
 local hit = table.deepcopy(data.raw["explosion"]["laser-bubble"])
 hit.name = "nh-shield-hit"
@@ -70,7 +60,7 @@ data:extend{
     -- Schildgenerator: braucht etwas Strom zum Betrieb, Schild-Energie kommt aus den Schild-Akkus.
     type = "electric-energy-interface",
     name = "nh-shield-generator",
-    icons = icons("__base__/graphics/icons/radar.png"),
+    icons = {{icon = GEN.icon, icon_size = 64}},
     flags = {"placeable-neutral", "player-creation"},
     minable = {mining_time = 0.3, result = "nh-shield-generator"},
     max_health = 400,
@@ -84,13 +74,14 @@ data:extend{
     energy_production = "0W",
     energy_usage = "100kW",
     gui_mode = "none",
-    picture = generator_picture,
+    animation = GEN.working,
+    continuous_animation = true,
     impact_category = "metal"
   }
 }
 
 local function item(name, icon, order, stack)
-  return {type = "item", name = name, icons = icons(icon), subgroup = "defensive-structure",
+  return {type = "item", name = name, icons = {{icon = ICON[name], icon_size = 64}}, subgroup = "defensive-structure",
     order = "z[nomad-hive]-" .. order, place_result = name, stack_size = stack, weight = 50 * 1000}
 end
 
@@ -143,4 +134,17 @@ end
 data:extend{
   tech("nh-shield-capacitor", T.with(T.big(SHIELD), "battery"),
     {{type = "unlock-recipe", recipe = "nh-shield-capacitor"}}, {"nh-shield-capacity-3"}, 3000)
+}
+
+-- Schildblase (User, 2026-12-03: „Selbst erzeugen, ausbauen“): eigene Grafiken aus tools/gfx/shield_bubble.py, weiß,
+-- das Skript färbt per tint. Blase = 16 Bilder Schimmer (Schleife), Welle = Treffer, Zerfall = Schild fällt aus.
+local function anim(name, file, size, frames, speed)
+  return {type = "animation", name = name, filename = "__nomad-hive__/graphics/shield/" .. file,
+    width = size, height = size, frame_count = frames, line_length = 4, animation_speed = speed, scale = 0.5,
+    flags = {"no-crop"}}
+end
+data:extend{
+  anim("nh-shield-bubble", "bubble.png", 512, 16, 0.12),
+  anim("nh-shield-ripple", "ripple.png", 256, 12, 0.5),
+  anim("nh-shield-collapse", "collapse.png", 512, 16, 0.35),
 }

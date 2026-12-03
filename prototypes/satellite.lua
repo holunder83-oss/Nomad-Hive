@@ -1,23 +1,70 @@
 local T = require("prototypes.tech-icons")
--- Aufklärungssatellit (Wunsch des Users): teuer, bringt viel. Eine Satelliten-Startrampe auf einer Plattform setzt
--- ihn über dem Planeten aus, an dem das Schiff hält. Er gibt dauerhafte Live-Sicht über einen großen Teil des
--- Planeten (verstecktes Radar nh-satellite-eye), ortet den Hive des Planeten und meldet Hive-Schiffe im System.
--- Hält lange, aber nicht ewig. Über einem Hive-Ort schießt ihn die Station ab, solange sie lebt.
+-- Aufklärungssatellit (Wunsch des Users): Das Satelliten-Silo auf einem Schiff schickt ihn zu jedem freigeschalteten
+-- Ort (User, 2026-12-03: Reisezeit und Treibstoff nach Entfernung, per Fenster oder Logik-Netz). Er gibt dauerhafte
+-- Live-Sicht (verstecktes Radar nh-satellite-eye), ortet Hive-Kolonien und meldet Hive-Schiffe. Keine Lebensdauer;
+-- verloren nur, wenn die Wachstation eines Hive-Orts ihn abschießt oder die Oberfläche gelöscht wird.
 
 local PURPLE = {r = 0.75, g = 0.45, b = 1}
 local EMPTY = {filename = "__core__/graphics/empty.png", size = 1, direction_count = 1}
 
+-- Satelliten-Silo: Kiste (Skript liest das Inventar), Bild aus CMA Graphics (siehe unten).
 local launcher = table.deepcopy(data.raw["container"]["steel-chest"])
 launcher.name = "nh-satellite-launcher"
 launcher.icon = nil
-launcher.icons = {{icon = "__base__/graphics/icons/steel-chest.png", tint = PURPLE}}
+launcher.icons = {
+  {icon = "__nomad-hive__/graphics/cma/icons/orbital-receiver-mk2.png", icon_size = 64},
+  {icon = "__base__/graphics/icons/satellite.png", tint = PURPLE, scale = 0.3, shift = {8, 8}}
+}
 launcher.minable = {mining_time = 0.5, result = "nh-satellite-launcher"}
-launcher.inventory_size = 2
+launcher.inventory_size = 10
 launcher.fast_replaceable_group = nil
 launcher.next_upgrade = nil
 launcher.max_health = 500
 launcher.surface_conditions = {{property = "pressure", min = 0, max = 0}}
-launcher.picture.layers[1].tint = PURPLE
+launcher.collision_box = {{-1.35, -1.35}, {1.35, 1.35}}
+launcher.selection_box = {{-1.5, -1.5}, {1.5, 1.5}}
+launcher.open_sound = data.raw["rocket-silo"]["rocket-silo"].open_sound or launcher.open_sound
+launcher.close_sound = data.raw["rocket-silo"]["rocket-silo"].close_sound or launcher.close_sound
+-- Bild: Orbital Receiver Mk2 aus CMA Graphics (CC0, User 2026-12-03), von 4x4 auf 3x3 verkleinert; als Kiste
+-- nur das stehende Bild.
+local RECEIVER = require("prototypes.cma").machine("orbital-receiver", {variant = "mk2", size = 3})
+launcher.picture = RECEIVER.idle_sprite
+-- Logik-Anschluss (Ziel = Orts-Signal, S > 0 = Start); gibt wie jede Kiste ihren Inhalt aus.
+launcher.circuit_connector = circuit_connector_definitions.create_vector(universal_connector_template,
+  {{variation = 26, main_offset = util.by_pixel(36, 30), shadow_offset = util.by_pixel(40, 34), show_shadow = true}})
+launcher.circuit_wire_max_distance = 9
+
+-- Zwei unsichtbare Tanks in den unteren Ecken des Silos nehmen Triebwerks-Treibstoff und Oxidator auf (Rohr von
+-- unten anschließen). Das Skript setzt sie zum Silo dazu (scripts/satellites.lua) und entfernt sie mit ihm.
+local function port(name, fluid)
+  local t = table.deepcopy(data.raw["storage-tank"]["storage-tank"])
+  t.name = name
+  t.icons = {{icon = "__nomad-hive__/graphics/cma/icons/orbital-receiver-mk2.png", icon_size = 64}, {icon = data.raw.fluid[fluid].icon,
+    scale = 0.3, shift = {8, 8}}}
+  t.icon = nil
+  t.hidden = true
+  t.flags = {"not-on-map", "not-blueprintable", "not-deconstructable", "not-upgradable", "not-in-kill-statistics",
+    "placeable-neutral"}
+  t.minable = nil
+  t.selectable_in_game = false
+  t.collision_box = {{-0.3, -0.3}, {0.3, 0.3}}
+  t.selection_box = {{-0.5, -0.5}, {0.5, 0.5}}
+  t.collision_mask = {layers = {}}
+  t.fluid_box = {volume = 2000, filter = fluid, pipe_covers = pipecoverspictures(),
+    pipe_connections = {{direction = defines.direction.south, position = {0, 0}}}}
+  t.window_bounding_box = {{0, 0}, {0, 0}}
+  t.pictures = nil
+  t.circuit_connector = nil
+  t.circuit_wire_max_distance = 0
+  t.corpse = nil
+  t.dying_explosion = nil
+  t.fast_replaceable_group = nil
+  t.next_upgrade = nil
+  t.surface_conditions = nil
+  t.water_reflection = nil
+  return t
+end
+data:extend{port("nh-silo-port-fuel", "thruster-fuel"), port("nh-silo-port-oxidizer", "thruster-oxidizer")}
 
 local eye = table.deepcopy(data.raw["radar"]["radar"])
 eye.name = "nh-satellite-eye"
@@ -71,12 +118,21 @@ data:extend(eyes)
 local CONTROL_ICON = {{icon = "__base__/graphics/icons/satellite.png", tint = PURPLE}}
 
 -- Forschungen: Optik, Antrieb, Weitwinkel, Signalanalyse.
+-- Wirkung im Tooltip (die Forschungen wirken per Skript): Wert je Stufe.
+local EFFECT_VALUE = {
+  ["nh-sat-optics"] = function(l) return tostring(OPTICS[l + 1]) end,
+  ["nh-sat-drive"] = function(l) return ({"33", "50", "67", "75", "80"})[l], ({40, 70, 110, 160, 220})[l] .. "" end,
+  ["nh-sat-fuel"] = function(l) return ({"20", "35", "50"})[l] end,
+  ["nh-sat-scan"] = function(l) return tostring(math.floor(2 ^ l)) end,
+  ["nh-sat-signal"] = function(l) return "10" end
+}
 local function sat_tech(name, level, count, prereq, constant)
   return {
     type = "technology",
     name = name .. "-" .. level,
     icons = T.with(T.item("__base__/graphics/icons/satellite.png"), constant),
-    effects = {},
+    effects = {{type = "nothing", icons = {{icon = "__base__/graphics/icons/satellite.png", icon_size = 64}},
+      effect_description = {"nomad-hive.effect-" .. name, EFFECT_VALUE[name](level)}}},
     prerequisites = {prereq},
     unit = {
       count = count,
@@ -90,11 +146,10 @@ local function sat_tech(name, level, count, prereq, constant)
   }
 end
 local techs = {}
--- Optik = Reichweite der Live-Sicht, Antrieb = Fluggeschwindigkeit, Weitwinkel = Scan-Tempo, Signal = Entdeckung.
-for _, t in pairs{{"nh-sat-optics", 3, "range"}, {"nh-sat-drive", 3, "movement-speed"},
-  {"nh-sat-scan", 2, "speed"}, {"nh-sat-signal", 2, "map-zoom"},
-  -- Lebensdauer (User, 2026-12-01: „Satelliten sollten länger bleiben, Upgrade bis 100 h“): 20 h + 20 h je Stufe
-  {"nh-sat-life", 4, "time-to-live-ghosts"}} do
+-- Optik = Reichweite der Live-Sicht, Antrieb = Fluggeschwindigkeit, Weitwinkel = Scan-Tempo, Signal = Entdeckung,
+-- Treibstoff-Effizienz = weniger Treibstoff je Start (User, 2026-12-03: „schneller, weniger Treibstoff“).
+for _, t in pairs{{"nh-sat-optics", 3, "range"}, {"nh-sat-drive", 5, "movement-speed"},
+  {"nh-sat-scan", 2, "speed"}, {"nh-sat-signal", 2, "map-zoom"}, {"nh-sat-fuel", 3, "capacity"}} do
   for level = 1, t[2] do
     techs[#techs + 1] = sat_tech(t[1], level, 400 * level, level == 1 and "nh-recon-satellite" or (t[1] .. "-" .. (level - 1)), t[3])
   end
@@ -177,6 +232,107 @@ data:extend{
         {"space-science-pack", 1}
       },
       time = 30
+    }
+  }
+}
+
+-- Satellit mit Clusterbombe (User, 2026-12-03: „die Bombe ist ein Einmal-Ding pro Satellit. Die Clusterbombe von
+-- Nomad (Orbitalkanone) + Satellit = Satellit mit Bombe“). Eigenes Item nh-recon-satellite-bomb; gestartet wird er
+-- wie ein normaler Satellit und kann seine Bombe genau einmal abwerfen (Zielwerkzeug nh-sat-bomb-target, Ziel im
+-- Sichtbereich). Danach bleibt er als normaler Satellit. Ohne Nomad ein Ersatzrezept aus Clustergranaten.
+local BOMB_ICONS = {
+  {icon = "__base__/graphics/icons/satellite.png", tint = PURPLE},
+  {icon = "__base__/graphics/icons/cluster-grenade.png", scale = 0.3, shift = {8, 8}}
+}
+local function boom(radius, damage)
+  return {type = "nested-result", action = {type = "area", radius = radius, force = "not-same",
+    action_delivery = {type = "instant", target_effects = {
+      {type = "damage", damage = {amount = damage, type = "explosion"}},
+      {type = "damage", damage = {amount = damage / 2, type = "physical"}}
+    }}}}
+end
+local bomblet = table.deepcopy(data.raw.projectile["grenade"])
+bomblet.name = "nh-sat-bomblet"
+bomblet.localised_name = {"entity-name.nh-projectile"}
+bomblet.action = {{type = "direct", action_delivery = {type = "instant", target_effects = {
+  {type = "create-entity", entity_name = "big-explosion"},
+  {type = "create-entity", entity_name = "medium-scorchmark-tintable", check_buildability = true},
+  {type = "invoke-tile-trigger", repeat_count = 1},
+  boom(5, 500)
+}}}}
+bomblet.light = nil
+
+local shell = table.deepcopy(data.raw["artillery-projectile"]["artillery-projectile"])
+shell.name = "nh-sat-cluster-shell"
+shell.localised_name = {"item-name.nh-recon-satellite-bomb"}
+shell.picture = {filename = "__base__/graphics/icons/cluster-grenade.png", size = 64, scale = 0.6}
+shell.shadow = nil
+shell.chart_picture = nil
+shell.reveal_map = false
+shell.action = {type = "direct", action_delivery = {type = "instant", target_effects = {
+  {type = "create-entity", entity_name = "big-artillery-explosion"},
+  {type = "create-entity", entity_name = "medium-scorchmark-tintable", check_buildability = true},
+  boom(8, 1000),
+  {type = "nested-result", action = {type = "cluster", cluster_count = 20, distance = 12, distance_deviation = 10,
+    action_delivery = {type = "projectile", projectile = "nh-sat-bomblet", direction_deviation = 0.6,
+      starting_speed = 0.3, starting_speed_deviation = 0.3}}}
+}}}
+shell.final_action = nil
+
+-- Ersatzrezept ohne Nomad; mit Nomad ersetzt data-updates.lua die Zutaten durch Satellit + Orbital-Clusterbombe
+-- (Nomad legt sie erst in data-updates an).
+local bomb_ingredients = {
+  {type = "item", name = "nh-recon-satellite", amount = 1},
+  {type = "item", name = "cluster-grenade", amount = 40},
+  {type = "item", name = "explosives", amount = 200},
+  {type = "item", name = "rocket", amount = 1}
+}
+local bomb_prereq = {"nh-sat-drive-2", "military-4"}
+
+data:extend{
+  bomblet, shell,
+  {
+    type = "item",
+    name = "nh-recon-satellite-bomb",
+    icons = BOMB_ICONS,
+    subgroup = "space-platform",
+    order = "z[nomad-hive]-b[recon-satellite]-b[bomb]",
+    stack_size = 1,
+    weight = 1000 * 1000
+  },
+  {
+    type = "recipe",
+    name = "nh-recon-satellite-bomb",
+    enabled = false,
+    energy_required = 30,
+    ingredients = bomb_ingredients,
+    results = {{type = "item", name = "nh-recon-satellite-bomb", amount = 1}}
+  },
+  {
+    type = "selection-tool",
+    name = "nh-sat-bomb-target",
+    icons = BOMB_ICONS,
+    subgroup = "spawnables",
+    order = "z[nomad-hive]-b[sat-bomb-target]",
+    stack_size = 1,
+    flags = {"only-in-cursor", "not-stackable", "spawnable"},
+    hidden = true,
+    select = {border_color = {r = 1, g = 0.3, b = 0.2}, cursor_box_type = "not-allowed", mode = {"nothing"}},
+    alt_select = {border_color = {r = 1, g = 0.3, b = 0.2}, cursor_box_type = "not-allowed", mode = {"nothing"}}
+  },
+  {
+    type = "technology",
+    name = "nh-sat-cluster-bomb",
+    icons = T.with(T.item("__base__/graphics/icons/satellite.png"), "damage"),
+    effects = {{type = "unlock-recipe", recipe = "nh-recon-satellite-bomb"}},
+    prerequisites = bomb_prereq,
+    unit = {
+      count = 1500,
+      ingredients = {
+        {"automation-science-pack", 1}, {"logistic-science-pack", 1}, {"chemical-science-pack", 1},
+        {"military-science-pack", 1}, {"utility-science-pack", 1}, {"space-science-pack", 1}
+      },
+      time = 45
     }
   }
 }

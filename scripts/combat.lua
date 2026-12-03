@@ -279,6 +279,13 @@ local function power_of(entity)
 end
 combat.power_of = power_of
 
+-- Qualität des Turms (User, 2026-12-03): +30 % Feuerkraft je Stufe (config.QUALITY_BONUS), als zusätzliche
+-- Geschosse je Salve ohne Mehrverbrauch – legendär feuert im Mittel 2,5 Raketen statt einer.
+local function quality_of(entity)
+  return 1 + config.QUALITY_BONUS * ((entity.quality and entity.quality.level) or 0)
+end
+combat.quality_of = quality_of
+
 -- Zufällig gerundet: 1,4 → meist 1, manchmal 2 (im Mittel 1,4).
 local function scaled(n, factor)
   local x = n * factor
@@ -625,6 +632,13 @@ local function artillery_volley(f, shooter, target, list, decided)
         local ammo = not is_hive and stack and stack.valid_for_read and stack.name or nil
         target.surface.create_entity{name = combat.artillery_projectile(ammo), force = shooter.force, position = {sx, sy},
           target = {tx, ty}, speed = W.artillery_speed}
+        -- Qualität: zusätzliche Granaten mit eigener Streuung
+        for _ = 2, math.max(1, scaled(1, quality_of(turret))) do
+          local qx, qy = p.x + (math.random() * 2 - 1) * spread, p.y + (math.random() * 2 - 1) * spread
+          local ex, ey = edge(f, target, qx, qy, config.START_DISTANCE)
+          target.surface.create_entity{name = combat.artillery_projectile(ammo), force = shooter.force,
+            position = {ex, ey}, target = {qx, qy}, speed = W.artillery_speed}
+        end
         count("artillery")
       end
     end
@@ -755,7 +769,8 @@ local function volley(f, shooter, target)
         local delay = math.random(0, LAUNCH_SPREAD)
         later(delay, {trace = true, fight = key(f.a, f.b), shooter = shooter, turret = turret, kind = "sniper"})
         later(delay + 2, {snipe = true, target = target, victim = victim, force = shooter.force,
-          from = incoming(f, target, victim.position), damage = W.sniper_damage * (1 + 0.5 * (level - 1))})
+          from = incoming(f, target, victim.position),
+          damage = W.sniper_damage * (1 + 0.5 * (level - 1)) * quality_of(turret)})
       end
       shot = nil
     end
@@ -763,8 +778,10 @@ local function volley(f, shooter, target)
       if not is_hive then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
-      later(math.random(0, LAUNCH_SPREAD), {rail = true, fight = key(f.a, f.b), shooter = shooter, target = target,
-        turret = turret, victim = forced(decided, turret.name, target.surface)})
+      for _ = 1, math.max(1, scaled(1, quality_of(turret))) do
+        later(math.random(0, LAUNCH_SPREAD), {rail = true, fight = key(f.a, f.b), shooter = shooter, target = target,
+          turret = turret, victim = forced(decided, turret.name, target.surface)})
+      end
       shot = nil
     end
     if shot and (rate >= 1 or math.random() < rate) then
@@ -777,8 +794,8 @@ local function volley(f, shooter, target)
       local single = not shot.spray and not shot.mortar
       -- Streufeuer: Kugeln einer Salve wie früher je Sekunde (Leistung), jede trägt den Salvenschaden (×3, s. SPRAY_SALVO);
       -- weniger Ammo in der Trommel = anteilig weniger Kugeln.
-      local count = shot.spray and scaled(shot.count * used / math.max(1, salvo), power_of(turret))
-        or (single and 1 or shot.count)
+      local count = shot.spray and scaled(shot.count * used / math.max(1, salvo), power_of(turret) * quality_of(turret))
+        or math.max(1, scaled(single and 1 or shot.count, quality_of(turret)))
       local projectile = shot.projectile
       if single and projectile and prototypes.entity["nh-salvo-" .. projectile] then
         projectile = "nh-salvo-" .. projectile
@@ -872,6 +889,7 @@ end
 -- automatisch, solange ihre Automatik an ist (Rechtsklick in der Leiste). Zustand je Plattform und Art:
 -- storage.nh_fire[platform.index][name] = {ready_at, queued, auto, every}.
 function combat.auto_unlocked(force)
+  if not config.opt("manual-fire") then return true end  -- Einstellung: Geschütze feuern von Anfang an selbst
   local t = force.technologies[config.AUTO_TECH]
   return t and t.researched or false
 end
@@ -985,6 +1003,7 @@ laser_volley = function(f, shooter, target, list, decided)
       if turret.energy >= config.LASER_ENERGY then turret.energy = turret.energy - config.LASER_ENERGY
       elseif bolts > 0 then bolts = 0 end
     end
+    if bolts > 0 then bolts = math.max(1, scaled(bolts, quality_of(turret))) end
     if bolts > 0 then
       local kind = kind_of(turret)
       local delay = math.random(0, LAUNCH_SPREAD)
@@ -1362,7 +1381,7 @@ function combat.tick()
             plunder(k, f, hive_side, other, entry)
           else
             local def = config.SHIPS[entry.kind].boarding
-            if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE then
+            if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE and config.opt("boarding") then
               f.next_boarding = game.tick + def.every
               f.hangar_alive = hive_side.surface.count_entities_filtered{name = "nh-hangar"} > 0
               board(f, other, def)
@@ -1384,13 +1403,16 @@ function combat.tick()
 end
 
 -- Hive-Schild ausgefallen: dem Gegner im Kampf melden (die Hive selbst hat keine Spieler).
-shields.on_hive_fail = function(surface, position)
+shields.on_hive_fail = function(surface, position, overload)
   local platform = surface.platform
   if not platform then return end
   local gps = string.format("[gps=%d,%d,%s]", math.floor(position.x), math.floor(position.y), surface.name)
   for _, f in pairs(fights()) do
     local other = (f.a == platform and f.b) or (f.b == platform and f.a)
-    if other and other.valid then other.force.print({"nomad-hive.hive-shield-failed", platform.name, gps}) end
+    if other and other.valid then
+      if overload then other.force.print({"nomad-hive.hive-shield-overloaded", platform.name, overload, gps})
+      else other.force.print({"nomad-hive.hive-shield-failed", platform.name, gps}) end
+    end
   end
 end
 

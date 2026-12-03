@@ -1,0 +1,71 @@
+-- Tipps & Tricks (User, 2026-12-03: „Tipps und Tricks erklären das Hive-System und alles, was dazu kommt“).
+-- Eigene Kategorie „Nomad Hive“. Factorio kann Tipps nicht per Skript freischalten, deshalb lösen Daten-Trigger
+-- sie aus: Spielzeit, Forschungen, erster getöteter Hive-Soldat. Texte in locale/*/tips.cfg
+-- ([tips-and-tricks-item-name] / [tips-and-tricks-item-description]).
+
+local MIN = 60 * 60
+
+local function research(tech) return {type = "research", technology = tech} end
+local function after(minutes) return {type = "time-elapsed", ticks = minutes * MIN} end
+local function any(...) return {type = "or", triggers = {...}} end
+
+local tips = {
+  -- name, Reihenfolge, Auslöser, Icon, Einrückung
+  {"intro", "a", after(2), "item/nh-hive-core"},
+  {"controls", "b", after(6), "item/nh-hive-core", 1},
+  {"discovery", "c", after(12), "item/nh-hive-core", 1},
+  {"ship-combat", "d", any(research("space-platform"), after(45)), "item/gun-turret", 1},
+  {"weapons", "e", any(research("rocketry"), research("nh-breaker-mortar"), after(90)), "item/rocket-turret", 1},
+  {"loot", "f", any(research("nh-hive-analysis"), after(120)), "item/nh-hive-data", 1},
+  {"threat", "g", any(research("foundry"), research("mech-armor"), research("nuclear-power"), after(60)),
+    "item/nh-hive-core", 1},
+  {"raids", "h", any({type = "kill", entity = "nh-soldier"}, {type = "kill", entity = "nh-drone"}, after(30)),
+    "entity/nh-soldier", 1},
+  {"hives", "i", any(research("planet-discovery-gleba"), research("planet-discovery-aquilo"), after(240)),
+    "item/nh-hive-core", 1},
+  {"missions", "j", any(research("planet-discovery-vulcanus"), research("planet-discovery-fulgora"), after(150)),
+    "item/nh-hive-data", 1},
+  {"outposts", "j2", any(research("space-platform"), after(60)), "item/nh-hive-data", 1},
+  {"landing", "k", any(research("thud-orbital-ascent"), after(150)), "item/nh-hive-core", 1},
+  {"ground-bases", "l", any(research("thud-orbital-ascent"), after(180)), "entity/nh-barracks", 1},
+  {"troops", "m", research("nh-ally-barracks"), "item/nh-ally-barracks", 1},
+  {"shields", "n", research("nh-shield-generator"), "item/nh-shield-generator", 1},
+  {"satellite", "o", research("nh-recon-satellite"), "item/nh-recon-satellite", 1},
+  {"sat-bomb", "o2", research("nh-sat-cluster-bomb"), "item/nh-recon-satellite-bomb", 1},
+  {"auto-targeting", "p", research("nh-auto-targeting"), "item/gun-turret", 1},
+  {"trader", "q", after(90), "item/nh-hive-core", 1},
+  {"quality", "r", research("quality-module"), "item/nh-shield-generator", 1},
+}
+
+local function icon_of(sprite)
+  local kind, name = sprite:match("^(%a+)/(.+)$")
+  local proto
+  if kind == "item" then
+    for _, t in pairs{"item", "capsule", "tool", "ammo", "item-with-entity-data", "selection-tool"} do
+      proto = proto or (data.raw[t] and data.raw[t][name])
+    end
+  else
+    proto = data.raw.unit[name] or data.raw["unit-spawner"][name]
+  end
+  if not proto then return nil end
+  if proto.icons then return table.deepcopy(proto.icons) end
+  return {{icon = proto.icon, icon_size = proto.icon_size or 64}}
+end
+
+local out = {{type = "tips-and-tricks-item-category", name = "nomad-hive", order = "z[nomad-hive]"}}
+for _, t in ipairs(tips) do
+  local name = "nh-tip-" .. t[1]
+  local item = {
+    type = "tips-and-tricks-item",
+    name = name,
+    category = "nomad-hive",
+    order = t[2],
+    trigger = t[3],
+    icons = icon_of(t[4]),
+    indent = t[5] or 0,
+    is_title = t[1] == "intro"
+  }
+  if t[1] ~= "intro" then item.dependencies = {"nh-tip-intro"} end
+  out[#out + 1] = item
+end
+data:extend(out)

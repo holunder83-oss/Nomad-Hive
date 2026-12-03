@@ -30,11 +30,28 @@ local function item_for(car_name)
   end
 end
 
+-- Munition fürs Kaserne-Rezept (User, 2026-12-03: „das normale Auto sollte rote Munition verwenden“): feste Wahl je
+-- Kategorie, sonst die erste nach Namen (vorher zufällig nach pairs-Reihenfolge, z. B. Uran-Munition fürs Auto).
+local PREFERRED_AMMO = {
+  bullet = "piercing-rounds-magazine",
+  ["shotgun-shell"] = "piercing-shotgun-shell",
+  ["cannon-shell"] = "cannon-shell",
+  rocket = "rocket",
+  flamethrower = "flamethrower-ammo",
+}
 local function ammo_of(category)
   if not category then return end
-  for name, ammo in pairs(data.raw.ammo) do
-    if ammo.ammo_category == category and not ammo.hidden and data.raw.recipe[name] then return name end
+  local function usable(name)
+    local ammo = data.raw.ammo[name]
+    return ammo and ammo.ammo_category == category and not ammo.hidden and data.raw.recipe[name]
   end
+  if PREFERRED_AMMO[category] and usable(PREFERRED_AMMO[category]) then return PREFERRED_AMMO[category] end
+  local names = {}
+  for name in pairs(data.raw.ammo) do
+    if usable(name) then names[#names + 1] = name end
+  end
+  table.sort(names)
+  return names[1]
 end
 
 local recipes = {}
@@ -64,6 +81,7 @@ for car_name, car in pairs(data.raw.car) do
     local u = table.deepcopy(hive)
     u.name = name
     u.localised_name = {"entity-name.nh-ally-vehicle", car.localised_name or {"entity-name." .. car_name}}
+    u.localised_description = {"entity-description.nh-ally-vehicle"}
     u.order = "z[nomad-hive]-y[ally]-v[" .. car_name .. "]"
     u.subgroup = "nh-ally-vehicles"
     u.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
@@ -83,6 +101,7 @@ for car_name, car in pairs(data.raw.car) do
       type = "item",
       name = name,
       localised_name = u.localised_name,
+      localised_description = {"entity-description.nh-ally-vehicle"},
       icons = icons,
       subgroup = "nh-ally-vehicles",
       order = car_name,
@@ -112,8 +131,9 @@ for car_name, car in pairs(data.raw.car) do
   end
 end
 
--- Robot-Army-Droiden (User: „die Droiden fehlen noch in der Kaserne“): Item "nh-ad-<droide>" aus 1 Droiden-Item von
--- Robot Army; Einheit ist der echte Droide (per Skript erzeugt → Robot Army führt ihn nicht als eigenen Trupp).
+-- Robot-Army-Droiden (User: „die Droiden fehlen noch in der Kaserne“): Item "nh-ad-<droide>", seit 2026-12-03
+-- (User: „direkt in der Kaserne herstellen“) aus den Zutaten des Robot-Army-Rezepts statt aus einem fertigen Droiden
+-- (Rückfall: 1 Droiden-Item, wenn das Rezept fehlt). Einheit ist der echte Droide (per Skript erzeugt → Robot Army führt ihn nicht als eigenen Trupp).
 -- Freigeschaltet mit der Robot-Army-Forschung des Droiden (sonst mit der Kaserne).
 local DROIDS = {"droid-rifle", "droid-smg", "droid-rocket", "droid-flame", "terminator"}
 local droid_protos = {}
@@ -122,14 +142,18 @@ for _, d in pairs(DROIDS) do
   local item = data.raw.item[d] or data.raw.capsule[d]
   if unit and item then
     local name = "nh-ad-" .. d
+    local src = data.raw.recipe[d]
+    local ingredients = src and src.ingredients and #src.ingredients > 0 and table.deepcopy(src.ingredients)
+      or {{type = "item", name = item.name, amount = 1}}
     local icons = item.icons and table.deepcopy(item.icons) or {{icon = item.icon, icon_size = item.icon_size or 64}}
     droid_protos[#droid_protos + 1] = {type = "item", name = name, localised_name = {"entity-name.nh-ally-vehicle",
-      unit.localised_name or {"entity-name." .. d}}, icons = icons, subgroup = "nh-ally-droids", order = d,
+      unit.localised_name or {"entity-name." .. d}}, localised_description = {"entity-description.nh-ally-droid"},
+      icons = icons, subgroup = "nh-ally-droids", order = d,
       stack_size = 10, weight = 100 * 1000}
     droid_protos[#droid_protos + 1] = {type = "recipe", name = name, localised_name = {"entity-name.nh-ally-vehicle",
       unit.localised_name or {"entity-name." .. d}}, icons = icons, categories = {"nh-ally-training"}, enabled = false,
-      energy_required = 10, ingredients = {{type = "item", name = item.name, amount = 1}},
-      results = {{type = "item", name = name, amount = 1}}, allow_productivity = false, allow_quality = false,
+      energy_required = (src and src.energy_required or 5) + 5, ingredients = ingredients,
+      results = {{type = "item", name = name, amount = 1}}, allow_productivity = false, allow_quality = true,
       hide_from_player_crafting = true}
     -- Forschung, die das Droiden-Rezept von Robot Army freischaltet
     local tech

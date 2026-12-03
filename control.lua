@@ -20,6 +20,8 @@ local allies = require("scripts.allies")
 local allybar = require("scripts.ally-bar")
 local lootfly = require("scripts.loot-fly")
 local thudland = require("scripts.thud-land")
+local progress_mod = require("scripts.progress")
+local shieldnet = require("scripts.shield-net")
 local trader = require("scripts.trader")
 combat.on_won = function(force, entry)
   if entry and entry.trader then trader.on_won(force, entry) return end
@@ -47,6 +49,9 @@ script.on_configuration_changed(function()
   -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
   if storage.nh_allies then storage.nh_allies.scanned = nil end
   for _, f in pairs(game.forces) do allies.sync_vehicle_recipes(f) end
+  if storage.nh_allies then
+    for _, f in pairs(game.forces) do pcall(allies.sync_barracks, f) end
+  end
   sites.clear_all_demolishers()
 end)
 
@@ -109,12 +114,18 @@ end)
 script.on_event(defines.events.on_gui_opened, function(event)
   gui.on_opened(event)
   local player = game.get_player(event.player_index)
-  if player then thudland.refresh(player) end
+  if player then
+    thudland.refresh(player)
+    shieldnet.refresh_anchor(player)
+    sats.on_gui_opened(player)
+  end
 end)
+script.on_event(defines.events.on_gui_closed, shieldnet.on_closed)
 script.on_event(defines.events.on_gui_selected_tab_changed, windows.on_tab_changed)
 script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
   if thudland.on_click(event) then return end
+  if sats.on_click(event) then return end
   if windows.on_click(event) then return end
   gui.on_click(event)
 end)
@@ -123,16 +134,24 @@ script.on_event(defines.events.on_research_finished, function(event)
   sites.on_research_finished(event)
   invasions.on_research_finished(event)
   allies.sync_vehicle_recipes(event.research.force)
+  if event.research.name:find("^nh%-ally%-modules%-") then allies.sync_barracks(event.research.force) end
 end)
-script.on_event(defines.events.on_research_reversed, function(event) allies.sync_vehicle_recipes(event.research.force) end)
+script.on_event(defines.events.on_research_reversed, function(event)
+  allies.sync_vehicle_recipes(event.research.force)
+  allies.sync_barracks(event.research.force)
+end)
 script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
 local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
 script.on_event(defines.events.on_entity_died, power.on_died, died_filter)
 -- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden
 -- Planeten abzusuchen – Leistung, User 2026-12-02).
-local built_filter = {{filter = "name", name = "nh-ally-barracks"}, {filter = "type", type = "unit"}}
-local robot_filter = {{filter = "name", name = "nh-ally-barracks"}}
+local built_filter = {{filter = "type", type = "unit"}}
+local robot_filter = {}
+for _, n in pairs(allies.BARRACKS_NAMES) do
+  built_filter[#built_filter + 1] = {filter = "name", name = n}
+  robot_filter[#robot_filter + 1] = {filter = "name", name = n}
+end
 for _, f in pairs(died_filter) do robot_filter[#robot_filter + 1] = f end
 script.on_event(defines.events.on_robot_built_entity, function(event)
   power.on_robot_built(event)
@@ -147,7 +166,9 @@ script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, ally
 script.on_event(defines.events.on_gui_location_changed, allybar.on_moved)
 script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed},
   allybar.on_display)
-script.on_event(defines.events.on_entity_cloned, allies.on_cloned, {{filter = "name", name = "nh-ally-barracks"}})
+local cloned_filter = {}
+for _, n in pairs(allies.BARRACKS_NAMES) do cloned_filter[#cloned_filter + 1] = {filter = "name", name = n} end
+script.on_event(defines.events.on_entity_cloned, allies.on_cloned, cloned_filter)
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
 local function on_aim(event, clear)
@@ -160,11 +181,13 @@ local function on_aim(event, clear)
   else player.print({"nomad-hive.aim-set", n}) end
 end
 script.on_event(defines.events.on_player_selected_area, function(event)
+  if thudland.on_selected(event, false) then return end
   if battlebar.on_selected(event, false) then return end
   if sats.on_selected(event) then return end
   on_aim(event, false)
 end)
 script.on_event(defines.events.on_player_alt_selected_area, function(event)
+  if thudland.on_selected(event, true) then return end
   if battlebar.on_selected(event, true) then return end
   on_aim(event, true)
 end)
@@ -301,6 +324,14 @@ remote.add_interface("nomad-hive", {
   trader_sample = function(force) return trader.sample(game.forces[force or "player"]) end,
   trader_buy = function(force, i) return trader.buy_for_test(game.forces[force or "player"], i) end,
   open_mission = function(kind, tier, planet, legs) return sites.open_mission(kind, tier, planet, legs) end,
+  open_outpost = function(force, diff, planet) return sites.open_outpost(game.forces[force], diff, planet) end,
+  outpost_state = function() return sites.outpost_state() end,
+  -- Test: Fortschrittsstufe einer Force (fresh = Zwischenspeicher verwerfen)
+  progress_tier = function(force, fresh)
+    local f = game.forces[force]
+    if fresh and storage.nh_progress then storage.nh_progress[f.index] = nil end
+    return progress_mod.tier(f)
+  end,
   abort_mission = function(parent, force) return sites.abort(parent, game.forces[force or "player"]) end,
   wipe_slot = function(parent, force) return sites.wipe(parent, game.forces[force or "player"]) end,
   site_status = function(parent) local st = sites.status(parent) if st then st.surface = st.surface and st.surface.name end return st end,
@@ -332,7 +363,11 @@ remote.add_interface("nomad-hive", {
     return allies.order({force = game.forces[force], surface = surface, index = 0}, sel or {all = true}, kind, pos, queue)
   end,
   sat_status = function(force) return sats.status(game.forces[force]) end,
+  sat_launch = function(force, target, bomb) return sats.launch_from(game.forces[force], target, bomb) end,
+  sat_bomb = function(force, location, x, y) return sats.drop_at(game.forces[force], location, x, y) end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
+  -- Spielweise-Einstellung setzen (Tests; andere Mods dürfen nh-* nicht selbst schreiben): set_option("raids", false)
+  set_option = function(name, value) settings.global["nh-" .. name] = {value = value} end,
 
   -- Kampf zwischen zwei Plattformen starten.
   engage = function(a, b) combat.engage(a, b) end,

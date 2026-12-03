@@ -21,3 +21,19 @@ if settings.startup["nh-early-thud"] and settings.startup["nh-early-thud"].value
     }
   end
 end
+
+-- Satellit mit Clusterbombe (prototypes/satellite.lua): mit Nomad = Aufklärungssatellit + Orbital-Clusterbombe
+-- (User, 2026-12-03). Nomad legt die Bombe in seiner data-updates an, die vor unserer läuft.
+do
+  local cluster = "ncs-orbital-cluster-shell"
+  local recipe = data.raw.recipe["nh-recon-satellite-bomb"]
+  if recipe and (data.raw.ammo[cluster] or data.raw.item[cluster]) then
+    recipe.ingredients = {
+      {type = "item", name = "nh-recon-satellite", amount = 1},
+      {type = "item", name = cluster, amount = 1}
+    }
+    local tech = data.raw.technology["nh-sat-cluster-bomb"]
+    if tech and data.raw.technology[cluster] then table.insert(tech.prerequisites, cluster) end
+  end
+end
+

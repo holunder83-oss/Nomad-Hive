@@ -454,7 +454,9 @@ function trader.tick()
     if game.tick >= st.leave_at and not combat.in_fight(p) then leave(st, "nomad-hive.trader-left") end
     return
   end
-  if game.tick >= st.next_at then
+  if game.tick >= st.next_at and not config.opt("trader") then
+    st.next_at = game.tick + config.ticks(10 * 3600)
+  elseif game.tick >= st.next_at then
     local ok, why = trader.spawn()
     if not ok and why ~= "dead" then st.next_at = game.tick + config.ticks(10 * 3600) end
   end

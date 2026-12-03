@@ -104,6 +104,35 @@ missions.TYPES = {
       {k = "orbit", label = "alarm", ships = {"class:corvette"}, delay = 3}, loot = {{"nh-hive-core", 10}}},
   },
   -- Kolonie der Hive (User, 2026-12-03: „Kolonie erscheint als Mission, schickt Angriffe, bis man sie zerstört“)
+  -- Außenposten (selbst angefordert, sites.open_outpost): je Schwierigkeit eine Flotten- und eine Boden-Variante
+  ["op-leicht-flotte"] = {icon = "item/gun-turret", outpost = "leicht",
+    {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:scout"}}},
+    {{k = "base"}}},
+  ["op-leicht-basis"] = {icon = "item/stone-wall", outpost = "leicht",
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "camps", n = 1}, {k = "base"}}},
+  ["op-mittel-flotte"] = {icon = "item/gun-turret", outpost = "mittel",
+    {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:corvette"}, count = 2}},
+    {{k = "base"}}},
+  ["op-mittel-basis"] = {icon = "item/stone-wall", outpost = "mittel",
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "hold", minutes = 2}, {k = "camps", n = 1}},
+    {{k = "base"}}},
+  ["op-schwer-flotte"] = {icon = "item/rocket-turret", outpost = "schwer",
+    {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:frigate"}, count = 2}},
+    {{k = "camps", n = 1}},
+    {{k = "base"}},
+    {{k = "orbit", label = "alarm", ships = {"class:frigate"}, delay = 1}}},
+  ["op-schwer-basis"] = {icon = "item/rocket-turret", outpost = "schwer",
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "camps", n = 2}, {k = "hold", minutes = 3}},
+    {{k = "base"}}},
+  ["op-boss"] = {icon = "item/nh-hive-core", outpost = "boss",
+    {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:destroyer"}}},
+    {{k = "camps", n = 2}},
+    {{k = "hold", minutes = 3}, {k = "base"}},
+    {{k = "orbit", label = "flagship", ships = {"class:cruiser"}, delay = 2},
+      loot = {{"nh-hive-core", 10}, {"nh-hive-data", 20}}}},
   kolonie = {
     icon = "item/nh-hive-core",
     {{k = "orbit", ships = {"@station"}}},
@@ -137,6 +166,8 @@ end
 
 -- Name der Mission (Locale aus dem Generator) für Meldungen.
 local function title(site)
+  local t = site.mission and missions.TYPES[site.mission.type]
+  if t and t.outpost then return {"nomad-hive.outpost-title", {"nomad-hive.outpost-diff-" .. t.outpost}} end
   if site.mission and site.mission.type == "kolonie" then return {"nomad-hive.mission-colony-title"} end
   local def = site.base_kind and config.SHIPS[site.base_kind]
   if not (def and def.mission) then return {"nomad-hive.mission-generic-title"} end  -- Rückfall-Basis ohne Missionsname
@@ -408,19 +439,21 @@ end
 local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
 local function thin_defences(site)
   local sc = missions.scale(site)
-  if not (sc and sc.keep < 1 and site.surface and site.surface.valid) then return end
+  -- Außenposten: leichte/mittlere noch weniger Geschütze (gemütlicher Anfang)
+  local keep = sc and sc.keep * (site.outpost and config.OUTPOST.keep[site.outpost] or 1)
+  if not (sc and keep < 1 and site.surface and site.surface.valid) then return end
   local list = site.surface.find_entities_filtered{force = config.FORCE, type = DEFENDERS}
   local keep_min = 2
   local removed = 0
   for i = #list, 1, -1 do
-    if #list - removed > keep_min and math.random() > sc.keep then
+    if #list - removed > keep_min and math.random() > keep then
       list[i].destroy()
       removed = removed + 1
     end
   end
   site.thinned = removed
   -- Wachstum im selben Verhältnis begrenzen (sonst bauen die Drohnen die Basis in kurzer Zeit wieder voll).
-  if site.growth then site.growth.max = math.floor(site.growth.max * sc.keep) end
+  if site.growth then site.growth.max = math.floor(site.growth.max * keep) end
 end
 
 -- `kind`: Missions-Art erzwingen (Kolonien: "kolonie"), sonst die des Generator-Entwurfs.
@@ -537,6 +570,22 @@ local function finish(parent, site)
     for _, it in pairs(chain_loot(site, config.MISSION.loot)) do list[#list + 1] = it end
     for _, it in pairs(chain_loot(site, def.loot or {})) do list[#list + 1] = it end
     for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
+    local op = missions.TYPES[m.type].outpost
+    if op then
+      -- Zähler zerstörter Außenposten (User, 2026-12-03), je Schwierigkeit
+      storage.nh_outpost_req = storage.nh_outpost_req or {n = 0}
+      local req = storage.nh_outpost_req
+      req.done = req.done or {}
+      req.done[op] = (req.done[op] or 0) + 1
+    end
+    if op then  -- Außenposten: Beute nach Schwierigkeit
+      local f = config.OUTPOST.reward[op] or 1
+      for _, it in pairs(list) do
+        local n = it.count or it[2]
+        n = math.max(1, math.floor(n * f + 0.5))
+        if it.count then it.count = n else it[2] = n end
+      end
+    end
     deliver(parent, site, list)
     tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
   elseif m.type == "kolonie" then
@@ -548,6 +597,7 @@ local function finish(parent, site)
   storage.nh_mission_log = storage.nh_mission_log or {}
   table.insert(storage.nh_mission_log, 1, {kind = site.base_kind, type = m.type, parent = parent, done = game.tick,
     took = game.tick - ((chain and chain.started) or m.started or game.tick), loot = list,
+    outpost = missions.TYPES[m.type].outpost,
     legs = chain and chain.legs})
   while #storage.nh_mission_log > 12 do table.remove(storage.nh_mission_log) end
 end
@@ -591,7 +641,7 @@ function missions.status(site)
   local phases = missions.TYPES[m.type]
   local out = {type = m.type, icon = phases.icon, phase = m.phase, count = #phases, done = m.done, started = m.started,
     phases = {}, bonus = m.type ~= "kolonie" and missions.bonus(site) or {}, chain = site.chain,
-    aborted = m.aborted}
+    aborted = m.aborted, outpost = phases.outpost}
   for idx, phase in ipairs(phases) do
     local st = m.state[idx] or {}
     local p = {key = m.type .. "-" .. idx, state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),

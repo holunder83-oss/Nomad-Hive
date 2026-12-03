@@ -41,13 +41,17 @@ local drone = ally_unit("nh-drone", "nh-ally-drone", "b")
 drone.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
 
 local port = data.raw.roboport["roboport"]
+-- Bild: Logistics Hub Mk1 aus CMA Graphics (CC0, User 2026-12-03: Bunker mit Funkmast und Luke), 4x4 wie im Original;
+-- beim Ausbilden läuft die Luke, Leuchten blau.
+local ARRAY = require("prototypes.cma").machine("logistics-hub", {variant = "mk1", size = 4, glow = BLUE})
+local BARRACKS_ICON = {{icon = ARRAY.icon, icon_size = 64}}
 local CHAR_ICON = "__core__/graphics/icons/entity/character.png"
 local DRONE_ICON = "__base__/graphics/icons/destroyer.png"
 
 local barracks = {
   type = "assembling-machine",
   name = "nh-ally-barracks",
-  icons = {{icon = "__base__/graphics/icons/roboport.png", tint = BLUE}},
+  icons = BARRACKS_ICON,
   flags = {"placeable-player", "player-creation"},
   minable = {mining_time = 1, result = "nh-ally-barracks"},
   max_health = 1500,
@@ -62,7 +66,10 @@ local barracks = {
   crafting_speed = 1,
   energy_source = {type = "electric", usage_priority = "secondary-input", emissions_per_minute = {pollution = 2}},
   energy_usage = "400kW",
-  graphics_set = {animation = blue(port.base)},
+  graphics_set = {
+    animation = {layers = {ARRAY.base, ARRAY.shadow}},
+    working_visualisations = {{fadeout = true, animation = ARRAY.emission}}
+  },
   show_recipe_icon = true,
   match_animation_speed_to_activity = false,
   icon_draw_specification = {scale = 1.2},
@@ -92,7 +99,7 @@ data:extend{
   {
     type = "item",
     name = "nh-ally-barracks",
-    icons = {{icon = "__base__/graphics/icons/roboport.png", tint = BLUE}},
+    icons = BARRACKS_ICON,
     subgroup = "nh-allies",
     order = "a[barracks]",
     place_result = "nh-ally-barracks",

@@ -263,7 +263,7 @@ end
 local function relations()
   local hive, enemy = game.forces[config.FORCE], game.forces["enemy"]
   if not (hive and enemy) then return end
-  local fight = config.INVASION.biters_fight
+  local fight = config.INVASION.biters_fight and config.opt("biters-fight")
   if hive.get_cease_fire(enemy) == fight then hive.set_cease_fire(enemy, not fight) end
   if enemy.get_cease_fire(hive) == fight then enemy.set_cease_fire(hive, not fight) end
 end
@@ -273,7 +273,7 @@ inv.relations = relations
 -- die Beißer um das Nest auf ihn (je Nest höchstens alle 20 s).
 local function nest_alert()
   local cfg = config.INVASION
-  if not cfg.biters_fight then return end
+  if not (cfg.biters_fight and config.opt("biters-fight")) then return end
   storage.nh_nest_alert = storage.nh_nest_alert or {}
   local alerted = storage.nh_nest_alert
   for _, sq in pairs(storage.nh_squads or {}) do
@@ -610,6 +610,7 @@ function inv.on_research_finished(event)
   local tech = event.research
   if event.by_script or not tech then return end
   local cfg = config.EARLY_RAID
+  if not config.opt("raids") then return end
   local hit = false
   for _, n in pairs(cfg.trigger_techs) do if n == tech.name then hit = true end end
   if not hit then return end
@@ -634,11 +635,14 @@ function inv.early_tick()
     if ships.is_target_force(force) then
       local fs = st.forces[force.index]
       if not fs then
-        fs = {next_at = game.tick + minutes(cfg.first)}
+        fs = {next_at = game.tick + config.often(minutes(cfg.first))}
         st.forces[force.index] = fs
       end
-      if game.tick >= fs.next_at then
-        fs.next_at = game.tick + minutes(cfg.every)
+      if not config.opt("raids") then
+        -- Überfälle aus: Termin mitschieben, damit nach dem Einschalten nicht sofort einer kommt.
+        if game.tick >= fs.next_at then fs.next_at = game.tick + config.often(minutes(cfg.every)) end
+      elseif game.tick >= fs.next_at then
+        fs.next_at = game.tick + config.often(minutes(cfg.every))
         local planet = inv.target_planet(force)
         local surface = planet and game.surfaces[planet]
         if surface and inv.ground_count(force, planet) >= cfg.min_buildings then
@@ -647,7 +651,8 @@ function inv.early_tick()
             local tier = progress.tier(force)
             local theme = pick_theme(tier)
             st.next_id = st.next_id + 1
-            local n = math.random(cfg.pods[1], cfg.pods[2]) + math.floor(tier * cfg.pods_per_tier)
+            local n = math.max(1, math.random(cfg.pods[1], cfg.pods[2]) + math.floor(tier * cfg.pods_per_tier)
+              + config.opt("strength"))
             st.raids[#st.raids + 1] = {id = st.next_id, force = force.index, surface = surface, at = site,
               units = {}, pods = n, landed = 0, since = game.tick, theme = theme.name, style = theme.style,
               bonus = math.min(4, math.floor(tier / 2)), loot_group = theme.loot, plan = raid_plan(theme, n, tier)}

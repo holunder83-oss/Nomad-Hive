@@ -109,19 +109,20 @@ end
 local function schedule(force, tech)
   local trig = config.TRIGGERS[tech]
   local s = data()
-  if trig.invasion then
+  -- Einstellungen: Invasionen aus → stattdessen ein Schiff; Schiffs-Angriffe aus → nichts.
+  if trig.invasion and config.opt("invasions") then
     local planet = inv.target_planet(force)
     -- Kolonie auf dem Planeten greift selbst an, sonst die erste lebende Mutter.
     local hive = planet and (sites.colony_at(planet) or sites.mothers()[1])
     if planet and hive then
       local count = s.threat_count[force.index] or 0
       s.threat_count[force.index] = count + 1
-      local tier = trig.tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force)
-      tier = math.max(1, math.min(tier, #config.TIERS))
+      local tier = config.tier(trig.tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force))
       schedule_invasion(force, trig.invasion, hive, config.resolve(config.TIERS[tier]), config.ticks(trig.prep * 3600), tech, nil, planet)
       return
     end
   end
+  if not config.opt("ship-attacks") then return end
   local hive = producer(force)
   if not hive then
     force.print({"nomad-hive.threat-no-hive", tech_name(tech)})
@@ -132,7 +133,7 @@ local function schedule(force, tech)
   if not trig.fixed then
     tier = tier + math.floor(count / config.TIER_STEP_EVERY) + prod_bonus(hive, force)
   end
-  tier = math.max(1, math.min(tier, #config.TIERS))
+  tier = config.tier(tier)
   local kind = config.resolve(config.TIERS[tier])
   local prep = config.ticks(trig.prep * 3600)
   s.threat_count[force.index] = count + 1
@@ -197,25 +198,30 @@ local function idle_tick()
             if sites.is_mother(parent) or force.is_space_location_unlocked(location) or platform_near(force, parent) then
               local bonus = prod_bonus(parent, force)
               st = {since = game.tick,
-                next_at = game.tick + math.floor(config.ticks(rand_minutes(cfg.first)) * (1 - cfg.faster * bonus))}
+                next_at = game.tick + math.floor(config.often(config.ticks(rand_minutes(cfg.first))) * (1 - cfg.faster * bonus))}
               per[parent] = st
             end
           end
           if st and not st.busy and game.tick >= st.next_at then
             local bonus = prod_bonus(parent, force)
             local age = math.min(cfg.age_max, math.floor((game.tick - st.since) / config.ticks(cfg.age_step)))
-            local tier = 1 + bonus + age
-            tier = math.max(1, math.min(tier, #config.TIERS))
+            local tier = config.tier(1 + bonus + age)
             local kind = config.resolve(config.TIERS[tier])
             local prep = config.ticks(rand_minutes(cfg.prep))
-            st.busy = true
-            st.n = (st.n or 0) + 1
             local icfg = config.INVASION
             -- Kolonien und der Gleba-Hive greifen ihren eigenen Planeten an, der Haupt-Hive den mit den meisten Gebäuden.
             local pl = sites.planet_of(parent)
             local target = (game.planets[pl] and pl ~= "prime") and pl or inv.target_planet(force)
-            if st.n % icfg.every_nth == 0 and target
-              and inv.ground_count(force, target) >= icfg.min_buildings then
+            local n = (st.n or 0) + 1
+            local invade = n % icfg.every_nth == 0 and target and config.opt("invasions")
+              and inv.ground_count(force, target) >= icfg.min_buildings
+            if not invade and not config.opt("ship-attacks") then
+              -- Einstellungen: diese Fertigung fällt aus, nächster Versuch nach der üblichen Pause.
+              st.next_at = game.tick + config.often(config.ticks(rand_minutes(cfg.pause)))
+            else
+            st.busy = true
+            st.n = n
+            if invade then
               local kinds = icfg.kinds[math.min(bonus, 2)]
               schedule_invasion(force, kinds[math.random(#kinds)], parent, kind, prep, nil, true, target)
             else
@@ -225,6 +231,7 @@ local function idle_tick()
                 force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
                 force.play_sound{path = "utility/alert_destroyed"}
               end
+            end
             end
           end
         end
@@ -240,7 +247,7 @@ local function idle_done(t)
   if not st then return end
   st.busy = false
   local bonus = (config.SITES[t.hive] or {}).tier_bonus or 0
-  st.next_at = game.tick + math.floor(config.ticks(rand_minutes(config.IDLE.pause)) * (1 - config.IDLE.faster * bonus))
+  st.next_at = game.tick + math.floor(config.often(config.ticks(rand_minutes(config.IDLE.pause))) * (1 - config.IDLE.faster * bonus))
 end
 
 -- Alle FIRE_TICKS: Erinnerungen, Ankunft, gemerkte Forschungen nach der Entdeckung.

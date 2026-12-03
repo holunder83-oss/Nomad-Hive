@@ -956,3 +956,198 @@
   Oxidator über die Rohre, 1064/1064 Chemiewerke mit Rezept, 300/300 Reaktoren 1000 °C, 1349/1349 Geschütz-Greifarme
   mit Band. Gebäude je Schiff etwa doppelt (Kreuzer ~480), Erzeugen 90–215 ms (vorher 85–140).
 - Im Spiel prüfen: Aussehen der neuen Rümpfe, Kampf-Balance (Geschützzahl gleich, Schilde mehr), Lags beim Ankommen.
+
+## Satelliten-Silo, Tipps & Tricks, Schild-Netz (User, 2026-12-03)
+- Startrampe ist jetzt ein **kleines Raketensilo** (nh-satellite-launcher, Name „Satelliten-Silo“): weiter eine Kiste
+  (Skript liest das Inventar), 3x3, Bilder des echten Silos auf 1/3 verkleinert (Schatten, Loch, Türen zu, Sockel,
+  Front), Icon Silo + lila Satellit.
+- **Tipps & Tricks** (prototypes/tips.lua, locale/*/tips.cfg): Kategorie „Nomad Hive“, 17 Einträge (Einführung,
+  Bedienung, Entdeckung, Schiffskampf, Waffen, Beute, Angriffe nach Forschung, Überfälle/Invasionen, Mütter,
+  Missionen, Landen, Bodenbasen, Truppen, Schilde, Satellit, Auto-Zielen, Händler). Factorio kann Tipps nicht per
+  Skript freischalten → Auslöser per Daten (Spielzeit, Forschung, erster getöteter nh-soldier/nh-drone).
+  Neue Systeme bekommen hier einen Eintrag.
+- Factoriopedia/Tooltips: Beschreibungen für Fahrzeug-/Droiden-Truppen, Hive-Roboport/-Baudrohne/-Lager, Kaserne
+  aktualisiert; Satelliten-Forschungen zeigen ihre Wirkung (effect „nothing“ mit Text).
+- **Schild-Netz-Fenster** (scripts/shield-net.lua) statt Schilde-Reiter: Knopf über der Titelleiste des Hub-Fensters,
+  rechts bündig über Stromnetz/Pinnadel (gui.relative top; rechts außen war er beim User unsichtbar; in die Titelleiste
+  selbst kann eine Mod nichts setzen; Factorio startet ohne Steam nicht mit Grafik → kein GUI-Screenshot möglich), Fenster je
+  Schiff wie das Stromnetz-Fenster: Balken (Schilde, Schild-Akkus, Laden, Verbrauch, Vanilla-Stil
+  electric_*_progressbar mit Text im Balken), Graph (blau Laden / rot Verbrauch je Zeitabschnitt) mit Zeitraum-
+  Knöpfen 5s/1m/10m/1h, Listen Verbrauch/Speicher, jeder Generator einzeln. Aufbau nur bei geänderter
+  Zusammensetzung, Werte jede Sekunde in place. Hive-Fenster hat nur noch Missionen und Satelliten.
+- Fix (committet): deutsche Texte der Gefechtsleiste standen unter [item-name] → Unknown key.
+- Im Spiel prüfen: Silo-Grafik, Lage des Schild-Knopfs am Hub, Schild-Netz-Fenster, Tipps-Fenster.
+
+## Mod-Einstellungen „Spielweise“ (User, 2026-12-03: „jeder soll so spielen können, wie er will“)
+- settings.lua, alle runtime-global (im laufenden Spiel änderbar), gelesen über config.opt("<name>"):
+  nh-ship-attacks (Startkampf, Forschungs-Angriffe, eigene Fertigung), nh-invasions (aus → normales Schiff),
+  nh-raids, nh-missions (Missionen + neue Kolonien), nh-trader, nh-boarding, nh-base-growth, nh-biters-fight,
+  nh-manual-fire (aus → Auto-Zielen ohne Forschung), nh-victory, nh-frequency (0,25–4, teilt Abstände über
+  config.often: eigene Fertigung, Überfälle, Missionen, Kolonien), nh-strength (−2…+3 Stufen über config.tier, auch
+  Überfall-Größe). nh-time-scale ans Ende (Test). Remote set_option(name, value) für Tests.
+- Headless: alles aus + Feuern per Klick aus → Korvette vom eigenen Schiff automatisch besiegt, keine Überfälle;
+  Überfälle wieder an → kommen.
+- Fix (committet): roter Sperrzonen-Kreis war für alle sichtbar und verriet die Lage der Basis in der Fernansicht →
+  sichtbar nur für Forces, die die Basis-Mitte kartiert haben (zone_tick in sites.tick).
+
+## Satellit 3.0: überall hinschicken (User, 2026-12-03)
+- User: „Satelliten, die man überall hinsenden kann; dauert, wenn weit weg, kostet Treibstoff (mehr für längere
+  Strecken). Wird ein Planet gelöscht, ist der Satellit weg (Hive räumt auf). Logik-Anschluss zum Automatisieren.“
+  Entscheidungen: Ziel per Fenster + Logik, Treibstoff Raketentreibstoff ODER Triebwerks-Treibstoff + Oxidator,
+  **keine Lebensdauer** (Forschung nh-sat-life entfernt). Abschuss bleibt: Wachstation eines Hive-Orts nach
+  SAT_SHOT_DOWN, solange sie lebt.
+- Silo (Kiste, 10 Plätze, Logik-Anschluss) startet von überall (Schiff auch unterwegs). Zwei unsichtbare Tanks
+  nh-silo-port-fuel/-oxidizer in den unteren Ecken (Rohr von unten), vom Skript alle 5 s gesetzt/entfernt
+  (storage.nh_silos, keine Bau-Ereignisse nötig – Silos gibt es nur auf Plattformen). Flüssigkeit über Fluid-Segment.
+- Ziele: alle freigeschalteten Planeten (auch Plätze, Mütter). Entfernung = Sternenkarten-Abstand × SAT_KM (1000),
+  Kosten SAT_FUEL (2 + 1 Raketentreibstoff bzw. 200 + 50 Flüssigkeit je 1000 km), Reisezeit SAT_TRAVEL
+  (60 s + 11 s je 1000 km, ÷ SAT_TRAVEL_MULT nach Antrieb; User: Nauvis → Aquilo mindestens 5 min). Flüge storage.nh_sat_flights, Ankunft in sats.move.
+- Logik: Orts-Signal (Typ space-location, größter Wert) = Ziel, S > 0 = Start; Ort mit Satellit/Flug → kein Start.
+- Silo-Fenster (gui.relative am container_gui, name-Filter): Vorrat, Hinweis, je Ziel km/Kosten/Zeit oder
+  „unterwegs“/„vor Ort“ + Starten/Steuern; neu gebaut nur bei geänderter Signatur, Countdown in place.
+- Oberfläche weg (Platz zurückgesetzt) → Auge ungültig → Meldung sat-cleared. Remote sat_launch(force, target).
+- Headless: Flüssigkeits-Start Nauvis → Vulkanus (13 700 km, 900 je Flüssigkeit), Doppelstart abgelehnt, Nauvis 1
+  erreicht und nach delete_surface verloren, Logik-Start nach Aquilo, Anschlüsse verschwinden mit dem Silo.
+- Im Spiel prüfen: Silo-Fenster rechts am Silo, Rohranschlüsse unten (Lage/Optik), Logik-Anschluss-Grafik.
+
+## Unknown-key-Suche (2026-12-03, committet)
+- Prüfweg: statische Schlüssel im Lua-Code gegen locale/de|en, zusammengesetzte Schlüssel je Wertebereich, dazu
+  headless Dump aller nh-Prototypen (localised_name/-description) gegen eigene + Vanilla- + Mod-Zip-Texte.
+- Behoben: Platznamen in /nh-hive-unlock, Forschungsnamen in Angriffsmeldungen (prototype.localised_name),
+  Missionstitel-Rückfall mission-generic-title, Namen für Hilfs-Objekte (data-final-fixes: Geschosse, Strahlen,
+  Satelliten-Auge, Silo-Anschlüsse, Kapseln, Kraftwerkskern), Munitionsart nh-mortar, Rezeptkategorie, Untergruppen.
+- Tastenbelegungen stehen richtig unter [controls] (Laufzeit meldet custom-input-name, das Spiel nutzt controls).
+
+## Satelliten-Forschungen + Clusterbombe (User, 2026-12-03, nicht committet)
+- User: „weitere Satellitenforschungen: schneller, weniger Treibstoff; ein Upgrade, dass man eine Clusterbombe pro
+  Satellit mitnehmen kann – teurer, später freigeschaltet“.
+- Antrieb jetzt 5 Stufen, gemeint ist die Reise zum Zielplaneten (User): Reisezeit −33/50/67/75/80 % (×1,5 … ×5),
+  nebenbei Steuern bis 220 Felder/s, neu nh-sat-fuel-1..3 (Treibstoff
+  −20/35/50 %, config.SAT_FUEL_MULT). Alle mit Hive-Wissenschaft.
+- **Satellit mit Clusterbombe** (User: „Einmal-Ding pro Satellit; Clusterbombe von Nomad (Orbitalkanone) + Satellit =
+  Satellit mit Bombe“): Item nh-recon-satellite-bomb, Forschung nh-sat-cluster-bomb (Antrieb 2 + Militär 4 + mit Nomad
+  dessen ncs-orbital-cluster-shell; 1500 × rot … gelb, militär, Weltraum, Hive). Rezept mit Nomad: Satellit + Orbital-
+  Clusterbombe (data-updates.lua, Nomad legt sie erst dort an); ohne Nomad: Satellit + 40 Clustergranaten + 200
+  Sprengstoff + 1 Rakete. Silo-Fenster „Mit Bombe starten“, Logik: S + B > 0. Kein Nachschub. Abwurf einmal:
+  „Bombe abwerfen“ (Silo-/Hive-Fenster) → Fernansicht + Zielwerkzeug nh-sat-bomb-target im Live-Radius;
+  nh-sat-cluster-shell (Radius 8, 1000 + 20 Sprengsätze nh-sat-bomblet je 500, Radius 5). Danach normaler Satellit.
+  Remote sat_launch(force, target, bomb), sat_bomb(force, location, x, y). Tipp nh-tip-sat-bomb.
+- Headless (mit und ohne Nomad): Rezept je nachdem richtig, Start mit Bombe und per Logik (S + B), Abwurf zerstört
+  12 Geschütze in einem 4x3-Block, zweiter Abwurf abgelehnt.
+
+## Grafiken aus CMA Graphics (User, 2026-12-03, nicht committet)
+- Wie bei Nomad: „CMA Graphics (CC0 machine sprites)“ 0.3.0 von trentmkelly (CC0, keine Abhängigkeit, Bilder kopiert
+  nach graphics/cma/, Herkunft in graphics/cma/README.txt; Zip liegt in Downloads\cma-graphics_0.3.0.zip).
+  Größentabellen prototypes/cma-sprites/<name>.lua, Helfer prototypes/cma.lua (cma.machine(name, {variant, direction,
+  size, glow})). Beim Veröffentlichen Namensnennung im Portal/README (nicht Pflicht, aber wie bei Nomad).
+- Vom User gewählt: Schildgenerator = Field Emitter Mk2 (Norden, blaues Leuchten, EEI animation + continuous_animation),
+  Schild-Akku = Capacitor Bank Mk1, Schild-Kondensator = Capacitor Bank Mk3 auf 3x3 (Laden vorwärts, Entladen
+  rückwärts), Satelliten-Silo = Orbital Receiver Mk2 auf 3x3 (stehendes Bild, Kiste), Truppen-Kaserne = Logistics
+  Hub Mk1 auf 4x4 (User: „besserer Kasernen-Sprite“; Luke läuft und Leuchten blau beim Ausbilden; Research Array
+  verworfen, Robot-Army-Droidenfabrik verworfen: gleiches Bild wie Robot Army, Bildherkunft unklar). Icons = CMA-Icons (Silo mit lila Satellit).
+- Geprüft: Icons im echten Spiel gerendert (qol-Export), Spiel lädt mit Grafik ohne Fehler. Aussehen der Gebäude
+  (Größe, Schatten, Animation) im Spiel prüfen.
+
+## Schildblase als eigene Grafik (User, 2026-12-03, nicht committet)
+- Freie Schild-Grafiken im Netz waren nur CC-BY-Zauber-Optik bzw. Shield Generators (ohne Lizenz, Vanilla-Beacons) →
+  selbst erzeugt: tools/gfx/shield_bubble.py (nur Pillow) schreibt graphics/shield/bubble.png (16 Bilder Waben-
+  Schimmer), ripple.png (12, Treffer-Welle), collapse.png (16, Ausfall: Waben zerfallen). Weiß, Farbe per tint.
+- Animationen nh-shield-bubble/-ripple/-collapse (prototypes/shield.lua). shields.draw: eine Blase je Generator bleibt
+  stehen (storage.nh_bubbles), Farbe/Lebenszeit jede Sekunde nachgeführt (blau/rot eigene, orange/grau Hive).
+  Welle in take() (alle Abfang-Wege, höchstens alle 6 Ticks je Generator), Zerfall bei Ausfall (shields.collapse).
+- Headless: Blasen im Kampf, verschwinden danach, ~27 Wellen, Zerfall beim Ausfall; Spiel mit Grafik lädt fehlerfrei.
+  Aussehen (Helligkeit, Größe der Welle, Ebene air-object) im Spiel prüfen.
+- **Überlast** (User, 2026-12-03: „Schild, das von zu viel Schaden überladen wird und eine Weile down geht“):
+  config.SHIELD_OVERLOAD {limit 0,6, cool 0,12, down 15}. take() addiert die abgefangene Energie als g.heat, charge
+  kühlt je Sekunde um cool × Speicher; über limit × Speicher → shields.overload: 15 s aus (g.down_until), Speicher bleibt,
+  Zerfall-Animation, Blase blinkt (blink_interval), Meldung shield-overloaded bzw. hive-shield-overloaded an den Gegner.
+  Neustart (try_restart) erst nach Ablauf und ab SHIELD_RESTART. Schild-Netz-Fenster zeigt „überlastet, wieder an in
+  n s“ bzw. „Last n %“. Gilt für Hive-Schilde genauso (Salven bündeln lohnt sich). Tipp und Beschreibung ergänzt.
+  Headless: 3000 Schaden auf einmal → aus (5 MJ übrig), nach 15 s wieder an; 9 × 400 über 9 s → bleibt an.
+
+## Qualität bei unseren Gebäuden (User, 2026-12-03, nicht committet)
+- Achtung 2.1: get_item_count(name)/remove{name} ohne Qualität sehen nur „normal“ → immer get_contents() durchgehen
+  bzw. quality mitgeben. Behoben im Silo (Qualitäts-Satelliten/-Treibstoff wurden nie gestartet) und in der Kaserne
+  (Qualitäts-Truppen blieben im Ausgang stecken).
+- Das Spiel macht selbst: Leben aller Gebäude/Einheiten, Akku-Speicher (legendär 300 MJ), Kasernen-Tempo.
+- config.QUALITY_BONUS 0,3 je Stufe: Schildgenerator Speicher × und +1 Feld Radius (shields.gen_capacity/gen_radius,
+  Blase wächst mit), Schiffskampf-Geschütze mehr Geschosse je Salve ohne Mehrverbrauch (combat.quality_of: Streufeuer,
+  Raketen/Kanonen, Laser/Puls, Railgun, Artillerie, Scharfschützen-Schaden), Silo −8 % Treibstoff je Stufe,
+  Satellit +10 % Reisetempo und 30 % längere Abschuss-Frist je Stufe (beste Qualität wird zuerst gestartet,
+  Treibstoff schlechteste zuerst), Kaserne: Besatzungs-Schlüssel „item@qualität“, Einheit mit gleicher Qualität
+  (auch Einsteigen/Aussteigen). Tipp nh-tip-quality (Auslöser Forschung quality-module), Beschreibungen ergänzt.
+- Headless: legendärer Satellit + seltener Treibstoff startet (legendäres Silo 10 statt 16), Schilde 20 + 50 MJ,
+  2 legendäre Soldaten (375 Leben), legendärer Raketenturm ~2,6 Raketen je Salve.
+- Fix: GUI-Elemente dürfen nicht wie LuaGuiElement-Eigenschaften heißen („name“, „state“, „caption“ …) →
+  „Invalid name … contains a property or method with the same name“ (Schild-Netz: name → title, state → gen_state).
+
+## Rückmeldungen 2026-12-03 (Spiel-Test des Users) und Plan
+- Behoben + committet: Geschütze greifen Hive-Gebäude an (scripts/turret-assist.lua: Factorio-Geschütze schießen nur auf
+  militärische Ziele → alle 2 s bekommen untätige Spieler-Geschütze um Hive-Basen/Vorposten das nächste Hive-Gebäude als
+  shooting_target), Hive-Fenster-Reiter sofort gefüllt (on_gui_selected_tab_changed), Fahrzeug-Truppen erst mit der
+  Forschung des Fahrzeugs (mod-data nh-ally-vehicle-tech, allies.sync_vehicle_recipes).
+- Umgesetzt (nicht committet): Droiden direkt aus Robot-Army-Zutaten in der Kaserne, Auto braucht rote Munition (feste
+  Munitionswahl je Kategorie), Hive-Wissenschaft 25 Pakete je Hive-Daten (alle Forschungen ≈ 1 000 Daten statt 2 490),
+  Lava-/Ammoniakbecken beim Händler 10–20 Stück à 160 + 25 % Hive-Anteil, Satellit zum eigenen Standort 10 s / 1 Treibstoff.
+- Reihenfolge laut User: 1 Außenposten-Knopf (selbst Missionen erzeugen: leicht/mittel/schwer, zufällige Schiffe +
+  Bodenbasis, jede 10. ein Boss, an Fortschritt angepasst, gemütlicher Anfang), 2 Hub-Fenster aufräumen (Landen neben
+  Notlandung + Landeplatz wählen, Kampf-Fenster kompakt – auf 1920er-Bildschirmen sieht man nur ~50 % des Hubs, Schild-
+  Knopf näher am Stromnetz-Knopf, wenn das Schaltungsnetz offen ist), 3 Kaserne-Upgrades (Tempo, Modulplätze 1–4,
+  Produktivität, bis 25 % Qualitäts-Chance), dann Vulkanus-Balance (Zerstörer früh zu stark), mehr Hive-Waffen (Fund),
+  Tresor-Restzeit + Knopf „Beute in den Hub“, Lufttruppen (vorher passende Mods suchen).
+- Offen ohne Wahl: Truppen-Leiste mit Knopf je einzelner Truppenart, „Halten“ = Position, neuer Befehl „Stopp“, kleinere
+  Kollision eigener Einheiten an eigenen Gebäuden, Wegfindung. Höhenfehler vieler Gebäude („einen Block höher als die
+  Textur“) und Silo „4x4 statt 3x4“: Screenshot vom User nötig. Satellit hat die Mission „wieder direkt gefunden“.
+
+## Außenposten suchen (User, 2026-12-03, nicht committet)
+- Hive-Fenster, Reiter Missionen, Abschnitt „Außenposten suchen“: Knöpfe Leicht/Mittel/Schwer (tags win_outpost) →
+  sites.open_outpost(force, diff, prefer): freier Platz an einem freigeschalteten Planeten, bevorzugt am Planeten des
+  Spielers; immer nur einer gleichzeitig (sites.outpost_running); jeder 10. (storage.nh_outpost_req.n) ist „boss“.
+  Stufe = progress.tier + config.OUTPOST.tier_add (−1/0/+1/+1) + Planeten-Aufschlag. Basis: leicht/mittel Kolonie-Basen,
+  schwer/Boss Missions-Basen (storage.nh_base_role während open_at → generated/BASE_DISTANCE). Geschütze zusätzlich ×
+  OUTPOST.keep (0,6/0,85/1/1), End-Beute × OUTPOST.reward (0,5/0,8/1,2/2,5). site.outpost; zählt nicht zu max_open.
+- Missions-Arten missions.TYPES op-leicht-/op-mittel-/op-schwer-(flotte|basis), op-boss (Station + Zerstörer, 2 Lager,
+  Halten + Basis, Flaggschiff-Kreuzer). Titel outpost-title, Texte locale/*/missions.cfg, Tipp nh-tip-outposts.
+  Remote open_outpost(force, diff, planet), outpost_state().
+- Headless: 11 Anforderungen über alle Planeten, 10. = Boss, zweite gleichzeitige → busy, Stufe 0 → nur 2 Geschütze.
+
+## Hub-Fenster aufgeräumt (User, 2026-12-03, nicht committet, GUI im Spiel prüfen)
+- Unten am Hub: eigene Leiste (thud-land.lua, PANEL_VERSION 2) links bündig mit top_margin −40 in Thuds Reihe
+  „Step out / Emergency landing“ geschoben (fremde GUI ist für Mods nicht erreichbar). Knöpfe „Landeplatz“ und „Landen“.
+  Landeplatz: Fernansicht auf den Planeten darunter + Werkzeug nh-landing-site (prototypes/landing-site.lua), Klick →
+  remote thud.set_landing_site (headless geprüft), grüner Kreis, zurück; Rechtsklick bricht ab.
+- Kampf-Fenster (gui.lua) standardmäßig eingeklappt: schmale Leiste mit Hive-Kern-Knopf (Zahl = Gegner, rot im Gefecht,
+  Tooltip mit Namen), Schild-Netz- und Satelliten-Knopf; aufgeklappt mit Einklapp-Knopf, Breite 260–340.
+  storage.nh_combat_open je Spieler.
+- Schild-Knopf oben: Anker-Leiste nicht mehr dehnbar (ANCHOR_VERSION 3) → so breit wie das Hub-Fenster, Knopf über
+  dessen rechtem Rand statt über den Seitenleisten (Annahme nach Thuds Kommentar, im Spiel prüfen).
+- Nachbesserung (User): Landen-Leiste v5 nach Screenshots: Leisten unten am Hub stehen NEBENEINANDER (Thuds zuerst) → unsere ohne Versatz, left_margin 4. Davor v3:
+  Englisch) und top_margin −34 → wandert mit Thuds Knöpfen mit (PANEL_VERSION 3). Schild-Netz-Fenster: Größe − / +
+  (SIZES 1–5, storage s.size) und Anpinnen (s.pinned: nicht player.opened, bleibt bei E/Esc/Hub zu). Außenposten zeigen
+  ihre Belohnung (End-Beute, Bonus-Gebäude, Phasen-Beute) erst nach Erhalt (win-outpost-reward-hidden).
+- Offen: User möchte Thuds „Step out onto the deck“ mit Nomads Raumanzug verbinden – Rückfrage gestellt.
+- Missions-Leiste oben (slot-bar.lua) nur noch für die angepinnte Mission (Pinnadel-Knopf in der Missionskarte,
+  storage.nh_mission_pin), überall sichtbar, mit Phase + Zielen der aktiven Phase, Schließen-Knopf löst sie.
+- Fix committet: Vulkanus-Würmer („Zerstörer“) auf Plätzen kamen über territory_settings der Planeten-Kopien → entfernt,
+  bestehende Oberflächen per sites.clear_all_demolishers (on_configuration_changed). Wunsch: ab Fortschritt
+  config.SLOT_WORMS_TIER (7, Kryo = „nach Aquilo“) bekommen neu angelegte Plätze die Reviere ihres Planeten zurück
+  (sites.maybe_worms in build_base; headless 37 Reviere). Remote progress_tier(force, fresh) für Tests.
+- Zähler zerstörter Außenposten je Schwierigkeit (storage.nh_outpost_req.done), im Abschnitt „Außenposten suchen“.
+- Variante A (Nomad-Mod, nicht committet): Thuds „Step out onto the deck“ → Nomad tauscht die normale Figur gegen den
+  Raumanzug (spacesuit.lua adopt_pending, Raumanzug erforscht + Aussteigen erlaubt). Nur im Spiel prüfbar.
+
+## Kaserne-Upgrades (User, 2026-12-04, nicht committet)
+- prototypes/barracks-upgrades.lua (data-final-fixes, nach allen Truppen-Rezepten), alle mit Hive-Wissenschaft:
+  nh-ally-speed-1..4 (+25 % je Stufe, Skript schiebt crafting_progress jede Sekunde nach), nh-ally-modules-1..4
+  (Kasernen-Stufen nh-ally-barracks-m1..m4 mit 1–4 Modulplätzen, gleiches Item; allies.sync_barracks tauscht alle
+  Kasernen der Force per fast_replace – Rezept, Module, Inhalt, Nummer, Besatzung, Truppen bleiben; auch beim Bauen),
+  nh-ally-productivity-1..5 (+10 % change-recipe-productivity auf alle Ausbildungs-Rezepte), nh-ally-quality-1..5
+  (+5 % je Stufe: Aufwertung wird vorgemerkt (b.q_up, max 5) und beim Aussteigen/Einsteigen angewandt – der Ausgang
+  hat nur einen Platz, Umtauschen dort verlor Stücke). Ausbildungs-Rezepte erlauben jetzt Produktivität und Qualität.
+  allies.BARRACKS_NAMES/IS_BARRACKS für alle Namen (Bau-/Klon-Filter in control.lua).
+- Headless: Kaserne nach Modul-Forschung 2 → -m2 mit 2 Plätzen, Rezept und Magazine bleiben; Tempo 4: 3 → 6 Soldaten
+  je Minute; Seltenheit 5: 4 von 24 „ungewöhnlich“.
+- Bonusproduktion: Tempo-Upgrade schiebt auch bonus_progress nach (Produktivität Module + Forschung), voll → ein Stück
+  extra in den Ausgang. Headless (Tempo 4, Ersatz jede Sekunde): ohne Produktivität 22, mit +50 % 32 Soldaten in 2 min.
+- Plätze (Nauvis 1 … Aquilo 3) jetzt in der Originalfarbe des Planeten (User: „derselbe Planet“) mit Nummer unten rechts
+  (signal_n), auch im Verbindungs-Icon; Sternenkarte ungetönt. Per qol-Export im Spiel gerendert geprüft.

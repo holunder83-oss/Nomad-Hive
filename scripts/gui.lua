@@ -27,15 +27,56 @@ local function enemies_here(platform)
   return list
 end
 
+-- Eingeklappt (User, 2026-12-03: „auf einem normalen Bildschirm sieht man nur etwa 50 % des Hub-Fensters, weil das
+-- Schaltungsnetz fast immer ausgefahren ist“): Standard ist eine schmale Leiste mit Knöpfen (Kampf-Fenster, Schild-
+-- Netz); Zahl am Knopf = Gegner am Ort, rot im Gefecht. Aufgeklappt wie bisher, Zustand je Spieler gemerkt.
+local function expanded(player)
+  return storage.nh_combat_open and storage.nh_combat_open[player.index] or false
+end
+
+local function build_collapsed(player, platform)
+  local frame = player.gui.relative.add{type = "frame", name = NAME, direction = "vertical",
+    anchor = {gui = defines.relative_gui_type.space_platform_hub_gui, position = defines.relative_gui_position.left}}
+  frame.style.padding = 4
+  local col = frame.add{type = "flow", direction = "vertical"}
+  col.style.vertical_spacing = 4
+  local list = enemies_here(platform)
+  local fighting = false
+  for _, e in pairs(list) do if combat.fight_of(platform, e) then fighting = true end end
+  local names = {""}
+  local NL = string.char(10)
+  for i, e in ipairs(list) do if i <= 5 then names[#names + 1] = NL .. "• " .. e.name end end
+  col.add{type = "sprite-button", sprite = "item/nh-hive-core", number = #list > 0 and #list or nil,
+    style = fighting and "tool_button_red" or "tool_button",
+    tooltip = {"", {"nomad-hive.gui-expand-tooltip"}, #list > 0 and {"", NL, {"nomad-hive.gui-head-enemies"}, names} or ""},
+    tags = {nh = "gui_expand"}}
+  if shields.status(platform) then
+    col.add{type = "sprite-button", sprite = "item/nh-shield-generator", style = "tool_button",
+      tooltip = {"nomad-hive.net-button-tooltip"}, tags = {nh = "win_shield"}}
+  end
+  if #sats.report(player.force) > 0 then
+    col.add{type = "sprite-button", sprite = "item/nh-recon-satellite", style = "tool_button",
+      tooltip = {"nomad-hive.win-open-sat", #sats.report(player.force)}, tags = {nh = "win_sat"}}
+  end
+end
+
 function gui.build(player)
   local old = player.gui.relative[NAME]
   if old then old.destroy() end
   local platform = player.surface.platform
   if not platform then return end
+  if not expanded(player) then return build_collapsed(player, platform) end
   local frame = player.gui.relative.add{type = "frame", name = NAME, direction = "vertical",
-    caption = {"nomad-hive.gui-title"},
     anchor = {gui = defines.relative_gui_type.space_platform_hub_gui, position = defines.relative_gui_position.left}}
-  frame.style.minimal_width = 280
+  frame.style.minimal_width = 260
+  frame.style.maximal_width = 340
+  local head = frame.add{type = "flow", direction = "horizontal"}
+  head.style.vertical_align = "center"
+  head.add{type = "label", caption = {"nomad-hive.gui-title"}, style = "frame_title"}
+  local push = head.add{type = "empty-widget"}
+  push.style.horizontally_stretchable = true
+  head.add{type = "sprite-button", sprite = "utility/collapse", style = "frame_action_button",
+    tooltip = {"nomad-hive.gui-collapse-tooltip"}, tags = {nh = "gui_collapse"}}
   local inner = frame.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
   local st = shields.status(platform)
   if st then
@@ -173,6 +214,12 @@ function gui.on_click(event)
   local tags = element.tags
   if not (tags and tags.nh) then return end
   local player = game.get_player(event.player_index)
+  if tags.nh == "gui_expand" or tags.nh == "gui_collapse" then
+    storage.nh_combat_open = storage.nh_combat_open or {}
+    storage.nh_combat_open[player.index] = tags.nh == "gui_expand"
+    gui.build(player)
+    return
+  end
   if tags.nh == "jump" then
     local own = player and player.surface.platform
     if own then travel.start(own, tags.to) end

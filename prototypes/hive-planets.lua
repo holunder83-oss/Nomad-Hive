@@ -137,7 +137,6 @@ end
 -- Mission erzeugt und danach wieder gelöscht (scripts/hive-sites.lua); dazwischen ist der Platz leer.
 local SLOT_PLANETS = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"}
 local SLOT_POS = {{0.9, 0.018}, {1.5, -0.016}, {2.1, 0.03}}  -- {Abstand +, Winkel +} je Platz
-local violet = {r = 0.8, g = 0.4, b = 1}
 for _, near_name in pairs(SLOT_PLANETS) do
   local near = data.raw.planet[near_name]
   if near then
@@ -157,12 +156,11 @@ for _, near_name in pairs(SLOT_PLANETS) do
       planet.asteroid_spawn_influence = 0
       planet.entities_require_heating = false
       planet.label_orientation = 0.25
-      planet.icons = {{icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, tint = violet}}
+      -- User (2026-12-04): Plätze in der Originalfarbe des Planeten („ist ja derselbe Planet“), Nummer unten rechts.
+      local number = {icon = "__base__/graphics/icons/signal/signal_" .. n .. ".png", icon_size = 64, scale = 0.3,
+        shift = {9, 9}, floating = true}
+      planet.icons = {{icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64}, number}
       planet.icon = nil
-      if near.starmap_icon then
-        planet.starmap_icons = {{icon = near.starmap_icon, icon_size = near.starmap_icon_size or 512, tint = violet}}
-        planet.starmap_icon = nil
-      end
       local mgs = planet.map_gen_settings
       -- Keine Würmer (Vulkanus-„Zerstörer“ kommen über territory_settings, nicht über Autoplace; User, 2026-12-03)
       if mgs then mgs.territory_settings = nil end
@@ -189,7 +187,8 @@ for _, near_name in pairs(SLOT_PLANETS) do
           icons = {
             {icon = "__space-age__/graphics/icons/planet-route.png"},
             {icon = near.icon or near.icons[1].icon, icon_size = near.icon_size or 64, scale = 0.333, shift = {-6, -6}},
-            {icon = planet.icons[1].icon, icon_size = planet.icons[1].icon_size, tint = violet, scale = 0.333, shift = {6, 6}}
+            {icon = planet.icons[1].icon, icon_size = planet.icons[1].icon_size, scale = 0.333, shift = {6, 6}},
+            {icon = number.icon, icon_size = 64, scale = 0.2, shift = {12, 12}, floating = true}
           }
         }
       }

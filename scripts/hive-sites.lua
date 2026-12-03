@@ -48,7 +48,8 @@ end
 
 -- Generierte Basis passend zu Rolle und Gelände (class = "base"), zufällig; nil, wenn es keine gibt.
 local function generated(parent)
-  local role = sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony")
+  local role = storage.nh_base_role  -- Außenposten: Basis-Sorte nach Schwierigkeit
+    or (sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony"))
   local look = config.LOOK[parent] or sites.planet_of(parent)
   local hits = {}
   local want = role == "mission" and storage.nh_mission_want or nil  -- Befehl/Test: bestimmte Missions-Art
@@ -140,10 +141,11 @@ local function build_base(parent, site)
   local def = kind and config.SHIPS[kind]
   if not def then log("[nomad-hive] Hive-Basis: keine Art für " .. parent) return end
   local surface = planet.surface or planet.create_surface()
+  sites.maybe_worms(parent, surface)
   local at = def_of(parent).base_position
   if not at then
     -- Irgendwo im Gelände, nicht am Startpunkt: erst suchen (Erkundung, Radar, Satellit).
-    local role = sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony")
+    local role = storage.nh_base_role or (sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony"))
     local range = config.BASE_DISTANCE[role]
     local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
     at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
@@ -299,6 +301,7 @@ function sites.victory()
   if storage.nh_victory then return end
   storage.nh_victory = true
   game.print({"nomad-hive.hive-victory"})
+  if not config.opt("victory") then return end
   game.set_win_ending_info{title = {"nomad-hive.victory-title"}, message = {"nomad-hive.victory-message"}}
   game.set_game_state{game_finished = true, player_won = true, can_continue = true}
 end
@@ -857,8 +860,10 @@ local function colonize_tick()
         end
       end
     end
-    if ms and game.tick >= ms.next_at then
-      ms.next_at = game.tick + rand_minutes(cfg.again)
+    if ms and game.tick >= ms.next_at and not config.opt("missions") then
+      ms.next_at = game.tick + config.often(rand_minutes(cfg.again))  -- Missionen/Kolonien aus
+    elseif ms and game.tick >= ms.next_at then
+      ms.next_at = game.tick + config.often(rand_minutes(cfg.again))
       -- Je Planet bleibt mindestens ein Platz für Missionen frei (User sah keine Missionen: Kolonien belegten alles).
       local per_planet = {}
       for _, m2 in pairs(config.SLOTS) do
@@ -951,17 +956,18 @@ local function mission_tick(forced)
   local st = colony_state()
   reveal_missions()
   if #sites.mothers() == 0 then return end
+  if not config.opt("missions") and not forced then return end
   -- Erst wenn eine Mutter aufgedeckt (wach) ist – sonst kämen Missionen schon im frühen Spiel ohne Raumfahrt.
   if next(st.mothers) == nil and not forced then return end
   local cfg = config.MISSION
-  st.mission_at = st.mission_at or (game.tick + rand_minutes(cfg.first))
+  st.mission_at = st.mission_at or (game.tick + config.often(rand_minutes(cfg.first)))
   if game.tick < st.mission_at then return end
-  st.mission_at = game.tick + rand_minutes(cfg.every)
+  st.mission_at = game.tick + config.often(rand_minutes(cfg.every))
   local open, free = 0, {}
   for _, m in pairs(config.SLOTS) do
     local site = data()[m]
     -- Nur Missionen, die eine Force sieht, zählen zur Höchstzahl.
-    if site and site.founded and not site.destroyed and site.role == "mission" then
+    if site and site.founded and not site.destroyed and site.role == "mission" and not site.outpost then
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.location(m)) then open = open + 1 break end
       end
@@ -1012,7 +1018,7 @@ end
 
 -- Mission auf Platz `m` öffnen: alte Oberfläche weg, Basis gründen, Phasen starten, für Forces mit dem Planeten
 -- freischalten. `chain`: Kette, zu der dieser Abschnitt gehört (sonst nil).
-function sites.open_at(m, tier, chain)
+function sites.open_at(m, tier, chain, kind)
   if data()[m] then
     local planet = game.planets[sites.location(m)]
     if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
@@ -1021,10 +1027,17 @@ function sites.open_at(m, tier, chain)
   local site = found(m, nil, "mission", tier)
   if not site then return end
   site.chain = chain
-  missions.start(m, site)
+  local op = kind and missions.TYPES[kind] and missions.TYPES[kind].outpost
+  site.outpost = op
+  missions.start(m, site, kind)
   local def = site.base_kind and config.SHIPS[site.base_kind]
   for _, f in pairs(forces()) do
-    if f.is_space_location_unlocked(sites.planet_of(m)) then
+    if op and f.is_space_location_unlocked(sites.planet_of(m)) then
+      f.unlock_space_location(sites.location(m))
+      f.print({"nomad-hive.outpost-opened", {"nomad-hive.outpost-diff-" .. op}, config.loc_name(sites.location(m)),
+        site.tier or 0})
+      f.play_sound{path = "utility/new_objective"}
+    elseif f.is_space_location_unlocked(sites.planet_of(m)) then
       f.unlock_space_location(sites.location(m))
       f.print({"nomad-hive.mission-opened", config.loc_name(sites.location(m))})
       if def and def.mission then  -- Generator-Mission: Name und Lagebericht
@@ -1088,6 +1101,56 @@ sites.open_mission = function(kind, tier, planet, legs)
     local s = data()[m]
     if s and s.founded and not s.destroyed and not before[m] then return m end
   end
+end
+
+-- Außenposten suchen (Knopf im Missions-Fenster): selbst angeforderte Mission der Schwierigkeit `diff`
+-- (leicht/mittel/schwer), jede OUTPOST.boss_every-te ein Bosskampf. Platz bevorzugt am Planeten `prefer`, sonst an
+-- einem freigeschalteten Planeten. Stufe = Fortschritt der Force + tier_add (+ Aufschlag des Planeten).
+-- Gibt Platz und Schwierigkeit zurück, sonst nil und Grund ("busy" / "no-slot").
+function sites.outpost_running()
+  for _, m in pairs(config.SLOTS) do
+    local s = data()[m]
+    if s and s.outpost and running_mission(s) then return m end
+  end
+end
+
+function sites.outpost_state()
+  local st = storage.nh_outpost_req or {n = 0}
+  local every = config.OUTPOST.boss_every
+  local done, total = st.done or {}, 0
+  for _, n in pairs(done) do total = total + n end
+  return {n = st.n, boss_in = every - (st.n % every), running = sites.outpost_running(), done = done, total = total}
+end
+
+function sites.open_outpost(force, diff, prefer)
+  local cfg = config.OUTPOST
+  if not cfg.tier_add[diff] or diff == "boss" then return nil, "bad" end
+  if sites.outpost_running() then return nil, "busy" end
+  local free, near = {}, {}
+  for _, m in pairs(free_slots()) do
+    if force.is_space_location_unlocked(sites.planet_of(m)) then
+      free[#free + 1] = m
+      if sites.planet_of(m) == prefer then near[#near + 1] = m end
+    end
+  end
+  local list = #near > 0 and near or free
+  if #list == 0 then return nil, "no-slot" end
+  local m = list[math.random(#list)]
+  storage.nh_outpost_req = storage.nh_outpost_req or {n = 0}
+  local req = storage.nh_outpost_req
+  req.n = req.n + 1
+  local d = (req.n % cfg.boss_every == 0) and "boss" or diff
+  local tier = progress.tier(force) + cfg.tier_add[d] + (config.MISSION.scale.planet_add[sites.planet_of(m)] or 0)
+  tier = math.max(0, math.min(8, tier))
+  local variants = {}
+  for name, t in pairs(missions.TYPES) do if t.outpost == d then variants[#variants + 1] = name end end
+  table.sort(variants)
+  storage.nh_base_role = cfg.base_role[d]
+  local ok, site = pcall(sites.open_at, m, tier, nil, variants[math.random(#variants)])
+  storage.nh_base_role = nil
+  if not ok then error(site) end
+  if not site then return nil, "no-slot" end
+  return m, d
 end
 
 -- Alle scan_every: Radare/Satelliten suchen versteckte Kolonien und Kolonieschiffe.
@@ -1215,6 +1278,26 @@ function sites.clear_demolishers(surface)
   return n
 end
 
+-- Würmer wieder erlaubt, sobald eine Force mit dem Planeten Aquilo erreicht hat (User, 2026-12-03: „Außenposten
+-- nach Aquilo dürfen wieder Würmer haben“): Fortschritt ≥ config.SLOT_WORMS_TIER (7 = Kryo-Wissenschaft). Dann
+-- bekommt ein neu angelegter Platz die Revier-Einstellungen seines Planeten zurück (nur Vulkanus hat welche).
+function sites.maybe_worms(parent, surface)
+  if not sites.planet_of(parent) or sites.is_mother(parent) then return end
+  local seeing = {}
+  for _, f in pairs(forces()) do
+    if f.is_space_location_unlocked(sites.planet_of(parent)) then seeing[#seeing + 1] = f end
+  end
+  if progress.max(seeing) < config.SLOT_WORMS_TIER then return end
+  pcall(function()
+    local proto = prototypes.space_location[sites.planet_of(parent)]
+    local ts = proto and proto.map_gen_settings and proto.map_gen_settings.territory_settings
+    if not ts then return end
+    local mgs = surface.map_gen_settings
+    mgs.territory_settings = ts
+    surface.map_gen_settings = mgs
+  end)
+end
+
 function sites.clear_all_demolishers()
   for _, surface in pairs(game.surfaces) do
     if surface.name:match("^nh%-hive%-") then sites.clear_demolishers(surface) end
@@ -1244,7 +1327,7 @@ function sites.mission_overview()
   local open = 0
   for _, m in pairs(config.SLOTS) do
     local s = data()[m]
-    if running_mission(s) then
+    if running_mission(s) and not s.outpost then
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.location(m)) then open = open + 1 break end
       end

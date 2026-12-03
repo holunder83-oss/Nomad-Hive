@@ -46,6 +46,16 @@ function shields.radius(force)
   return config.SHIELD_RADIUS + 2 * levels(force, "nh-shield-radius-")
 end
 
+-- Qualität (User, 2026-12-03: „alle neuen Gebäude sollen mit Qualität interagieren“): je Stufe +30 % Speicher
+-- (config.QUALITY_BONUS, wie im Grundspiel) und +1 Feld Radius; legendär (Stufe 5) = ×2,5 Speicher, +5 Felder.
+local function qlevel(e) return (e and e.valid and e.quality and e.quality.level) or 0 end
+function shields.gen_capacity(g)
+  return shields.capacity(g.entity.force) * (1 + config.QUALITY_BONUS * qlevel(g.entity))
+end
+function shields.gen_radius(g)
+  return shields.radius(g.entity.force) + qlevel(g.entity)
+end
+
 -- Generatoren einer Flaeche (alle 10 s neu gesucht, Speicher bleibt pro Generator erhalten).
 local function generators(surface)
   local gens = data()
@@ -56,7 +66,7 @@ local function generators(surface)
       local id = e.unit_number
       -- Hive-Schilde starten voll (sie haben keine Akkus, die vorher laden).
       gens[id] = gens[id] or {entity = e, failed = false,
-        buf = e.force.name == config.FORCE and shields.capacity(e.force) or 0}
+        buf = e.force.name == config.FORCE and shields.capacity(e.force) * (1 + config.QUALITY_BONUS * qlevel(e)) or 0}
       cache.ids[#cache.ids + 1] = id
     end
     storage.shield_surfaces[surface.index] = cache
@@ -67,6 +77,19 @@ local function generators(surface)
     if g and g.entity.valid then list[#list + 1] = g else gens[id] = nil end
   end
   return list
+end
+
+-- Ausgefallener Schild startet wieder: genug Ladung und keine Überlast mehr.
+local function try_restart(g, cap)
+  if g.failed and g.buf >= cap * config.SHIELD_RESTART and (g.down_until or 0) <= game.tick then
+    g.failed = false
+    g.down_until = nil
+  end
+end
+
+-- Überlast abkühlen (je Aufruf von shields.charge = 1 s).
+local function cool(g, cap)
+  if g.heat and g.heat > 0 then g.heat = math.max(0, g.heat - cap * config.SHIELD_OVERLOAD.cool) end
 end
 
 -- Betriebsbereit: Generator hat Strom fuer seinen Eigenbedarf.
@@ -90,13 +113,14 @@ function shields.charge(platform)
   local surface = platform.surface
   local gens = generators(surface)
   if #gens == 0 then return end
-  local cap = shields.capacity(platform.force)
   if platform.force.name == config.FORCE then
     -- Hive-Schilde (vorher nur Deko): laden ohne Akkus, solange der Generator Strom hat – fällt das Kraftwerk,
     -- fallen auch die Schilde.
     for _, g in pairs(gens) do
+      local cap = shields.gen_capacity(g)
       if powered(g) then g.buf = math.min(cap, g.buf + config.HIVE_SHIELD_REGEN * config.FIRE_TICKS / 60) end
-      if g.failed and g.buf >= cap * config.SHIELD_RESTART then g.failed = false end
+      cool(g, cap)
+      try_restart(g, cap)
     end
     return
   end
@@ -113,17 +137,17 @@ function shields.charge(platform)
   -- Faire Aufteilung: jeder bekommt hoechstens available / Anzahl der Bedurftigen.
   local needy = {}
   for _, g in pairs(gens) do
-    if powered(g) and g.buf < cap then needy[#needy + 1] = g end
+    if powered(g) and g.buf < shields.gen_capacity(g) then needy[#needy + 1] = g end
   end
   local given = 0
   while #needy > 0 and available - given > 1 do
     local share = (available - given) / #needy
     local still = {}
     for _, g in pairs(needy) do
-      local add = math.min(share, cap - g.buf)
+      local add = math.min(share, shields.gen_capacity(g) - g.buf)
       g.buf = g.buf + add
       given = given + add
-      if g.buf < cap - 1 then still[#still + 1] = g end
+      if g.buf < shields.gen_capacity(g) - 1 then still[#still + 1] = g end
     end
     if #still == #needy then break end
     needy = still
@@ -140,17 +164,19 @@ function shields.charge(platform)
   st.hist[#st.hist + 1] = {c = st.charge, u = st.feed + st.hits, s = available - given}
   if #st.hist > 3600 then table.remove(st.hist, 1) end
   for _, g in pairs(gens) do
-    if g.failed and g.buf >= cap * config.SHIELD_RESTART then g.failed = false end
+    local cap = shields.gen_capacity(g)
+    cool(g, cap)
+    try_restart(g, cap)
     if g.buf > cap then g.buf = cap end
   end
 end
 
 -- Generator mit dem meisten Speicher, der `position` abdeckt (aktiv, mit Strom).
 local function cover(surface, force, position)
-  local r = shields.radius(force)
   local best
   for _, g in pairs(generators(surface)) do
     if not g.failed and g.buf > 0 and powered(g) and g.entity.force == force then
+      local r = shields.gen_radius(g)
       local p = g.entity.position
       local dx, dy = p.x - position.x, p.y - position.y
       if dx * dx + dy * dy <= r * r and (not best or g.buf > best.buf) then best = g end
@@ -167,18 +193,31 @@ local function take(surface, force, position, amount, mult, fx_at)
   local cost = config.SHIELD_JOULES * (mult or 1)
   local absorb = math.min(amount, g.buf / cost)
   g.buf = g.buf - absorb * cost
+  g.heat = (g.heat or 0) + absorb * cost
   local st = stats(surface)
   st.hit_acc = st.hit_acc + absorb * config.SHIELD_JOULES
   surface.create_entity{name = "nh-shield-hit", position = fx_at or position}
+  -- Treffer-Welle auf der Blase (höchstens eine je Generator alle 6 Ticks, sonst bei Streufeuer zu viele)
+  if (g.ripple_at or 0) <= game.tick then
+    g.ripple_at = game.tick + 6
+    local hive = force.name == config.FORCE
+    rendering.draw_animation{animation = "nh-shield-ripple", surface = surface, target = fx_at or position,
+      animation_frame = 0, animation_speed = 0.5, time_to_live = 24, sprite_width = 3.5, sprite_height = 3.5,
+      render_layer = "air-object",
+      tint = hive and {r = 1, g = 0.55, b = 0.15, a = 1} or {r = 0.45, g = 0.75, b = 1, a = 1}}
+  end
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
     g.failed = true
+    shields.collapse(surface, g.entity, force)
     if force.name == config.FORCE then
       if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position) end
     else
       force.print({"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
         math.floor(g.entity.position.y), surface.name)})
     end
+  elseif g.heat > shields.gen_capacity(g) * config.SHIELD_OVERLOAD.limit then
+    shields.overload(surface, g, force)
   end
   return amount - absorb
 end
@@ -211,7 +250,7 @@ function shields.intercept(surface, attacker, from, to, projectile, share)
   local mult = projectile:find("plasma") and config.WEAPONS.plasma_shield or 1
   if g.buf < amount * config.SHIELD_JOULES * mult then return nil end
   -- Eintritt in den Kreis auf der Linie from → to
-  local c, r = g.entity.position, shields.radius(force)
+  local c, r = g.entity.position, shields.gen_radius(g)
   local fx, fy = from.x or from[1], from.y or from[2]
   local dx, dy = to_p.x - fx, to_p.y - fy
   local len = math.sqrt(dx * dx + dy * dy)
@@ -226,8 +265,6 @@ function shields.intercept(surface, attacker, from, to, projectile, share)
   take(surface, force, to_p, amount, mult, edge)
   -- Kurzer Lichtblitz auf der Blase, für beide Seiten sichtbar
   local hive = force.name == config.FORCE
-  rendering.draw_circle{surface = surface, target = edge, radius = 0.7, filled = true, time_to_live = 8,
-    color = hive and {r = 1, g = 0.5, b = 0.1, a = 0.5} or {r = 0.3, g = 0.6, b = 1, a = 0.5}}
   return edge
 end
 
@@ -274,10 +311,13 @@ end
 function shields.generator_list(platform)
   local out = {}
   if not (platform and platform.valid) then return out end
-  local cap = shields.capacity(platform.force)
   for _, g in pairs(generators(platform.surface)) do
-    out[#out + 1] = {buf = g.buf, cap = cap, failed = g.failed or false, powered = powered(g),
-      position = g.entity.position, radius = shields.radius(platform.force)}
+    local cap = shields.gen_capacity(g)
+    local down = g.down_until and g.down_until > game.tick and math.ceil((g.down_until - game.tick) / 60) or nil
+    out[#out + 1] = {buf = g.buf, cap = cap, failed = g.failed or false, powered = powered(g), overload = down,
+      load = math.min(1, (g.heat or 0) / (cap * config.SHIELD_OVERLOAD.limit)),
+      position = g.entity.position, radius = shields.gen_radius(g),
+      quality = g.entity.quality.name}
   end
   table.sort(out, function(a, b) return a.position.x + a.position.y * 1000 < b.position.x + b.position.y * 1000 end)
   return out
@@ -297,30 +337,82 @@ function shields.status(platform)
     stored = stored + b.energy
     cap_total = cap_total + b.electric_buffer_size
   end
-  local active, failed, buf = 0, 0, 0
+  local active, failed, buf, buf_max = 0, 0, 0, 0
   for _, g in pairs(gens) do
     buf = buf + g.buf
+    buf_max = buf_max + shields.gen_capacity(g)
     if g.failed or not powered(g) then failed = failed + 1 else active = active + 1 end
   end
   local st = stats(surface)
-  return {battery = stored, battery_max = cap_total, buf = buf, buf_max = #gens * shields.capacity(platform.force),
+  return {battery = stored, battery_max = cap_total, buf = buf, buf_max = buf_max,
     active = active, failed = failed, charge = st.charge, feed = st.feed, hits = st.hits}
 end
 
--- Kreise der Schilde im Gefecht zeigen (blau aktiv, rot ausgefallen), alle FIRE_TICKS neu gezeichnet.
+-- Schildblasen im Gefecht (User, 2026-12-03: eigene Grafik statt Linienkreise). Eine Blase je Generator bleibt
+-- stehen (storage.nh_bubbles[unit_number]), jede Sekunde werden Farbe/Größe nachgeführt und die Lebenszeit verlängert;
+-- endet der Kampf, läuft sie nach FIRE_TICKS ab. Waben schimmern über den globalen Takt (kein Neustart, kein Flackern).
+-- Eigene Blase sieht nur die eigene Force (blau, ausgefallen rot und blass), Hive-Blasen alle (orange, ausgefallen grau).
+local BUBBLE_IMAGE_RADIUS = 248 / 512  -- Kreis im Bild, Anteil der Bildbreite (siehe shield_bubble.py)
+
+local function bubble_tint(hive, ok)
+  if hive then return ok and {r = 1, g = 0.5, b = 0.12, a = 0.85} or {r = 0.45, g = 0.45, b = 0.45, a = 0.35} end
+  return ok and {r = 0.35, g = 0.65, b = 1, a = 0.8} or {r = 1, g = 0.2, b = 0.12, a = 0.3}
+end
+
+-- Überlast: Schild bricht für SHIELD_OVERLOAD.down Sekunden zusammen, der Speicher bleibt.
+function shields.overload(surface, g, force)
+  local down = config.SHIELD_OVERLOAD.down
+  g.failed = true
+  g.down_until = game.tick + down * 60
+  g.heat = 0
+  shields.collapse(surface, g.entity, force)
+  local gps = string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x), math.floor(g.entity.position.y),
+    surface.name)
+  if force.name == config.FORCE then
+    if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position, down) end
+  else
+    force.print({"nomad-hive.shield-overloaded", down, gps})
+  end
+end
+
+function shields.collapse(surface, entity, force)
+  if not (entity and entity.valid) then return end
+  local size = (shields.radius(force) + qlevel(entity)) / BUBBLE_IMAGE_RADIUS
+  local hive = force.name == config.FORCE
+  rendering.draw_animation{animation = "nh-shield-collapse", surface = surface, target = entity, animation_frame = 0,
+    animation_speed = 0.35, time_to_live = 45, sprite_width = size, sprite_height = size, render_layer = "air-object",
+    forces = not hive and {force} or nil,
+    tint = hive and {r = 1, g = 0.45, b = 0.1, a = 1} or {r = 1, g = 0.25, b = 0.15, a = 1}}
+end
+
 function shields.draw(platform)
   if not (platform.valid and platform.surface) then return end
-  local r = shields.radius(platform.force)
-  -- Hive-Schilde sieht der Gegner (orange aktiv, grau ausgefallen), eigene nur die eigene Force (blau/rot).
+  storage.nh_bubbles = storage.nh_bubbles or {}
   local hive = platform.force.name == config.FORCE
+  local ttl = config.FIRE_TICKS + 2
   for _, g in pairs(generators(platform.surface)) do
+    local size = shields.gen_radius(g) / BUBBLE_IMAGE_RADIUS
     local ok = not g.failed and powered(g) and g.buf > 0
-    local color
-    if hive then color = ok and {r = 1, g = 0.45, b = 0.1, a = 0.3} or {r = 0.4, g = 0.4, b = 0.4, a = 0.2}
-    else color = ok and {r = 0.2, g = 0.5, b = 1, a = 0.25} or {r = 1, g = 0.15, b = 0.1, a = 0.25} end
-    rendering.draw_circle{color = color,
-      radius = r, width = 3, target = g.entity, surface = platform.surface, forces = not hive and {platform.force} or nil,
-      time_to_live = config.FIRE_TICKS + 2}
+    local key = g.entity.unit_number
+    local obj = storage.nh_bubbles[key]
+    if obj and obj.valid then
+      obj.color = bubble_tint(hive, ok)
+      -- überlastet: Blase blinkt
+      obj.blink_interval = (g.down_until and g.down_until > game.tick) and 8 or 0
+      obj.time_to_live = ttl
+    else
+      obj = rendering.draw_animation{animation = "nh-shield-bubble", surface = platform.surface, target = g.entity,
+        animation_speed = 0.12, sprite_width = size, sprite_height = size, render_layer = "air-object",
+        tint = bubble_tint(hive, ok), forces = not hive and {platform.force} or nil, time_to_live = ttl}
+      storage.nh_bubbles[key] = obj
+    end
+    if obj.valid and math.abs((obj.sprite_width or size) - size) > 0.01 then
+      obj.destroy()
+      storage.nh_bubbles[key] = nil
+    end
+  end
+  for key, obj in pairs(storage.nh_bubbles) do
+    if not obj.valid then storage.nh_bubbles[key] = nil end
   end
 end
 

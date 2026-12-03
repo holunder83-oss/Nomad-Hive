@@ -270,7 +270,8 @@ end
 function ships.check_start()
   ships.data()
   for _, force in pairs(game.forces) do
-    if ships.is_target_force(force) and ships.discovered(force) and not storage.start_fight[force.index] then
+    if ships.is_target_force(force) and ships.discovered(force) and not storage.start_fight[force.index]
+      and config.opt("ship-attacks") then
       for _, platform in pairs(force.platforms) do
         if platform.valid and platform.hub and platform.space_location
           and turret_count(platform) >= config.START_MIN_TURRETS then

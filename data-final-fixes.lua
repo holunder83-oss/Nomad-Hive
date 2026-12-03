@@ -5,6 +5,7 @@ require("prototypes.hive-growth")
 require("prototypes.vehicle-depot")
 require("prototypes.hive-vehicles")
 require("prototypes.ally-vehicles")
+require("prototypes.barracks-upgrades")
 require("prototypes.fire-tools")
 require("prototypes.ammo-shots")
 

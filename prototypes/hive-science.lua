@@ -31,7 +31,9 @@ data:extend{
       {type = "item", name = "nh-hive-data", amount = 1},
       {type = "item", name = "processing-unit", amount = 1}
     },
-    results = {{type = "item", name = PACK, amount = 10}},
+    -- 25 statt 10 Pakete je Hive-Daten (User, 2026-12-03: „eine Mission gab 110 Hive-Daten, reicht für gar nichts“):
+    -- alle Forschungen zusammen ≈ 1 000 statt 2 500 Hive-Daten, etwa 9–10 Missionen.
+    results = {{type = "item", name = PACK, amount = 25}},
     allow_productivity = true
   }
 }
@@ -61,10 +63,11 @@ data:extend{{
   unit = {count = 200, ingredients = {{"automation-science-pack", 1}, {"logistic-science-pack", 1}}, time = 30}
 }}
 
-local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite", "nh-auto-targeting"}
+local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite", "nh-auto-targeting",
+  "nh-sat-cluster-bomb"}
 for _, kind in pairs{"nh-shield-capacity-", "nh-shield-radius-", "nh-sat-optics-", "nh-sat-drive-", "nh-sat-scan-",
-  "nh-sat-signal-", "nh-sat-life-"} do
-  for level = 1, 4 do USERS[#USERS + 1] = kind .. level end
+  "nh-sat-signal-", "nh-sat-fuel-"} do
+  for level = 1, 5 do USERS[#USERS + 1] = kind .. level end
 end
 for _, name in pairs(USERS) do
   local t = data.raw.technology[name]
