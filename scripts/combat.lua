@@ -7,6 +7,7 @@ local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
 local shields = require("scripts.shields")
 local lootfly = require("scripts.loot-fly")
+local progress = require("scripts.progress")
 
 local combat = {}
 
@@ -262,6 +263,8 @@ combat.list = fights
 local POWER_REF = {bullet = {6, 1}, rocket = {120, 1}, ["cannon-shell"] = {120, 1}, ["shotgun-shell"] = {40, 1},
   laser = {40, 2}}
 local power_cache = {}
+local HIVE_POWER = {["nh-hive-mortar"] = 2, ["nh-hive-railgun"] = 2, ["nh-hive-tesla"] = 2, ["nh-hive-rocket"] = 2,
+  ["nh-hive-gatling"] = 2, ["nh-hive-laser"] = 2}
 local function power_of(entity)
   local name = entity.name
   local p = power_cache[name]
@@ -274,6 +277,8 @@ local function power_of(entity)
     p = (ref[1] / ap.cooldown) * ((ap.damage_modifier or 1) / ref[2])
     p = math.max(0.5, math.min(5, p))
   end
+  -- Hive-Funde mit eigenem Takt (Mörser, Railgun, Tesla) bzw. halbem Munitionsverbrauch: fest ×2
+  p = HIVE_POWER[name] or p
   power_cache[name] = p
   return p
 end
@@ -1371,6 +1376,15 @@ function combat.tick()
             -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
             local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
             if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
+            -- Kreuzer-Wrack: Chance auf eine Hive-Waffe (Fund, User 2026-12-04)
+            if not entry.station and config.SHIPS[entry.kind].class == "cruiser"
+              and math.random() < config.HIVE_WEAPON_DROPS.cruiser then
+              local w = config.random_hive_weapon()
+              if w then
+                loot[#loot + 1] = {name = w, count = 1,
+                  quality = config.hive_weapon_quality(progress.tier(other.force))}
+              end
+            end
             lootfly.send(other.hub, loot, nil, f.side and f.side[other.index])
             end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won" or "nomad-hive.fight-won")
             ships.remove(hive_side)

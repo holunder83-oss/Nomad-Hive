@@ -71,7 +71,7 @@ function net.ship_of(player)
   local best, n
   for _, q in pairs(player.force.platforms) do
     if q.valid and q.hub then
-      local c = q.surface.count_entities_filtered{name = "nh-shield-generator", force = q.force}
+      local c = q.surface.count_entities_filtered{name = {"nh-shield-generator", "nh-hive-shield"}, force = q.force}
       if c > 0 and (not n or c > n) then best, n = q, c end
     end
   end
@@ -146,6 +146,7 @@ end
 
 local function signature(gens, bats, range)
   local parts = {tostring(#gens), tostring(range)}
+  for _, g in ipairs(gens) do parts[#parts + 1] = g.name or "" end
   for _, b in ipairs(bats) do parts[#parts + 1] = b.name end
   return table.concat(parts, ",")
 end
@@ -298,7 +299,7 @@ local function build(player, platform, gens, bats)
   for i = 1, #gens do
     local cell = gt.add{type = "flow", name = "g" .. i, direction = "horizontal"}
     cell.style.vertical_align = "center"
-    cell.add{type = "sprite-button", name = "icon", sprite = "item/nh-shield-generator", style = "slot_button", number = i}
+    cell.add{type = "sprite-button", name = "icon", sprite = "item/" .. (gens[i].name or "nh-shield-generator"), style = "slot_button", number = i}
     local col = cell.add{type = "flow", name = "col", direction = "vertical"}
     col.style.vertical_spacing = 0
     stat_bar(col, "bar", "electric_satisfaction_statistics_progressbar", Z.gbar)

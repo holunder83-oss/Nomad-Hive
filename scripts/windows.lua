@@ -170,7 +170,7 @@ local function bar(parent, value, color, width)
 end
 
 -- Eine Zeile je Ziel: Text, Zustand, ggf. Fortschrittsbalken.
-local function objective_line(parent, obj, phase_state, st)
+local function objective_line(parent, obj, phase_state, st, site_name)
   local row = parent.add{type = "flow", direction = "horizontal"}
   row.style.vertical_align = "center"
   row.style.horizontal_spacing = 8
@@ -184,6 +184,10 @@ local function objective_line(parent, obj, phase_state, st)
   text.style.width = 230
   if done then
     colored(row, {"nomad-hive.win-obj-done"}, C_OK)
+    if obj.k == "seize" and obj.vault_ready then
+      row.add{type = "button", caption = {"nomad-hive.vault-send"}, tooltip = {"nomad-hive.vault-send-tooltip"},
+        style = "green_button", tags = {nh = "vault_send", parent = site_name}}
+    end
     return
   end
   if obj.k == "orbit" then
@@ -212,8 +216,10 @@ local function objective_line(parent, obj, phase_state, st)
     colored(row, {"nomad-hive.win-buildings", st.base or 0}, C_WARN)
   elseif obj.k == "seize" then
     bar(row, (obj.have or 0) / math.max(1, obj.need or 1), C_CHARGE)
-    colored(row, {"", clock(obj.have or 0), " / ", clock(obj.need or 0)})
-    if obj.contested then colored(row, {"nomad-hive.win-obj-contested"}, C_BAD) end
+    local left = math.max(0, (obj.need or 0) - (obj.have or 0))
+    colored(row, {"nomad-hive.win-obj-left", clock(left)}, C_WARN)
+    if obj.contested then colored(row, {"nomad-hive.win-obj-contested"}, C_BAD)
+    elseif obj.idle and phase_state == "active" then colored(row, {"nomad-hive.win-obj-idle"}, C_DIM) end
     local icons = row.add{type = "flow", direction = "horizontal"}
     for _, it in pairs(obj.vault or {}) do
       if prototypes.item[it[1]] then
@@ -326,7 +332,7 @@ local function mission_card(parent, player, name, st)
       t.style.left_padding = 26
     end
     if ph.state ~= "done" then
-      for _, obj in ipairs(ph.objectives) do objective_line(list, obj, ph.state, st) end
+      for _, obj in ipairs(ph.objectives) do objective_line(list, obj, ph.state, st, name) end
     end
   end
   -- Belohnung und Lage
@@ -593,6 +599,16 @@ function windows.on_click(event)
     local player = game.get_player(event.player_index)
     if player then
       slotbar.toggle_pin(player, pel.tags.parent)
+      if player.gui.screen[MAIN] then refresh(player) end
+    end
+    return true
+  end
+  if pel and pel.valid and pel.tags and pel.tags.nh == "vault_send" then
+    local player = game.get_player(event.player_index)
+    local site = player and sites.get(pel.tags.parent)
+    if site and site.surface and site.surface.valid then
+      local v = site.surface.find_entities_filtered{name = "nh-hive-vault", force = player.force, limit = 1}[1]
+      if v then missions.vault_send(player, v) end
       if player.gui.screen[MAIN] then refresh(player) end
     end
     return true

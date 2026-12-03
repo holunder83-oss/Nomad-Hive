@@ -47,6 +47,10 @@ local function objective(o, active)
     state = ((o.total or 0) - (o.left or 0)) .. " / " .. (o.total or 0)
   elseif o.k == "camps" then
     state = ((o.total or 0) - (o.alive or 0)) .. " / " .. (o.total or 0)
+  elseif o.k == "seize" and not o.done then
+    -- Tresor: Restzeit statt Prozent (User, 2026-12-04)
+    local left = math.ceil(math.max(0, (o.need or 0) - (o.have or 0)) / 60)
+    state = o.contested and {"nomad-hive.vault-bar-contested", left} or {"nomad-hive.vault-bar-left", left}
   elseif o.k == "hold" or o.k == "seize" then
     state = math.floor(100 * (o.have or 0) / math.max(1, o.need or 1)) .. " %"
   end

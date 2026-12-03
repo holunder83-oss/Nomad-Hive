@@ -1151,3 +1151,45 @@
   extra in den Ausgang. Headless (Tempo 4, Ersatz jede Sekunde): ohne Produktivität 22, mit +50 % 32 Soldaten in 2 min.
 - Plätze (Nauvis 1 … Aquilo 3) jetzt in der Originalfarbe des Planeten (User: „derselbe Planet“) mit Nummer unten rechts
   (signal_n), auch im Verbindungs-Icon; Sternenkarte ungetönt. Per qol-Export im Spiel gerendert geprüft.
+
+## Mehr Hive-Waffen (User, 2026-12-04: „mach alle, mach sie noch ein bisschen spezieller“, nicht committet)
+- prototypes/hive-weapons.lua, rot, nur Fund: Schwarmwerfer nh-hive-rocket (doppelte Feuerrate, halber Verbrauch, +8),
+  Glutspeier nh-hive-flamer (Brennstoffkern: scripts/hive-weapons.lua füllt alle 5 s Leichtöl nach, ×1,5, +6),
+  Erdbrecher nh-hive-mortar (lädt alle 15 s eine Mauerbrecher-Granate nach bis 5, schneller, +10, Icon mit Granate),
+  Lanze nh-hive-railgun (halber Verbrauch, ×1,5, +12), Sturmspule nh-hive-tesla (eigene chain-active-trigger-Kopie
+  nh-hive-chain-*, doppelte Sprünge, ×1,5, +4), Schildkern nh-hive-shield (shields.GEN_NAMES: ×2 Speicher, +4 Radius,
+  lädt 1 MJ/s ohne Akkus, Überlast 90 %). Selbstversorger über Bau-/Klon-Ereignisse (control.lua) + rescan bei
+  Versionswechsel, Takt phase 60.
+- Fundorte: Tresore (Werft +Schwarmwerfer, Labor +Schildkern, Depot +Glutspeier, Bunker +Sturmspule), Phasen-Beute
+  (Artillerie Erdbrecher, Schild Schildkern, Kraftwerk Sturmspule, Bunker-Flaggschiff Lanze), Boss-Außenposten 2
+  zufällige, schwere 35 % eine (config.HIVE_WEAPONS/HIVE_WEAPON_DROPS, config.random_hive_weapon), Kreuzer-Wracks 15 %,
+  Händler (Schwarmwerfer, Glutspeier, Sturmspule, Schildkern). Schiffskampf: alle Hive-Waffen Stärke ×2 (HIVE_POWER).
+- Headless: alle Prototypen, Glutspeier 100 Leichtöl, Erdbrecher lädt nach, Schildkern 40 MJ + Selbstladung,
+  Tesla-Kette vorhanden. Icons per qol-Export geprüft.
+- Auto-Zielen (User, 2026-12-04: „erst später, alle 3 Space-Age-Anfänger-Wissenschaften“): nh-auto-targeting braucht
+  Metallurgie-, Elektromagnetik- und Agrar-Wissenschaft (Voraussetzung + Zutat), 500 × rot/grün/blau/Weltraum/3 Planeten/
+  Hive. Achtung 2.1: Wissenschaftspakete sind in data.raw nicht mehr unter `tool`.
+- Qualität der Hive-Waffen (User, 2026-12-04: „früh schon Chancen auf legendär, nur nicht so groß“): Funde würfeln
+  Qualität nach Fortschritt (config.HIVE_WEAPON_QUALITY, hive_weapon_quality/hive_quality_loot): legendär Stufe 0 ~1 %,
+  4 ~7 %, 8 ~13 %; Boss +3 Stufen. Gilt für Tresore (site.tier), Missions-Beute (scaled_loot), Außenposten-Funde,
+  Kreuzer-Wracks; Händler würfelt schon selbst. Erdbrecher lädt je Stufe 20 % schneller, Glutspeier hält 30 % mehr Öl.
+  Remote roll_hive_quality(tier, bonus) für Tests.
+- Tresor-Restzeit + „Beute in den Hub“ (User, 2026-12-04): Text über dem Tresor (vault_label, alle 5 s: „wird
+  eingenommen – noch n s“ / „umkämpft“ / „Truppen heranbringen“), Missions-Fenster „noch m:ss“ + „niemand am Tresor“,
+  angepinnte Leiste „noch n s“. Eingenommener Tresor: Knopf „Beute in den Hub“ am Kisten-Fenster (scripts/vault-gui.lua,
+  gui.relative container_gui) und im Missions-Fenster → missions.vault_empty: lootfly.deliver (orbit_first), Tresor
+  verschwindet. Remote vault_send(force, slot). Headless: Countdown 40→10 s, Beute (mit Qualität) im Hub.
+
+## >>> OFFEN (Stand 2026-12-04, vom User zum Merken) <<<
+1. **Kollision der eigenen Truppen (zuerst!)** – User: „unsere Truppen bleiben am Schiff stecken“ (gelandeter
+   T.H.U.D-Hub/Schiffsteile am Boden, auch eigene Gebäude). Ansätze: kleinere collision_box der nh-ally-*/nh-av-*
+   Einheiten, Kollisionsmaske ohne eigene Gebäude-Ebenen prüfen, Aussteigen nicht in/zwischen Gebäude
+   (find_non_colliding_position mit größerem Radius, Rand des Landeplatzes), festhängende Truppen erkennen
+   (keine Bewegung trotz Befehl) und freiteleportieren, Wegfindung (pathfind flags, radius).
+2. Lufttruppen: passende Mods suchen (Vulkanus-Gelände), dann einbauen.
+3. Truppen-Leiste: Knopf je einzelner Truppenart; „Halten“ = Position halten; neuer Befehl „Stopp“.
+4. Screenshots nötig: Gebäude „einen Block höher als die Textur“, Silo wirkt 4x4 statt 3x3.
+5. Satellit hat eine Mission „wieder direkt gefunden“ – klären, ob gewollt.
+6. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
+   Tresor-Text/Knopf, Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler.
+7. Veröffentlichung: Zip ohne test-ships/ und tools/, Beschreibung, Bild, Portal-Seite, Namensnennung CMA Graphics.

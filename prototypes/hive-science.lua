@@ -60,8 +60,20 @@ data:extend{{
   },
   effects = {{type = "nothing", effect_description = {"nomad-hive.effect-auto-targeting"}}},
   prerequisites = {"nh-hive-analysis", "military-2"},
-  unit = {count = 200, ingredients = {{"automation-science-pack", 1}, {"logistic-science-pack", 1}}, time = 30}
+  unit = {count = 500, ingredients = {{"automation-science-pack", 1}, {"logistic-science-pack", 1},
+    {"chemical-science-pack", 1}, {"space-science-pack", 1}}, time = 60}
 }}
+-- Erst nach allen drei Planeten-Wissenschaften (User, 2026-12-04: „Auto-Schuss erst später, sagen wir alle 3 Space-Age-
+-- Anfänger-Wissenschaften“): Vulkanus, Fulgora, Gleba als Voraussetzung und Zutat.
+do
+  local t = data.raw.technology["nh-auto-targeting"]
+  for _, pack in pairs{"metallurgic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack"} do
+    if data.raw.technology[pack] then
+      t.prerequisites[#t.prerequisites + 1] = pack
+      t.unit.ingredients[#t.unit.ingredients + 1] = {pack, 1}
+    end
+  end
+end
 
 local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite", "nh-auto-targeting",
   "nh-sat-cluster-bomb"}

@@ -36,7 +36,7 @@ missions.TYPES = {
     {{k = "orbit", ships = {"@station"}}},
     {{k = "kill", label = "halls", names = {"assembling-machine-3", "chemical-plant"}}, {k = "camps", n = 1},
       loot = {{"low-density-structure", 20}}},
-    {{k = "seize", label = "plans", vault = {{"nh-hive-gatling", 3}, {"nh-hive-data", 15}}}},
+    {{k = "seize", label = "plans", vault = {{"nh-hive-gatling", 2}, {"nh-hive-rocket", 1}, {"nh-hive-data", 15}}}},
     {{k = "base"}},
     {{k = "orbit", label = "hull", ships = {"class:frigate", "@type"}, delay = 2}, loot = {{"nh-hive-core", 8}}},
   },
@@ -44,7 +44,7 @@ missions.TYPES = {
     icon = "item/artillery-shell",
     {{k = "orbit", ships = {"@station"}}},
     {{k = "kill", label = "guns", names = {"nh-breaker-mortar", "railgun-turret"}},
-      loot = {{"explosives", 50}, {"nh-breaker-shell", 40}}},
+      loot = {{"explosives", 50}, {"nh-breaker-shell", 40}, {"nh-hive-mortar", 1}}},
     {{k = "hold", minutes = 3}, loot = {{"nh-hive-core", 6}}},
     {{k = "base"}},
   },
@@ -52,7 +52,7 @@ missions.TYPES = {
     icon = "item/lab",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 4}},
     {{k = "kill", label = "labs", names = {"lab"}}, loot = {{"nh-hive-data", 15}}},
-    {{k = "seize", label = "archive", vault = {{"nh-hive-data", 30}, {"nh-hive-laser", 1}}}},
+    {{k = "seize", label = "archive", vault = {{"nh-hive-data", 30}, {"nh-hive-laser", 1}, {"nh-hive-shield", 1}}}},
     {{k = "base"}},
     {{k = "orbit", label = "flee", ships = {"class:corvette"}, delay = 1}, loot = {{"nh-hive-data", 20}}},
   },
@@ -61,7 +61,7 @@ missions.TYPES = {
     {{k = "orbit", ships = {"@station"}}},
     {{k = "camps", n = 2}, loot = {{"engine-unit", 20}}},
     {{k = "kill", label = "depots", names = {"nh-vehicle-depot"}}, loot = {{"steel-plate", 100}}},
-    {{k = "seize", label = "armory", vault = {{"nh-hive-gatling", 4}, {"nh-hive-laser", 1}}}},
+    {{k = "seize", label = "armory", vault = {{"nh-hive-gatling", 3}, {"nh-hive-laser", 1}, {"nh-hive-flamer", 1}}}},
     {{k = "base"}},
   },
   brut = {
@@ -78,14 +78,14 @@ missions.TYPES = {
       loot = {{"battery", 50}}},
     {{k = "kill", label = "shields", names = {"nh-shield-generator", "shield-generators-generator",
       "shield-generators-generator-advanced", "shield-generators-generator-elite", "shield-generators-generator-ultimate"},
-      loot = {{"nh-hive-data", 20}, {"nh-shield-battery", 4}}}},
+      loot = {{"nh-hive-data", 20}, {"nh-shield-battery", 4}, {"nh-hive-shield", 1}}}},
     {{k = "base"}},
   },
   kraftwerk = {
     icon = "item/nuclear-reactor",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:corvette"}, delay = 3}},
     {{k = "kill", label = "reactors", names = {"nuclear-reactor", "fusion-reactor", "boiler"}},
-      loot = {{"uranium-fuel-cell", 10}, {"nh-hive-core", 5}}},
+      loot = {{"uranium-fuel-cell", 10}, {"nh-hive-core", 5}, {"nh-hive-tesla", 1}}},
     {{k = "base"}},
   },
   schmelze = {
@@ -142,10 +142,10 @@ missions.TYPES = {
     icon = "item/stone-wall",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 5}},
     {{k = "hold", minutes = 3}, {k = "camps", n = 1}},
-    {{k = "seize", label = "command", vault = {{"nh-hive-laser", 3}, {"nh-hive-data", 25}}}},
+    {{k = "seize", label = "command", vault = {{"nh-hive-laser", 2}, {"nh-hive-tesla", 1}, {"nh-hive-data", 25}}}},
     {{k = "base"}},
     {{k = "orbit", label = "flagship", ships = {"class:destroyer", "class:frigate"}, delay = 2},
-      loot = {{"low-density-structure", 30}, {"nh-hive-core", 12}}},
+      loot = {{"low-density-structure", 30}, {"nh-hive-core", 12}, {"nh-hive-railgun", 1}}},
   },
 }
 
@@ -193,6 +193,7 @@ end
 -- Hive-Beute (Kerne, Daten) mit dem Stufen-Faktor; mindestens 1.
 local HIVE_LOOT = {["nh-hive-core"] = true, ["nh-hive-data"] = true}
 function missions.scaled_loot(site, list)
+  list = config.hive_quality_loot(list, site and site.tier)
   local sc = missions.scale(site)
   if not sc then return list end
   local out = {}
@@ -365,7 +366,11 @@ local function place_vault(parent, site, obj, o)
   v.minable_flag = false
   local inv = v.get_inventory(defines.inventory.chest)
   for _, it in pairs(obj.vault or {}) do
-    if prototypes.item[it[1]] then inv.insert{name = it[1], count = it[2]} end
+    if prototypes.item[it[1]] then
+      for _, e in pairs(config.hive_quality_loot({it}, site.tier)) do
+        inv.insert{name = e.name or e[1], count = e.count or e[2], quality = e.quality or "normal"}
+      end
+    end
   end
   o.vault, o.have = v, 0
   for _, f in pairs(forces()) do
@@ -377,10 +382,22 @@ local function place_vault(parent, site, obj, o)
   end
 end
 
+-- Restzeit über dem Tresor (User, 2026-12-04): Text jede Prüfung neu (5 s), läuft von selbst ab.
+local function vault_label(o, text, color)
+  if o.label_obj and o.label_obj.valid then o.label_obj.destroy() end
+  o.label_obj = nil
+  local v = o.vault
+  if not (v and v.valid and text) then return end
+  o.label_obj = rendering.draw_text{text = text, surface = v.surface, target = {entity = v, offset = {0, -2.6}},
+    color = color, scale = 1.6, alignment = "center", vertical_alignment = "middle", time_to_live = 330,
+    use_rich_text = true}
+end
+
 -- Einnehmen: eigene Leute nah dran, keine Hive-Verteidiger in der Nähe.
 local function seize_step(site, o)
   local v = o.vault
   if not (v and v.valid) then return true end
+  local left = math.max(0, SEIZE.seconds * 60 - (o.have or 0))
   local s, p = v.surface, v.position
   local mine
   for _, f in pairs(forces()) do
@@ -390,12 +407,25 @@ local function seize_step(site, o)
     if mine then break end
   end
   o.contested = nil
-  if not mine then return false end
+  o.idle = not mine
+  if not mine then
+    vault_label(o, {"nomad-hive.vault-label-idle", math.ceil(left / 60), SEIZE.near}, {r = 0.85, g = 0.85, b = 0.85})
+    return false
+  end
   local foes = s.count_entities_filtered{position = p, radius = SEIZE.clear, force = config.FORCE,
     type = {"unit", "ammo-turret", "electric-turret", "fluid-turret", "car", "spider-vehicle"}, limit = 1}
-  if foes > 0 then o.contested = true return false end
+  if foes > 0 then
+    o.contested = true
+    vault_label(o, {"nomad-hive.vault-label-contested", math.ceil(left / 60)}, {r = 1, g = 0.35, b = 0.3})
+    return false
+  end
   o.have = (o.have or 0) + 300
-  if o.have < SEIZE.seconds * 60 then return false end
+  left = math.max(0, SEIZE.seconds * 60 - o.have)
+  if o.have < SEIZE.seconds * 60 then
+    vault_label(o, {"nomad-hive.vault-label-taking", math.ceil(left / 60)}, {r = 1, g = 0.85, b = 0.3})
+    return false
+  end
+  vault_label(o, nil)
   v.force = mine
   v.destructible = true
   v.minable_flag = false
@@ -586,6 +616,17 @@ local function finish(parent, site)
         if it.count then it.count = n else it[2] = n end
       end
     end
+    -- Hive-Waffen als Zufallsfund (Boss sicher 2, schwer 35 % eine; nicht mit der Schwierigkeit skaliert)
+    local drop = op and config.HIVE_WEAPON_DROPS[op]
+    if drop and math.random() < drop.chance then
+      for _ = 1, drop.count do
+        local w = config.random_hive_weapon()
+        if w then
+          list[#list + 1] = {name = w, count = 1,
+            quality = config.hive_weapon_quality(site.tier, op == "boss" and config.HIVE_WEAPON_BOSS or 0)}
+        end
+      end
+    end
     deliver(parent, site, list)
     tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
   elseif m.type == "kolonie" then
@@ -600,6 +641,36 @@ local function finish(parent, site)
     outpost = missions.TYPES[m.type].outpost,
     legs = chain and chain.legs})
   while #storage.nh_mission_log > 12 do table.remove(storage.nh_mission_log) end
+end
+
+-- Beute in den Hub (User, 2026-12-04): Inhalt eines eingenommenen Tresors fliegt in den Hub eines eigenen Schiffs im
+-- Orbit, sonst zum gelandeten T.H.U.D-Hub/Landeplatz, zur Figur oder wartet im Orbit. Der leere Tresor verschwindet.
+function missions.vault_send(player, vault)
+  if not (vault and vault.valid and vault.name == "nh-hive-vault") then return end
+  if vault.force ~= player.force then
+    player.create_local_flying_text{text = {"nomad-hive.vault-not-yours"}, create_at_cursor = true}
+    return
+  end
+  if player.opened == vault then player.opened = nil end
+  return missions.vault_empty(player.force, vault)
+end
+
+function missions.vault_empty(force, vault)
+  if not (force and vault and vault.valid and vault.force == force) then return end
+  local inv = vault.get_inventory(defines.inventory.chest)
+  local items = {}
+  for _, it in pairs(inv.get_contents()) do items[#items + 1] = {name = it.name, count = it.count, quality = it.quality} end
+  if #items == 0 then return end
+  local parent = vault.surface.name:match("^nh%-hive%-(.+)$")
+  local planet = parent and missions.sites and missions.sites.planet_of(parent)
+  local where = lootfly.deliver(vault.surface, vault.position, parent and location(parent), planet, items,
+    function(f) return f == force end, {orbit_first = true, force = force})
+  inv.clear()
+  local pos, surface = vault.position, vault.surface
+  vault.destroy()
+  surface.create_entity{name = "medium-explosion", position = pos}
+  force.print({"nomad-hive.vault-sent-" .. (where or "ground")})
+  return where
 end
 
 -- Alle 5 s (aus sites.tick) je Missions-Ort.
@@ -669,7 +740,12 @@ function missions.status(site)
         e.have = o.have or 0
         e.need = SEIZE.seconds * 60
         e.contested = o.contested
+        e.idle = o.idle
         e.vault = obj.vault
+        -- Eingenommen und noch etwas drin → Knopf „Beute in den Hub“
+        local v = o.vault
+        e.vault_ready = o.done and v and v.valid and v.force.name ~= config.FORCE
+          and not v.get_inventory(defines.inventory.chest).is_empty() or nil
       end
       p.objectives[#p.objectives + 1] = e
     end

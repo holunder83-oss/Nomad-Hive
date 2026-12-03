@@ -49,7 +49,12 @@ local function weapon(base_type, base_name, name, order, tune)
   local e = table.deepcopy(data.raw[base_type][base_name])
   e.name = name
   e.minable = {mining_time = 0.5, result = name}
-  e.icons = {{icon = e.icon, icon_size = e.icon_size or 64, tint = RED}}
+  if e.icons then
+    e.icons = table.deepcopy(e.icons)
+    for _, i in pairs(e.icons) do i.tint = RED end
+  else
+    e.icons = {{icon = e.icon, icon_size = e.icon_size or 64, tint = RED}}
+  end
   e.icon = nil
   e.fast_replaceable_group = nil
   e.next_upgrade = nil
@@ -81,6 +86,108 @@ local laser, laser_item = weapon("electric-turret", "laser-turret", "nh-hive-las
   e.attack_parameters.damage_modifier = 2 * (e.attack_parameters.damage_modifier or 1)
   e.attack_parameters.range = e.attack_parameters.range + 6
 end)
+
+-- ===== Weitere Hive-Waffen (User, 2026-12-04: „mach alle, mach sie noch ein bisschen spezieller“) =====
+-- Jede hat eine Besonderheit, die man im Grundspiel nicht bekommt (Texte in locale/*/hive-weapons.cfg):
+--   Schwarmwerfer (Raketen)  – feuert doppelt so schnell und verbraucht dabei nur jede zweite Rakete
+--   Glutspeier (Flammen)     – eigener Brennstoffkern: füllt sich selbst mit Leichtöl nach (scripts/hive-weapons.lua)
+--   Erdbrecher (Mörser)      – lädt sich selbst langsam mit Mauerbrecher-Granaten nach, weiter, schneller
+--   Lanze (Railgun)          – jeder zweite Schuss kostet keine Munition, mehr Reichweite und Schaden
+--   Sturmspule (Tesla)       – Kettenblitz springt doppelt so oft, mehr Schaden
+--   Schildkern (Schild)      – doppelter Speicher, +4 Radius, lädt sich selbst ohne Akkus, hält mehr Überlast aus
+-- Nur als Fund (Tresore, Missions-/Außenposten-Beute, Kreuzer-Wracks), keine Rezepte.
+local extra = {}
+local function add(e, item) extra[#extra + 1] = e extra[#extra + 1] = item end
+
+if data.raw["ammo-turret"]["rocket-turret"] then
+  add(weapon("ammo-turret", "rocket-turret", "nh-hive-rocket", "c", function(e)
+    e.max_health = (e.max_health or 800) * 1.5
+    local ap = e.attack_parameters
+    ap.cooldown = ap.cooldown / 2
+    ap.ammo_consumption_modifier = 0.5 * (ap.ammo_consumption_modifier or 1)
+    ap.range = ap.range + 8
+  end))
+end
+
+if data.raw["fluid-turret"]["flamethrower-turret"] then
+  add(weapon("fluid-turret", "flamethrower-turret", "nh-hive-flamer", "d", function(e)
+    e.max_health = (e.max_health or 1400) * 1.3
+    local ap = e.attack_parameters
+    ap.damage_modifier = 1.5 * (ap.damage_modifier or 1)
+    ap.range = ap.range + 6
+    if e.prepare_range then e.prepare_range = e.prepare_range + 6 end
+  end))
+end
+
+if data.raw["ammo-turret"]["nh-breaker-mortar"] then
+  add(weapon("ammo-turret", "nh-breaker-mortar", "nh-hive-mortar", "e", function(e)
+    e.max_health = 1200
+    -- Mörser nutzt das Gatling-Bild → Granate unten rechts, sonst wie die Hive-Gatling
+    e.icons[#e.icons + 1] = {icon = "__base__/graphics/icons/artillery-shell.png", icon_size = 64, scale = 0.3,
+      shift = {8, 8}, tint = {r = 1, g = 0.6, b = 0.3}}
+    local ap = e.attack_parameters
+    ap.cooldown = math.floor(ap.cooldown * 0.6)
+    ap.range = ap.range + 10
+  end))
+end
+
+if data.raw["ammo-turret"]["railgun-turret"] then
+  add(weapon("ammo-turret", "railgun-turret", "nh-hive-railgun", "f", function(e)
+    e.max_health = (e.max_health or 2000) * 1.3
+    local ap = e.attack_parameters
+    ap.damage_modifier = 1.5 * (ap.damage_modifier or 1)
+    ap.ammo_consumption_modifier = 0.5 * (ap.ammo_consumption_modifier or 1)
+    ap.range = ap.range + 12
+  end))
+end
+
+-- Tesla: eigene Kopien der Ketten-Auslöser mit doppelt so vielen Sprüngen.
+if data.raw["electric-turret"]["tesla-turret"] then
+  local e, item = weapon("electric-turret", "tesla-turret", "nh-hive-tesla", "g", function(e)
+    e.max_health = (e.max_health or 1500) * 1.3
+    local ap = e.attack_parameters
+    ap.damage_modifier = 1.5 * (ap.damage_modifier or 1)
+    ap.range = ap.range + 4
+  end)
+  local renamed = {}
+  local function walk(t)
+    if type(t) ~= "table" then return end
+    if t.type == "chain" and type(t.chain) == "string" then
+      local old = t.chain
+      local src = data.raw["chain-active-trigger"] and data.raw["chain-active-trigger"][old]
+      if src then
+        local new = "nh-hive-" .. old
+        if not renamed[old] then
+          local c = table.deepcopy(src)
+          c.name = new
+          c.max_jumps = (c.max_jumps or 5) * 2
+          c.max_range_per_jump = (c.max_range_per_jump or 5) + 2
+          extra[#extra + 1] = c
+          renamed[old] = true
+        end
+        t.chain = new
+      end
+    end
+    for _, v in pairs(t) do walk(v) end
+  end
+  walk(e.attack_parameters)
+  add(e, item)
+end
+
+-- Hive-Schildkern: Kopie des Schildgenerators (Skript erkennt ihn über shields.GEN_NAMES), rot.
+if data.raw["electric-energy-interface"]["nh-shield-generator"] then
+  local base = data.raw["electric-energy-interface"]["nh-shield-generator"]
+  local e = table.deepcopy(base)
+  e.name = "nh-hive-shield"
+  e.minable = {mining_time = 0.5, result = "nh-hive-shield"}
+  e.icons = {{icon = base.icons[1].icon, icon_size = base.icons[1].icon_size or 64, tint = RED}}
+  e.max_health = 900
+  e.animation = red(e.animation)
+  e.map_color = {r = 0.85, g = 0.2, b = 0.15}
+  add(e, {type = "item", name = "nh-hive-shield", icons = e.icons, subgroup = "defensive-structure",
+    order = "z[nomad-hive]-h[hive-weapon]-h", place_result = "nh-hive-shield", stack_size = 10})
+end
+data:extend(extra)
 
 local chest = data.raw.container["steel-chest"]
 

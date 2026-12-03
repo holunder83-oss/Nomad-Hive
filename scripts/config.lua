@@ -393,6 +393,14 @@ local config = {
   -- Hive-Kerne je besiegtem Angriffsschiff nach Klasse (zusätzlich zur Beute des Entwurfs; die Generator-Entwürfe
   -- haben selbst keine Kerne). Nicht für Stationen und Missions-Schiffe – die haben eigene Beute.
   CLASS_LOOT = {scout = 2, corvette = 4, frigate = 7, destroyer = 11, cruiser = 16},
+  -- Hive-Waffen als Fund (User, 2026-12-04): Gewichte für Zufallsfunde (Boss-/schwere Außenposten, Kreuzer-Wracks)
+  HIVE_WEAPONS = {{"nh-hive-gatling", 10}, {"nh-hive-laser", 8}, {"nh-hive-rocket", 8}, {"nh-hive-flamer", 7},
+    {"nh-hive-mortar", 6}, {"nh-hive-tesla", 5}, {"nh-hive-railgun", 4}, {"nh-hive-shield", 4}},
+  HIVE_WEAPON_DROPS = {boss = {count = 2, chance = 1}, schwer = {count = 1, chance = 0.35}, cruiser = 0.15},
+  -- Qualität der Funde (User, 2026-12-04: „schon früh Chancen auf legendär, nur nicht so groß“): Gewicht = Grund +
+  -- je Fortschrittsstufe (0–8). Stufe 0: legendär ~1 %, Stufe 8: ~12 %. Boss-Funde würfeln 3 Stufen besser.
+  HIVE_WEAPON_QUALITY = {{"normal", 60, -6}, {"uncommon", 25, 0}, {"rare", 8, 2}, {"epic", 3, 2}, {"legendary", 1, 1.2}},
+  HIVE_WEAPON_BOSS = 3,
   -- Händler (scripts/trader.lua, User 2026-12-03): Zeiten in Minuten (Zeitraffer gilt), Aufenthalt mindestens
   -- min_stay Ticks. Angebote: Gebäude aus freigeschalteten Rezepten (Rohwert ≥ min_value), Budget je Angebot
   -- budget × (1 + Fortschritt)^budget_exp Rohwert, Qualität {name, Gewicht, + je Fortschrittsstufe},
@@ -414,6 +422,10 @@ local config = {
     specials = {
       {name = "nh-hive-gatling", count = {1, 2}, value = 3000, hive = 0.5, weight = 8, min_tier = 2},
       {name = "nh-hive-laser", count = {1, 2}, value = 4000, hive = 0.5, weight = 6, min_tier = 3},
+      {name = "nh-hive-rocket", count = {1, 1}, value = 5000, hive = 0.5, weight = 4, min_tier = 4},
+      {name = "nh-hive-flamer", count = {1, 1}, value = 4000, hive = 0.5, weight = 4, min_tier = 3},
+      {name = "nh-hive-tesla", count = {1, 1}, value = 7000, hive = 0.5, weight = 3, min_tier = 6},
+      {name = "nh-hive-shield", count = {1, 1}, value = 6000, hive = 0.5, weight = 3, min_tier = 4},
       {name = "nh-ally-barracks", count = {1, 1}, weight = 10},
       {name = "nh-shield-generator", count = {1, 2}, weight = 10, min_tier = 2},
       {name = "nh-shield-capacitor", count = {1, 1}, weight = 6, min_tier = 3},
@@ -579,6 +591,53 @@ function config.loc_name(location)
   local proto = location and prototypes.space_location[location]
   if proto then return proto.localised_name end
   return {"space-location-name." .. tostring(location)}
+end
+
+-- Qualität eines Hive-Waffen-Funds nach Fortschrittsstufe `tier` (+ `bonus`).
+config.HIVE_WEAPON_SET = {}
+for _, w in pairs(config.HIVE_WEAPONS) do config.HIVE_WEAPON_SET[w[1]] = true end
+function config.hive_weapon_quality(tier, bonus)
+  local t = math.max(0, math.min(8, (tier or 4) + (bonus or 0)))
+  local total, list = 0, {}
+  for _, q in pairs(config.HIVE_WEAPON_QUALITY) do
+    local w = math.max(1, q[2] + q[3] * t)
+    if prototypes.quality[q[1]] then list[#list + 1] = {q[1], w}; total = total + w end
+  end
+  local r = math.random() * total
+  for _, q in pairs(list) do
+    r = r - q[2]
+    if r <= 0 then return q[1] end
+  end
+  return "normal"
+end
+
+-- Beuteliste: Hive-Waffen ohne Qualität einzeln mit gewürfelter Qualität ({name, count} oder {name =, count =}).
+function config.hive_quality_loot(list, tier, bonus)
+  local out = {}
+  for _, it in pairs(list or {}) do
+    local name, count, q = it.name or it[1], it.count or it[2], it.quality or it[3]
+    if config.HIVE_WEAPON_SET[name] and not q then
+      for _ = 1, count do out[#out + 1] = {name = name, count = 1, quality = config.hive_weapon_quality(tier, bonus)} end
+    else
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
+-- Zufällige Hive-Waffe nach HIVE_WEAPONS (nur vorhandene Prototypen).
+function config.random_hive_weapon()
+  local total, list = 0, {}
+  for _, w in pairs(config.HIVE_WEAPONS) do
+    if prototypes.item[w[1]] then list[#list + 1] = w; total = total + w[2] end
+  end
+  if total == 0 then return nil end
+  local r = math.random() * total
+  for _, w in pairs(list) do
+    r = r - w[2]
+    if r <= 0 then return w[1] end
+  end
+  return list[#list][1]
 end
 
 return config

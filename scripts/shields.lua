@@ -49,11 +49,22 @@ end
 -- Qualität (User, 2026-12-03: „alle neuen Gebäude sollen mit Qualität interagieren“): je Stufe +30 % Speicher
 -- (config.QUALITY_BONUS, wie im Grundspiel) und +1 Feld Radius; legendär (Stufe 5) = ×2,5 Speicher, +5 Felder.
 local function qlevel(e) return (e and e.valid and e.quality and e.quality.level) or 0 end
+-- Hive-Schildkern (Fund, prototypes/hive-weapons.lua): doppelter Speicher, +4 Felder, lädt sich selbst
+-- (HIVE_CORE_REGEN, auch ohne Akkus) und hält mehr Überlast aus (CORE_OVERLOAD statt SHIELD_OVERLOAD.limit).
+shields.GEN_NAMES = {"nh-shield-generator", "nh-hive-shield"}
+local CORE = "nh-hive-shield"
+local CORE_CAP, CORE_RADIUS, CORE_REGEN, CORE_OVERLOAD = 2, 4, 1000000, 0.9
+local function cap_of(e)
+  return shields.capacity(e.force) * (1 + config.QUALITY_BONUS * qlevel(e)) * (e.name == CORE and CORE_CAP or 1)
+end
 function shields.gen_capacity(g)
-  return shields.capacity(g.entity.force) * (1 + config.QUALITY_BONUS * qlevel(g.entity))
+  return cap_of(g.entity)
 end
 function shields.gen_radius(g)
-  return shields.radius(g.entity.force) + qlevel(g.entity)
+  return shields.radius(g.entity.force) + qlevel(g.entity) + (g.entity.name == CORE and CORE_RADIUS or 0)
+end
+function shields.overload_limit(g)
+  return g.entity.name == CORE and CORE_OVERLOAD or config.SHIELD_OVERLOAD.limit
 end
 
 -- Generatoren einer Flaeche (alle 10 s neu gesucht, Speicher bleibt pro Generator erhalten).
@@ -62,11 +73,11 @@ local function generators(surface)
   local cache = storage.shield_surfaces[surface.index]
   if not cache or game.tick >= cache.until_tick then
     cache = {until_tick = game.tick + 600, ids = {}}
-    for _, e in pairs(surface.find_entities_filtered{name = "nh-shield-generator"}) do
+    for _, e in pairs(surface.find_entities_filtered{name = shields.GEN_NAMES}) do
       local id = e.unit_number
       -- Hive-Schilde starten voll (sie haben keine Akkus, die vorher laden).
       gens[id] = gens[id] or {entity = e, failed = false,
-        buf = e.force.name == config.FORCE and shields.capacity(e.force) * (1 + config.QUALITY_BONUS * qlevel(e)) or 0}
+        buf = e.force.name == config.FORCE and cap_of(e) or 0}
       cache.ids[#cache.ids + 1] = id
     end
     storage.shield_surfaces[surface.index] = cache
@@ -123,6 +134,12 @@ function shields.charge(platform)
       try_restart(g, cap)
     end
     return
+  end
+  -- Schildkerne laden sich selbst (vor der Akku-Verteilung)
+  for _, g in pairs(gens) do
+    if g.entity.name == CORE and powered(g) then
+      g.buf = math.min(shields.gen_capacity(g), g.buf + CORE_REGEN * config.FIRE_TICKS / 60)
+    end
   end
   local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
   local available = 0
@@ -216,7 +233,7 @@ local function take(surface, force, position, amount, mult, fx_at)
       force.print({"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
         math.floor(g.entity.position.y), surface.name)})
     end
-  elseif g.heat > shields.gen_capacity(g) * config.SHIELD_OVERLOAD.limit then
+  elseif g.heat > shields.gen_capacity(g) * shields.overload_limit(g) then
     shields.overload(surface, g, force)
   end
   return amount - absorb
@@ -315,9 +332,9 @@ function shields.generator_list(platform)
     local cap = shields.gen_capacity(g)
     local down = g.down_until and g.down_until > game.tick and math.ceil((g.down_until - game.tick) / 60) or nil
     out[#out + 1] = {buf = g.buf, cap = cap, failed = g.failed or false, powered = powered(g), overload = down,
-      load = math.min(1, (g.heat or 0) / (cap * config.SHIELD_OVERLOAD.limit)),
+      load = math.min(1, (g.heat or 0) / (cap * shields.overload_limit(g))),
       position = g.entity.position, radius = shields.gen_radius(g),
-      quality = g.entity.quality.name}
+      quality = g.entity.quality.name, name = g.entity.name}
   end
   table.sort(out, function(a, b) return a.position.x + a.position.y * 1000 < b.position.x + b.position.y * 1000 end)
   return out

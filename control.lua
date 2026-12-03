@@ -17,6 +17,9 @@ local invasions = require("scripts.invasions")
 local windows = require("scripts.windows")
 local power = require("scripts.hive-power")
 local allies = require("scripts.allies")
+local hiveweapons = require("scripts.hive-weapons")
+local vaultgui = require("scripts.vault-gui")
+local missions_mod = require("scripts.missions")
 local allybar = require("scripts.ally-bar")
 local lootfly = require("scripts.loot-fly")
 local thudland = require("scripts.thud-land")
@@ -53,6 +56,7 @@ script.on_configuration_changed(function()
     for _, f in pairs(game.forces) do pcall(allies.sync_barracks, f) end
   end
   sites.clear_all_demolishers()
+  hiveweapons.rescan()
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
@@ -87,6 +91,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
     sats.tick()
   end
   if phase == 180 then timed("invasions", invasions.tick) end
+  if phase == 60 then hiveweapons.tick() end
   -- Geschütze gegen Hive-Gebäude (nicht-militärische Ziele) alle 2 s, versetzt zu den 5-s-Aufgaben
   if event.tick % 120 == 60 then timed("turrets", turretassist.tick) end
   if event.tick % 600 == 0 then ships.check_start() end
@@ -113,6 +118,7 @@ script.on_event(defines.events.on_entity_damaged, function(event)
 end)
 script.on_event(defines.events.on_gui_opened, function(event)
   gui.on_opened(event)
+  vaultgui.on_opened(event)
   local player = game.get_player(event.player_index)
   if player then
     thudland.refresh(player)
@@ -124,6 +130,7 @@ script.on_event(defines.events.on_gui_closed, shieldnet.on_closed)
 script.on_event(defines.events.on_gui_selected_tab_changed, windows.on_tab_changed)
 script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
+  if vaultgui.on_click(event) then return end
   if thudland.on_click(event) then return end
   if sats.on_click(event) then return end
   if windows.on_click(event) then return end
@@ -152,15 +159,23 @@ for _, n in pairs(allies.BARRACKS_NAMES) do
   built_filter[#built_filter + 1] = {filter = "name", name = n}
   robot_filter[#robot_filter + 1] = {filter = "name", name = n}
 end
+for _, n in pairs(hiveweapons.NAMES) do
+  built_filter[#built_filter + 1] = {filter = "name", name = n}
+  robot_filter[#robot_filter + 1] = {filter = "name", name = n}
+end
 for _, f in pairs(died_filter) do robot_filter[#robot_filter + 1] = f end
+local function on_built(event)
+  allies.on_built(event)
+  hiveweapons.on_built(event)
+end
 script.on_event(defines.events.on_robot_built_entity, function(event)
   power.on_robot_built(event)
-  allies.on_built(event)
+  on_built(event)
 end, robot_filter)
 -- Filter gehen nur bei einzeln angemeldeten Ereignissen.
 for _, ev in pairs({defines.events.on_built_entity, defines.events.script_raised_built, defines.events.script_raised_revive,
   defines.events.on_space_platform_built_entity}) do
-  script.on_event(ev, allies.on_built, built_filter)
+  script.on_event(ev, on_built, built_filter)
 end
 script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, allybar.on_input)
 script.on_event(defines.events.on_gui_location_changed, allybar.on_moved)
@@ -168,7 +183,11 @@ script.on_event({defines.events.on_player_display_resolution_changed, defines.ev
   allybar.on_display)
 local cloned_filter = {}
 for _, n in pairs(allies.BARRACKS_NAMES) do cloned_filter[#cloned_filter + 1] = {filter = "name", name = n} end
-script.on_event(defines.events.on_entity_cloned, allies.on_cloned, cloned_filter)
+for _, n in pairs(hiveweapons.NAMES) do cloned_filter[#cloned_filter + 1] = {filter = "name", name = n} end
+script.on_event(defines.events.on_entity_cloned, function(event)
+  allies.on_cloned(event)
+  hiveweapons.on_built(event)
+end, cloned_filter)
 
 -- Zielwerkzeug: Rahmen = Ziele der Laser, Rahmen mit Umschalt = Markierung loeschen.
 local function on_aim(event, clear)
@@ -299,7 +318,7 @@ remote.add_interface("nomad-hive", {
     return ships.spawn(config.resolve(kind or "scout") or kind, location or "nauvis")
   end,
 
-  -- Angriff wie nach Forschung 	ech fuer orce_name.
+  -- Angriff wie nach Forschung `tech` für `force_name`.
   trigger = function(force_name, tech) return threat.trigger(game.forces[force_name], tech) end,
   pending = function(force_name) return threat.pending(game.forces[force_name]) end,
   -- Invasion sofort: art = "pods" | "crash" | "landing", auf `planet` (Hive dieses Planeten), Schiff `kind`.
@@ -326,6 +345,14 @@ remote.add_interface("nomad-hive", {
   open_mission = function(kind, tier, planet, legs) return sites.open_mission(kind, tier, planet, legs) end,
   open_outpost = function(force, diff, planet) return sites.open_outpost(game.forces[force], diff, planet) end,
   outpost_state = function() return sites.outpost_state() end,
+  -- Test: Qualität eines Hive-Waffen-Funds würfeln
+  roll_hive_quality = function(tier, bonus) return config.hive_weapon_quality(tier, bonus) end,
+  -- Test: Tresor auf dem Platz `slot` einnehmen lassen bzw. leeren (Beute in den Hub)
+  vault_send = function(force, slot)
+    local s = game.surfaces["nh-hive-" .. slot]
+    local v = s and s.find_entities_filtered{name = "nh-hive-vault", limit = 1}[1]
+    if v then return missions_mod.vault_empty(game.forces[force], v) end
+  end,
   -- Test: Fortschrittsstufe einer Force (fresh = Zwischenspeicher verwerfen)
   progress_tier = function(force, fresh)
     local f = game.forces[force]
