@@ -48,7 +48,8 @@ function movers.on_tick(event)
         if d > stop then
           local step = m.flying and config.DRONE_STEP or config.SOLDIER_STEP
           local nx, ny = p.x + dx / d * step, p.y + dy / d * step
-          if m.flying or unit.surface.get_tile(nx, ny).name ~= "empty-space" then
+          local tile = not m.flying and unit.surface.get_tile(nx, ny)
+          if m.flying or (tile.valid and tile.name ~= "empty-space") then
             unit.teleport{nx, ny}
           end
         end
