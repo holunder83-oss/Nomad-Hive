@@ -463,6 +463,9 @@ function sats.take_control(player, location, bomb)
   local s = data()[key(player.force, location)]
   if not (s and s.eye and s.eye.valid) then return end
   if bomb and not s.bomb then return end
+  -- Satelliten-Auswahl schließen, sobald man steuert (User, 2026-12-04)
+  local win = player.gui.screen["nh_sat_win"]
+  if win then win.destroy() end
   player.set_controller{type = defines.controllers.remote, surface = s.eye.surface, position = s.eye.position}
   player.clear_cursor()
   if player.cursor_stack then player.cursor_stack.set_stack{name = bomb and BOMB_TOOL or TOOL} end
