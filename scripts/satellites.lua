@@ -527,7 +527,9 @@ local function rows(player, silo)
   local out, sig = {}, {}
   for _, name in pairs(targets(player.force)) do
     local why, rocket, fluid, seconds, km = check(silo, name)
-    local why_b = bomb_unlocked(player.force) and check(silo, name, true) or "-"
+    -- "-" = Bombe nicht erforscht (Knopf fehlt); nil = Start möglich (nicht per and/or: check liefert dann nil)
+    local why_b = "-"
+    if bomb_unlocked(player.force) then why_b = (check(silo, name, true)) end
     local sat = data()[key(player.force, name)]
     local r = {name = name, why = why, why_b = why_b, rocket = rocket, fluid = fluid, seconds = seconds, km = km,
       sat = sat ~= nil, bomb = sat and sat.bomb or false, flight = in_flight(player.force, name)}
