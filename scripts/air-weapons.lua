@@ -246,7 +246,8 @@ local function rearm(s, id, u, a, tick)
     a.sec = a.sec + got_sec
     if sec_item then a.sec_item = sec_item end
   end
-  local mg_full = a.mg >= mg_max
+  -- Lager leer, aber mindestens halb voll → wieder los (sonst warten sie ewig auf die letzten Schuss)
+  local mg_full = a.mg >= mg_max or (got_mg == 0 and a.mg >= mg_max / 2)
   local sec_done = not w or a.sec >= sec_max or got_sec == 0
   if mg_full and sec_done then
     a.rearming = nil

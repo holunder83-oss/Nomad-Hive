@@ -203,18 +203,25 @@ local function start_module(surface, site)
         clear(surface, pos, mod.size + 1)
         g.current = {name = name, pos = pos, phase = "tiles", size = mod.size, since = game.tick}
         -- Wasser? Erst Fundament (Geister der Fundament-Felder).
-        local tiles = 0
+        -- Wasser: Fundament-Geister, die die Drohnen bauen. Wo Fundament nicht erlaubt ist (Ammoniak-Ozean, Lava;
+        -- config.robot_foundation), legt das Skript es gleich selbst (OFFEN B3, 2026-12-04).
+        local tiles, direct = 0, {}
         if prototypes.tile["foundation"] then
           for x = pos.x - mod.size, pos.x + mod.size - 1 do
             for y = pos.y - mod.size, pos.y + mod.size - 1 do
               if is_water(surface, x, y) then
-                surface.create_entity{name = "tile-ghost", inner_name = "foundation", position = {x + 0.5, y + 0.5},
-                  force = config.FORCE}
-                tiles = tiles + 1
+                if config.robot_foundation(surface.get_tile(x, y).name) then
+                  surface.create_entity{name = "tile-ghost", inner_name = "foundation", position = {x + 0.5, y + 0.5},
+                    force = config.FORCE}
+                  tiles = tiles + 1
+                else
+                  direct[#direct + 1] = {name = "foundation", position = {x, y}}
+                end
               end
             end
           end
         end
+        if #direct > 0 then surface.set_tiles(direct, true, false, true, false) end
         if tiles > 0 then stock(site, "foundation", tiles + 10) end
         return
       end
@@ -283,6 +290,13 @@ local function assist(surface, site)
   for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE,
     area = around(site)}) do
     local id = gh.unit_number
+    -- Fundament-Geist auf Boden, auf den Drohnen es nicht legen dürfen (alte Spielstände): sofort setzen
+    if id and gh.type == "tile-ghost" and not config.robot_foundation(surface.get_tile(gh.position).name) then
+      local name, pos = gh.ghost_name, gh.position
+      gh.destroy()
+      surface.set_tiles({{name = name, position = pos}}, true, false, true, false)
+      id = nil
+    end
     if id then
       if not seen[id] then
         seen[id] = game.tick
@@ -315,8 +329,9 @@ function growth.tick(surface, site)
     g.current = nil  -- Bauteil gibt es nicht mehr (Entwurf oder Mod entfernt): abbrechen, nächstes wählen
   end
   if game.tick % 1800 < 300 then assist(surface, site) end
-  -- Lager: was Geister (auch wiederaufzubauende) brauchen, nachfüllen.
-  if game.tick % 1800 < 300 then
+  -- Lager: was Geister (auch wiederaufzubauende) brauchen, nachfüllen – alle 5 s (OFFEN B3, 2026-12-04: vorher nur
+  -- alle 30 s, bis dahin standen die Drohnen ohne Material da; das sah aus wie „bauen nicht“).
+  do
     local need = {}
     for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE,
       area = around(site)}) do

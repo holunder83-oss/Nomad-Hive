@@ -233,11 +233,100 @@ end
 -- oder Lücke), steigen die Truppen neben der Kaserne aus und gehen hindurch. Nur ohne Weg steigen sie an der Rampe aus,
 -- sammeln sich dort und steigen dort wieder ein. Geprüft einmal je Kaserne per Wegsuche (1 x 1 Feld, damit auch
 -- Fahrzeug-Truppen passen; Tore zählen als offen). Bis zur Antwort bleibt die Besatzung an Bord.
+-- Ausgang am Boden (User 2026-12-04, OFFEN B2: „Truppen bleiben an eigenen Gebäuden hängen“): Ist der Platz südlich
+-- der Kaserne eine eingeschlossene Tasche (Rohre, Maschinen, Mauern ringsum), kam keine Truppe heraus. Flutfüllung
+-- über Felder ab dem Ausstiegspunkt: erreicht sie FLOOD_FAR Felder Abstand oder FLOOD_MAX Felder, ist die Seite offen.
+-- Sonst Osten, Westen, Norden. Tore zählen als offen (Truppen öffnen sie). Alle SIDE_RECHECK neu (Fabrik ändert sich).
+local FLOOD_MAX, FLOOD_FAR, SIDE_RECHECK = 400, 24, 10 * 3600
+local UNIT_LAYERS
+local function unit_layers()
+  if not UNIT_LAYERS then
+    UNIT_LAYERS = {}
+    local m = prototypes.entity["nh-ally-soldier"].collision_mask
+    for layer in pairs(m and m.layers or {}) do UNIT_LAYERS[#UNIT_LAYERS + 1] = layer end
+  end
+  return UNIT_LAYERS
+end
+local TILE_BLOCKS = {}
+local function tile_blocks(tile)
+  local v = TILE_BLOCKS[tile.name]
+  if v == nil then
+    v = false
+    local m = tile.prototype.collision_mask
+    for _, layer in pairs(unit_layers()) do
+      if m and m.layers and m.layers[layer] then v = true break end
+    end
+    TILE_BLOCKS[tile.name] = v
+  end
+  return v
+end
+
+local function side_open(surface, force, start, center)
+  local layers = unit_layers()
+  local seen, queue, head = {}, {}, 1
+  local sx, sy = math.floor(start.x), math.floor(start.y)
+  queue[1] = {sx, sy}
+  seen[sx .. "," .. sy] = true
+  local n = 0
+  while queue[head] do
+    local x, y = queue[head][1], queue[head][2]
+    head = head + 1
+    local tile = surface.get_tile(x, y)
+    local free = tile.valid and not tile_blocks(tile)
+    if free then
+      for _, ent in pairs(surface.find_entities_filtered{area = {{x + 0.1, y + 0.1}, {x + 0.9, y + 0.9}},
+        collision_mask = layers}) do
+        if ent.type ~= "gate" and ent.type ~= "unit" and ent.type ~= "character" and not (ent.type == "car") then
+          free = false
+          break
+        end
+      end
+    end
+    if free then
+      n = n + 1
+      local dx, dy = x + 0.5 - center.x, y + 0.5 - center.y
+      if n >= FLOOD_MAX or dx * dx + dy * dy >= FLOOD_FAR * FLOOD_FAR then return true end
+      for _, d in pairs{{1, 0}, {-1, 0}, {0, 1}, {0, -1}} do
+        local nx, ny = x + d[1], y + d[2]
+        local k = nx .. "," .. ny
+        if not seen[k] then
+          seen[k] = true
+          queue[#queue + 1] = {nx, ny}
+        end
+      end
+    end
+  end
+  return false
+end
+
+-- Seite mit Weg ins Freie; nil = Süden ist offen (Standard) oder alles zu (dann bleibt es beim Süden).
+local function ground_exit(b)
+  local e = b.entity
+  local c = e.position
+  local box = e.selection_box
+  local hx = (box.right_bottom.x - box.left_top.x) / 2
+  local hy = (box.right_bottom.y - box.left_top.y) / 2
+  for i, off in ipairs{{0, hy + 1.5}, {hx + 1.5, 0}, {-hx - 1.5, 0}, {0, -hy - 1.5}} do
+    local p = {x = c.x + off[1], y = c.y + off[2]}
+    if side_open(e.surface, e.force, p, c) then return i > 1 and p or nil end
+  end
+  return nil
+end
+allies.ground_exit = ground_exit
+
 local PATH_BOX = {{-0.5, -0.5}, {0.5, 0.5}}
 local function exit_decided(s, id, b)
-  if b.exit_mode then return true end
+  if b.exit_mode and b.exit_mode ~= "none" then return true end
   local ramp = ramp_point(b)
-  if not ramp then b.exit_mode = "none" return true end
+  if not ramp then
+    -- Boden ohne Schiff: Seite prüfen (einmal, dann alle SIDE_RECHECK)
+    if b.exit_mode ~= "none" or not b.side_at or game.tick >= b.side_at then
+      b.exit_mode = "none"
+      b.side_at = game.tick + SIDE_RECHECK
+      if not b.entity.surface.platform then b.side_exit = ground_exit(b) end
+    end
+    return true
+  end
   local e = b.entity
   local req = b.exit_req
   if req and req.id then
@@ -273,7 +362,8 @@ end
 -- Ausgang für Aussteigen, Sammeln und Einsteigen: die Rampe, wenn das Schiff keinen Weg nach draußen hat, sonst false
 -- (neben der Kaserne).
 local function barracks_exit(b)
-  return b.exit_mode == "ramp" and ramp_point(b) or false
+  if b.exit_mode == "ramp" then return ramp_point(b) end
+  return b.side_exit or false
 end
 allies.barracks_exit = barracks_exit
 

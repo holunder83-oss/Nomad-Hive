@@ -508,6 +508,25 @@ function config.often(ticks)
 end
 
 -- Stufe eines Hive-Schiffs mit der Einstellung „Stärke der Hive“ (−2 … +3), begrenzt auf die Leiter.
+-- Dürfen Drohnen auf diesem Boden Fundament legen? (OFFEN B3, 2026-12-04): Das Fundament-Item erlaubt nur Wasser,
+-- nicht Ammoniak-Ozean/Lava – mit Fundament-Geistern dort schwebten die Hive-Drohnen ewig. Eisplattform ginge auf dem
+-- Ozean, trägt aber keine „schmelzbaren“ Gebäude (Roboport). Dort legt das Skript das Fundament selbst.
+local ROBOT_FOUNDATION = {}
+function config.robot_foundation(under)
+  local v = ROBOT_FOUNDATION[under]
+  if v == nil then
+    v = false
+    local it = prototypes.item["foundation"]
+    local r = it and it.place_as_tile_result
+    for _, tc in pairs(r and r.tile_condition or {}) do
+      if (type(tc) == "string" and tc or tc.name) == under then v = true break end
+    end
+    if r and not r.tile_condition then v = true end
+    ROBOT_FOUNDATION[under] = v
+  end
+  return v
+end
+
 function config.tier(t)
   return math.max(1, math.min(t + config.opt("strength"), #config.TIERS))
 end

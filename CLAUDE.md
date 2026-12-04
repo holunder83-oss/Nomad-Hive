@@ -410,7 +410,7 @@
 ## Mehrspieler und Drohnen-Ursache (2026-11-29)
 - Mehrere Spieler-Forces headless geprüft („player“ + „blau“): beide gleichzeitig per Kapseln angegriffen, beide
   Basen zerstört, Hive-Schiffe kommen zu den Schiffen beider Forces. Keine Fehler.
-- Drohnen und Todes-Geister: Hive-Roboport/-Drohnen/-Lager bauen ein zerstörtes Geschütz allein (ohne Feinde, ohne
+- (Ursache inzwischen gefunden, siehe „B behoben“.) Drohnen und Todes-Geister: Hive-Roboport/-Drohnen/-Lager bauen ein zerstörtes Geschütz allein (ohne Feinde, ohne
   Basis drumherum) in ~20 s wieder auf – in allen Kombinationen mit Vanilla-Teilen. Der Prototyp ist also nicht
   schuld; in den Hive-Basen blockiert vermutlich etwas den Platz (Wachen/Einheiten) oder die Aufträge stauen sich.
   Notlösung assist (90 s) bleibt. Fundament auf dem Ammoniak-Ozean weiter ungeklärt.
@@ -1269,6 +1269,21 @@
 - Achtung Locale: Mehrzeilige Tipps nur mit wörtlichem 
  in EINER Zeile (Python-Heredocs haben echte Umbrüche erzeugt →
   „Unexpected character“ beim Laden).
+
+## B behoben: Truppen-Ausgang am Boden, Hive-Drohnen (2026-12-04)
+- B2 Truppen an eigenen Gebäuden: dichte Fabrik (1600 Gebäude, Assembler-Reihen, Greifarme, Bänder, Rohre) ist kein
+  Problem (50/50 Soldaten, Panzer). Hängen blieb man nur, wenn der Ausstiegspunkt südlich der Kaserne eine geschlossene
+  Tasche ist (0/50). allies.ground_exit: Flutfüllung über Felder (Kollisionsebenen der Soldaten, Tore offen) ab dem
+  Ausstiegspunkt; erreicht sie 24 Felder Abstand oder 400 Felder, ist die Seite offen, sonst Osten/Westen/Norden
+  (b.side_exit, barracks_exit liefert ihn). Neu geprüft alle 10 min. Headless: Tasche unter der Kaserne → 50/50.
+- B3 Drohnen: (1) Todes-Geister – das Lager wurde nur alle 30 s aufgefüllt, bis dahin hatten die Drohnen kein Material
+  → jetzt alle 5 s, Wiederaufbau in ~5 s. Kasernen (nh-barracks) und Kraftwerkskerne haben kein Item und werden bewusst
+  nicht wieder aufgebaut. (2) Fundament auf dem Ammoniak-Ozean/Lava: Das Fundament-Item darf nur auf Wasser
+  (tile_condition), Drohnen schwebten ewig darüber. Eisplattform ginge, trägt aber keine „meltable“-Gebäude (Roboport).
+  config.robot_foundation(boden): Geister nur, wo erlaubt, sonst setzt growth das Fundament sofort selbst; assist räumt
+  alte unmögliche Geister sofort ab. Headless Aquilo: 440 Felder Fundament, keine hängenden Geister/Drohnen.
+- Flugzeuge: Lager leer, Magazin aber mindestens halb voll → wieder los (vorher ewig gewartet).
+- B1 (Gebäude „einen Block höher“) braucht weiter einen Screenshot.
 
 ## >>> OFFEN (Stand 2026-12-04, vom User zum Merken) <<<
 1. ~~Kollision der eigenen Truppen~~ → behoben 2026-12-04 (Ausgang am Schiffsrand, kleinere Fahrzeug-Box, siehe
