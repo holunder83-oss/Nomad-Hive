@@ -1285,7 +1285,7 @@
 - Flugzeuge: Lager leer, Magazin aber mindestens halb voll → wieder los (vorher ewig gewartet).
 - B1 (Gebäude „einen Block höher“) braucht weiter einen Screenshot.
 
-## Satelliten-Knopf oben (User, 2026-12-04, nicht committet, GUI im Spiel prüfen)
+## Satelliten-Knopf oben (User, 2026-12-04, committet, GUI im Spiel prüfen)
 - „Satelliten-Knopf nicht im Missionsmenü, sondern oben neben dem Hive-Knopf“: windows.lua ohne Reiter, zwei Fenster
   (WINDOWS: missions = nh_main, satellites = nh_sat_win), Knopf nh_top_sat (Satelliten-Icon, tags v2) rechts neben
   nh_top_main, nur wenn nh-recon-satellite erforscht ist oder Satelliten fliegen. Knopf oben = an/aus, Knöpfe im
@@ -1301,11 +1301,11 @@
 - „Fahrzeugdepot geht mit 150 Soldaten kaum kaputt“ (committet): flache Panzerung physical decrease 10 schluckte
   Soldaten-Kugeln (4 Schaden) fast ganz → decrease 1 (Depot), Hive-Kaserne/Späher-Träger 5/3 → 1.
   Headless: 50 Soldaten zerstören das Depot (3000 Leben) in < 10 s.
-- „Halten mit Standort“ (nicht committet): Halten ist jetzt ein Klick-Befehl wie Angriff – Punkt anklicken, Truppen
+- „Halten mit Standort“ (committet): Halten ist jetzt ein Klick-Befehl wie Angriff – Punkt anklicken, Truppen
   gehen verteilt hin (ohne Ablenkung) und halten dort (hold_tick). Headless: 50 Soldaten am Punkt, laufen einem
   Feind 45 Felder weiter nicht nach.
 
-## Händler nach Siegen + Knopf am Hub (User, 2026-12-04, nicht committet)
+## Händler nach Siegen + Knopf am Hub (User, 2026-12-04, committet)
 - Händler kommt zusätzlich nach jeder abgeschlossenen Mission (auch Kolonie, Kette erst am Ende) und jedem 2. Außenposten
   (config.TRADER.outposts_per_visit, Zähler storage.nh_outpost_req.trader): missions.finish setzt storage.nh_trader_call,
   trader.tick holt ihn nach call_delay (30 s) ab – an den Ort des Sieges, wenn dort ein Spielerschiff steht, sonst zu
@@ -1316,7 +1316,7 @@
 - Schild-Knopf oben am Hub entfernt (User: doppelt) – nur noch links in der Kampf-Leiste; refresh_anchor räumt alte weg.
 - Erster Besuch sonst 90–150 min nach Spielstart, braucht ein Schiff mit Hub an einem normalen Ort (Tipp ergänzt).
 
-## Spielstart-Einstellung (User, 2026-12-04, nicht committet)
+## Spielstart-Einstellung (User, 2026-12-04, committet)
 - Startup-Einstellung nh-start (settings.lua, Auswahl): nomad (Standard, Nomad-Mutterschiff; ohne Nomad normaler Start
   + Hinweis start-no-nomad), vanilla (normaler Absturz-Start; mit Nomad remote disable_auto_player_setup + Absturzstelle
   wieder an – Nomads Regeln bleiben), colonizer (IN ARBEIT: Flotte config.START_FLEET im Orbit von Nauvis: Mutterschiff,
