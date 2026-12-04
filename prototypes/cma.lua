@@ -37,6 +37,37 @@ function cma.machine(name, opts)
     return layer
   end
 
+  -- Quadratische Fassung (User 2026-12-04: „mach alles 4-eckig“, „das Feld soll ganz ausgefüllt sein“):
+  -- tools/gfx/cma_square.py streckt das Bild senkrecht, bis die Bodenplatte genau die Grundfläche size x size füllt
+  -- (Maße in cma-sprites/square.lua); Masten/Antennen ragen nach oben heraus.
+  local Q = opts.square ~= false and require("prototypes.cma-sprites.square")[name .. "/" .. tag]
+  if Q then
+    local size = opts.size or NATIVE[name]
+    local qs = Q.scale * size
+    local function qshift(m) return {m.shift[1] * size, m.shift[2] * size} end
+    local function qsheet(file, m, extra)
+      local layer = {filename = dir .. file, width = m.width, height = m.height, shift = qshift(m), scale = qs,
+        frame_count = m.frame_count, line_length = m.line_length, animation_speed = speed}
+      for key, value in pairs(extra or {}) do layer[key] = value end
+      return layer
+    end
+    local G = {}
+    G.base = qsheet(prefix .. "-sq-hr-animation.png", Q.main)
+    G.emission = qsheet(prefix .. "-sq-hr-emission.png", Q.main, {draw_as_glow = true, blend_mode = "additive",
+      tint = opts.glow})
+    G.shadow = {filename = dir .. prefix .. "-sq-hr-shadow.png", width = Q.shadow.width, height = Q.shadow.height,
+      shift = qshift(Q.shadow), scale = qs, draw_as_shadow = true, frame_count = 1, repeat_count = n,
+      animation_speed = speed}
+    local idle = {filename = dir .. prefix .. "-sq-hr-idle.png", width = Q.idle.width, height = Q.idle.height,
+      shift = qshift(Q.idle), scale = qs}
+    G.idle_sprite = {layers = {idle,
+      {filename = G.shadow.filename, width = G.shadow.width, height = G.shadow.height, shift = G.shadow.shift,
+        scale = qs, draw_as_shadow = true}}}
+    G.working = {layers = {G.base, G.emission, G.shadow}}
+    G.icon = PATH .. "icons/" .. name .. "-" .. opts.variant .. ".png"
+    return G
+  end
+
   local G = {}
   G.base = sheet(prefix .. "-hr-animation.png", S.main)
   G.emission = sheet(prefix .. "-hr-emission.png", S.emission, {draw_as_glow = true, blend_mode = "additive",

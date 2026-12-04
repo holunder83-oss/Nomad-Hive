@@ -1215,8 +1215,21 @@
    je Stufe, Qualitätsmodul 1 = 0,01). Steht im Gebäude-Info, Spiel rechnet Bonusproduktion/Qualität selbst; Skript-
    Umweg (crafting_progress, b.q_up) entfernt. Headless: effects {quality 0,25, speed 1}, 8 von 28 „ungewöhnlich“.
 3. Lufttruppen: passende Mods suchen (Vulkanus-Gelände), dann einbauen.
-4. Truppen-Leiste: Knopf je einzelner Truppenart; „Halten“ = Position halten; neuer Befehl „Stopp“.
-5. Screenshots nötig: Gebäude „einen Block höher als die Textur“, Silo wirkt 4x4 statt 3x3.
+4. ~~Truppen-Leiste: Knopf je Truppenart, Halten, Stopp~~ → gebaut 2026-12-04 (nicht committet, GUI im Spiel prüfen):
+   Auswahl über das Ausbildungs-Item (allies.type_key; Besatzung und Einheiten gleich), allies.groups liefert je Art
+   {type, kind, units, garrison}, Leiste: Kopf mit Kasernen + „Alle (n)“, darunter je Art ein Knopf (Icon, Zahl
+   draußen, „+n“ an Bord) in Reihen nach Gruppe (Soldaten/Drohnen, Fahrzeuge, Droiden; höchstens 6 je Reihe),
+   8 Befehle in 2 Reihen. Halten = Position: kein Verfolgen, Feind in Reichweite (attack_parameters.range) →
+   attack ohne Ablenkung, abgedrängt → zurück (hold_tick). Stopp = altes Halten (stehen, wehrt sich, verfolgt kurz,
+   kehrt zurück); Angriff/Patrouille/Folgen enden jetzt in „stop“. Remote ally_groups(force, surface), ally_order mit
+   sel. Headless: nur Panzer gewählt → nur sie fahren; Halten bleibt bei fernen Hive-Geschützen stehen, Stopp läuft hin
+   und zerstört sie; Halten zerstört ein Geschütz in Reichweite ohne Bewegung.
+5. ~~Silo/Kaserne wirken nicht quadratisch~~ → behoben 2026-12-04: Die Bodenplatten der CMA-Bilder sind breiter als
+   tief (Kaserne füllte nur 4 x 2,9 Felder, Silo 3 x 2,4). tools/gfx/cma_square.py streckt jedes benutzte CMA-Bild
+   senkrecht, bis die Bodenplatte (Zeilen ≥ 85 % der größten Breite) quadratisch ist, und legt sie genau auf die
+   Grundfläche (Masten/Antenne ragen nach oben); schreibt *-sq-hr-*.png + prototypes/cma-sprites/square.lua, cma.machine
+   nimmt sie automatisch (opts.square = false = Original). Kaserne 4x4, Silo 3x3 bleiben. Vorschau per Pillow geprüft,
+   im Spiel ansehen. Erster Versuch (ganzen Inhalt quadratisch stauchen) verworfen: Silo-Platte wurde flacher.
 6. Satellit hat eine Mission „wieder direkt gefunden“ – klären, ob gewollt.
 7. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
    Tresor-Text/Knopf, Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler.
