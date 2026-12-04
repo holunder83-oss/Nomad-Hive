@@ -119,11 +119,10 @@ data:extend{
 -- Tipps & Tricks (nur mit Flughafen)
 data:extend{{
   type = "tips-and-tricks-item",
-  name = "nh-tip-airport",
+  name = "nh-tips-airport",
   category = "nomad-hive",
   order = "m2",
-  trigger = {type = "research", technology = "nh-ally-airport"},
+  starting_status = "unlocked",
   icons = ICONS,
-  indent = 1,
-  dependencies = {"nh-tip-intro"}
+  indent = 1
 }}

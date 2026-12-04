@@ -1,6 +1,6 @@
 -- Tipps & Tricks (User, 2026-12-03: „Tipps und Tricks erklären das Hive-System und alles, was dazu kommt“).
--- Eigene Kategorie „Nomad Hive“. Factorio kann Tipps nicht per Skript freischalten, deshalb lösen Daten-Trigger
--- sie aus: Spielzeit, Forschungen, erster getöteter Hive-Soldat. Texte in locale/*/tips.cfg
+-- Eigene Kategorie „Nomad Hive“, alle Einträge sofort freigeschaltet (wie Nomad). Die dritte Spalte (Auslöser) wird
+-- nicht mehr benutzt, sie zeigt nur noch, ab wann ein Eintrag im Spiel wichtig wird. Texte in locale/*/tips.cfg
 -- ([tips-and-tricks-item-name] / [tips-and-tricks-item-description]).
 
 local MIN = 60 * 60
@@ -54,18 +54,19 @@ end
 
 local out = {{type = "tips-and-tricks-item-category", name = "nomad-hive", order = "z[nomad-hive]"}}
 for _, t in ipairs(tips) do
-  local name = "nh-tip-" .. t[1]
+  local name = "nh-tips-" .. t[1]   -- neuer Name: alte Spielstände hatten die Einträge als gesperrt gespeichert
   local item = {
     type = "tips-and-tricks-item",
     name = name,
     category = "nomad-hive",
     order = t[2],
-    trigger = t[3],
+    -- Sofort freigeschaltet wie bei Nomad (User, 2026-12-04: „ich sehe nur Nomadzeug“): Mit Auslösern und
+    -- dependencies (= erst sichtbar, wenn die Einführung als gelesen markiert ist) blieb die Kategorie leer.
+    starting_status = "unlocked",
     icons = icon_of(t[4]),
     indent = t[5] or 0,
     is_title = t[1] == "intro"
   }
-  if t[1] ~= "intro" then item.dependencies = {"nh-tip-intro"} end
   out[#out + 1] = item
 end
 data:extend(out)
