@@ -55,6 +55,7 @@ local function ammo_of(category)
 end
 
 local recipes = {}
+local air_recipes = {}  -- Flugzeuge (Flughafen, prototypes/airport.lua)
 -- Forschung des Fahrzeugs selbst je Truppen-Rezept (User, 2026-12-03: „Fahrzeuge erst, wenn sie auch erforscht
 -- sind“). Das Skript (allies.sync_vehicle_recipes) schaltet ein Rezept nur frei, wenn diese Forschung UND
 -- „Kaserne: Fahrzeuge“ erforscht sind.
@@ -76,14 +77,17 @@ local protos = {}
 for car_name, car in pairs(data.raw.car) do
   local hive = data.raw.unit["nh-v-" .. car_name]
   local item = hive and item_for(car_name)
+  -- Flugzeuge (Fahrzeuge ohne Kollisionsebene, z. B. Mod „Aircraft“; AircraftRealism-Kopien „-flying“ nicht)
+  local air = car.collision_mask and not next(car.collision_mask.layers or {})
+  if air and car_name:sub(-7) == "-flying" then item = nil end
   if item then
-    local name = "nh-av-" .. car_name
+    local name = (air and "nh-aa-" or "nh-av-") .. car_name
     local u = table.deepcopy(hive)
     u.name = name
     u.localised_name = {"entity-name.nh-ally-vehicle", car.localised_name or {"entity-name." .. car_name}}
-    u.localised_description = {"entity-description.nh-ally-vehicle"}
+    u.localised_description = {air and "entity-description.nh-ally-aircraft" or "entity-description.nh-ally-vehicle"}
     u.order = "z[nomad-hive]-y[ally]-v[" .. car_name .. "]"
-    u.subgroup = "nh-ally-vehicles"
+    u.subgroup = air and "nh-ally-aircraft" or "nh-ally-vehicles"
     u.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
     u.healing_per_tick = 0.03
     -- Kollision höchstens 1 x 1 Feld (User 2026-12-04: „Truppen bleiben am Schiff stecken“): Einheiten drehen ihre
@@ -109,9 +113,9 @@ for car_name, car in pairs(data.raw.car) do
       type = "item",
       name = name,
       localised_name = u.localised_name,
-      localised_description = {"entity-description.nh-ally-vehicle"},
+      localised_description = {air and "entity-description.nh-ally-aircraft" or "entity-description.nh-ally-vehicle"},
       icons = icons,
-      subgroup = "nh-ally-vehicles",
+      subgroup = air and "nh-ally-aircraft" or "nh-ally-vehicles",
       order = car_name,
       stack_size = 1,
       weight = 1000 * 1000
@@ -120,21 +124,29 @@ for car_name, car in pairs(data.raw.car) do
     local ammo = ammo_of(cat)
     local ingredients = {{type = "item", name = item.name, amount = 1}, {type = "item", name = "steel-plate", amount = 10}}
     if ammo then ingredients[#ingredients + 1] = {type = "item", name = ammo, amount = 20} end
+    -- Flugzeuge: auch die Munition der Zweitwaffe (Raketen, Napalm, Granaten). Der Eingang des Flughafens ist zugleich
+    -- der Nachlade-Vorrat (scripts/air-weapons.lua) – nur Rezept-Zutaten lassen sich einfüllen.
+    local second = air and NH_AIR_WEAPONS and NH_AIR_WEAPONS["nh-v-" .. car_name]
+    if second and data.raw.ammo[second.ammo] and second.ammo ~= ammo then
+      ingredients[#ingredients + 1] = {type = "item", name = second.ammo, amount = 10}
+    end
     protos[#protos + 1] = {
       type = "recipe",
       name = name,
       localised_name = u.localised_name,
       icons = icons,
-      categories = {"nh-ally-training"},
+      categories = {air and "nh-ally-airfield" or "nh-ally-training"},
       enabled = false,
-      energy_required = 40,
+      energy_required = air and 60 or 40,
       ingredients = ingredients,
       results = {{type = "item", name = name, amount = 1}},
       allow_productivity = false,
       allow_quality = false,
       hide_from_player_crafting = true
     }
-    recipes[#recipes + 1] = {type = "unlock-recipe", recipe = name}
+    if air and NH_AIR_WEAPONS then NH_AIR_WEAPONS[name] = NH_AIR_WEAPONS["nh-v-" .. car_name] end
+    local list = air and air_recipes or recipes
+    list[#list + 1] = {type = "unlock-recipe", recipe = name}
     vehicle_tech[name] = tech_for_item(item.name) or false
   end
 end
@@ -181,6 +193,9 @@ if #droid_protos > 0 then
 end
 
 data:extend{{type = "mod-data", name = "nh-ally-vehicle-tech", data = vehicle_tech}}
+data:extend{{type = "mod-data", name = "nh-air-weapons", data = NH_AIR_WEAPONS or {}}}
+-- Für prototypes/airport.lua (gleicher data-final-fixes-Lauf)
+NH_AIR_RECIPES = air_recipes
 
 if #protos > 0 then
   table.sort(recipes, function(a, b) return a.recipe < b.recipe end)

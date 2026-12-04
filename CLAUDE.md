@@ -1207,6 +1207,69 @@
 - Remote ally_debug(force). Headless (Scratchpad et, Port 34227): Landen 25 → Abheben 0 unten/25 an Bord; bei 300
   bleibt die Besatzung an Bord; Platz mit 50 Truppen gelöscht → 25 in die Orbit-Kaserne, 25 verloren.
 
+## Flughafen + Kasernen-Kapazität (User, 2026-12-04, committet, im Spiel ungetestet)
+- User: „Aircraft (mods.factorio.com/mod/Aircraft-space-age, MeteorSwarm, MIT) mit neuem Gebäude Airport, 2–3 Flugzeuge
+  je Gebäude, am Anfang 1, per Forschung mehr; Kasernen-Upgrade für Kapazität“. Gewählt: fliegende Truppen, Bild
+  Signal Mast Mk2 (CMA, 6x6, quadratisch über tools/gfx/cma_square.py). info.json: „? Aircraft-space-age“.
+- Flugzeuge = Autos ohne Kollisionsebene (Aircraft: gunship, jet, flying-fortress + -carbon-fiber; cargo-plane bewusst nicht (User: „macht keinen Sinn“, NO_COMBAT in hive-vehicles);
+  AircraftRealism-„-flying“ übersprungen). hive-vehicles: Hive-Flugzeuge nh-v-* fliegen (Ebene nh_drone, Tempo 0,18–0,3).
+  ally-vehicles: eigene Flugzeug-Truppen nh-aa-<flugzeug>, Untergruppe nh-ally-aircraft, Kategorie nh-ally-airfield,
+  60 s; Freischaltung über Forschung nh-ally-airport + Forschung des Flugzeugs (sync_vehicle_recipes).
+- prototypes/airport.lua (data-final-fixes, nur wenn es Flugzeuge gibt): nh-ally-airport (Kopie der Kaserne, 6x6, 1 MW,
+  3000 Leben), Rezept 100 Stahl/200 Beton/40 rote Chips/2 Radar, Forschung nach Kaserne + gunship-Forschung, Tipp
+  nh-tip-airport. Skript: Flughafen ist eine „Kaserne“ (BARRACKS_NAMES, Besatzung, T.H.U.D, Leiste), allies.fits:
+  Flugzeuge nur in Flughäfen, sonst nur Kasernen (Abheben, Evakuieren, fill). Kein Umrüsten auf -m1..m4.
+- Kapazität allies.capacity(e): Kaserne 25 + 5 je nh-ally-capacity-1..5 (bis 50), Flughafen 1 + nh-ally-airport-slots-1..2
+  (bis 3), config.ALLIES capacity/capacity_step/airport. Forschungen in barracks-upgrades.lua (Hive-Wissenschaft).
+- Truppen-Leiste: Art „air“, eigene Reihe „Flugzeuge“.
+- **Zwei Waffen** (User: „Zwei Waffen per Skript“): Einheit hat nur das MG (bei Flugzeugen feste panzerbrechende
+  Munition, höchstens 10 Schuss/s – vorher zufällig Uran mit 20/s, ein Geschütz in 1 s weg). Zweitwaffe per
+  scripts/air-weapons.lua (mod-data nh-air-weapons aus hive-vehicles.second_weapon: Kanone > Napalm > Raketen, feste
+  Munition): Gunship Rakete alle 1,5 s, Jet Napalm-Strom alle 3 s, Fortress Sprenggranate alle 3 s aufs nächste
+  Feindziel in Reichweite. Erfasst in allies spawn / veh.spawn (air.track), Takt aus allies.tick.
+  Headless: je Flugzeug 3 Hive-Geschütze zerstört, Schaden MG + Explosion (Raketen/Kanone) bzw. Feuer (Napalm).
+- **Begrenzte Munition** (User: „zurück müssen, um nachzuladen“, nur eigene Flugzeuge): config.AIR_AMMO (MG 200 Schuss,
+  Raketen 12, Napalm 6, Granaten 8). MG-Verbrauch geschätzt: jede Sekunde mit Feind in MG-Reichweite 60/Takt Schuss.
+  MG leer oder (Zweitwaffe leer und MG < 50 %) → u.rearm (Wache/Befehle ruhen), Flug zum Flughafen mit distraction none
+  (fehlt er: nächster eigener, sonst stehen bleiben), dort je Sekunde 2 Magazine + 1 Zweitwaffen-Munition aus dem
+  Eingang (jede Munition der Kategorie). Leer → Status ally-airport-no-ammo (rot). Voll (Zweitwaffe: soweit da) → alter
+  Befehl weiter. Flugzeug-Rezepte enthalten deshalb auch 10 Zweitwaffen-Munition (nur Rezept-Zutaten passen in den
+  Eingang). Remote ally_air(force). Achtung 2.1: Kategorie über LuaItemPrototype.ammo_category, AmmoType hat keine.
+  Headless: Gunship schießt leer (~20 s), fliegt zurück, wartet rot, lädt nach Einfüllen in ~9 s, greift wieder an,
+  zweite Runde ebenso.
+- Headless (Aircraft 2.3.5 aus GitHub gezippt, nur Test): 8 Flugzeug-Rezepte, Flughafen 1 → 3, Kaserne 25 → 50,
+  Flugzeuge nicht in die Kaserne (8 Rezepte vor dem Cargo-Ausschluss), 3 Flugzeuge fliegen 80 Felder über einen Wassergraben und zerstören 2 Hive-Geschütze,
+  steigen wieder in den Flughafen ein. Ohne Aircraft lädt alles ohne Flughafen. Im Spiel prüfen: Aussehen Flughafen/
+  Flugzeuge (rote/blaue Tönung, Schatten), Leiste.
+
+## Munitionslager am Flughafen (User, 2026-12-04, committet, im Spiel ungetestet)
+- User: „Aircraft bringt Spezialmunition mit – integriert?“ → Lücken: Flughafen-Eingang nahm nur Rezept-Zutaten, MG
+  immer panzerbrechend. Jetzt Kiste nh-airport-ammo (prototypes/airport.lua, 12 Plätze, ohne Kollision, unzerstörbar,
+  nicht abbaubar) in der Ecke unten links (airport.position + (−2,5; 2,5)); air.chest_of legt sie an (übernimmt eine
+  geklonte bei T.H.U.D), depot_tick je Sekunde, Flughafen weg → Inhalt auf den Boden. Greifarme liefern hinein
+  (drop_target ist die Kiste, nicht der Flughafen – headless geprüft).
+- Nachladen erst aus dem Lager, dann aus dem Eingang. Geladene Munition zählt: a.mg_mult = Schaden der Munition /
+  panzerbrechend (nur ≥ 1, Uran 2,4); air.on_damaged (control.lua) setzt Zusatzschaden für MG-Treffer (Schadensarten
+  der panzerbrechenden Munition – Bob's teilt in physical + bob-pierce). Zweitwaffe verschießt Geschoss/Strahl der
+  geladenen Munition (a.sec_item, z. B. Explosivrakete). Napalm im Schiffskampf bewusst nicht (Flammenwerfer).
+- Headless: Uran-MG 2,4-facher Schaden, Explosivraketen fliegen, Abriss → Inhalt am Boden.
+
+## Zerstörtrupp gegen Fernbeschuss, MG schwächer (User, 2026-12-04, committet, im Spiel ungetestet)
+- User: „Artillerie-Schiff + Langstrecken-Artillerie → vom Außenposten oder Hive ein Zerstörtrupp (Flugzeug und alles)
+  gegen den Angreifer“. scripts/counter-strike.lua, counter.on_damaged aus on_entity_damaged (control.lua): Hive-Gebäude
+  getroffen, Verursacher artillery-turret/-wagon oder weiter als COUNTER.min_range (60) → je Oberfläche höchstens alle
+  3 min ein Trupp aus der Basis (Hive-Ort: site.base_at, Stärke sites.bonus + nh-strength) bzw. dem nächsten gelandeten
+  Invasions-Vorposten (Stärke 1): Flugzeuge (veh.pick_air, mod-data air), Fahrzeuge, Soldaten, Drohnen (config.COUNTER),
+  jeder einzeln compound go_to → attack Schütze → attack_area. 5 min nicht in die Wellen von sites.defend
+  (storage.nh_counter_units). Meldung counter-strike mit gps + Alarm an die Force des Schützen. Remote
+  counter_strike(entity, x, y). Tipp im Eintrag nh-tip-ground-bases.
+- Headless (Außenposten „mittel“ auf Nauvis 2, Artillerie 150 Felder entfernt, echtes artillery-projectile): Trupp
+  14 Einheiten (1 Flugzeug), Flugzeug nach ~8 s am Geschütz, Bodentruppen nach ~55 s, Artillerie verliert Leben.
+- Flugzeug-MG (Hive und eigene): damage_modifier 0,5 (User: „MG bisschen zu stark“).
+- Achtung Locale: Mehrzeilige Tipps nur mit wörtlichem 
+ in EINER Zeile (Python-Heredocs haben echte Umbrüche erzeugt →
+  „Unexpected character“ beim Laden).
+
 ## >>> OFFEN (Stand 2026-12-04, vom User zum Merken) <<<
 1. ~~Kollision der eigenen Truppen~~ → behoben 2026-12-04 (Ausgang am Schiffsrand, kleinere Fahrzeug-Box, siehe
    „Truppen: Höchstzahl …“). Im Spiel prüfen, ob es auch bei eigenen Gebäuden am Boden (ohne Schiff) reicht.
@@ -1214,8 +1277,9 @@
    Effekte (LuaEntity.local_effect, Prototyp uses_local_effects; allies.apply_effects: +0,25 Tempo bzw. +0,05 Qualität
    je Stufe, Qualitätsmodul 1 = 0,01). Steht im Gebäude-Info, Spiel rechnet Bonusproduktion/Qualität selbst; Skript-
    Umweg (crafting_progress, b.q_up) entfernt. Headless: effects {quality 0,25, speed 1}, 8 von 28 „ungewöhnlich“.
-3. Lufttruppen: passende Mods suchen (Vulkanus-Gelände), dann einbauen.
-4. ~~Truppen-Leiste: Knopf je Truppenart, Halten, Stopp~~ → gebaut 2026-12-04 (nicht committet, GUI im Spiel prüfen):
+3. ~~Lufttruppen~~ → Flughafen mit Aircraft (2026-12-04, siehe oben). Vulkanus-Gelände: Aircraft sperrt Flugzeuge
+   dort (Druck), unsere Flugzeug-Truppen haben keine Ortsbedingung.
+4. ~~Truppen-Leiste: Knopf je Truppenart, Halten, Stopp~~ → gebaut 2026-12-04 (committet, GUI im Spiel prüfen):
    Auswahl über das Ausbildungs-Item (allies.type_key; Besatzung und Einheiten gleich), allies.groups liefert je Art
    {type, kind, units, garrison}, Leiste: Kopf mit Kasernen + „Alle (n)“, darunter je Art ein Knopf (Icon, Zahl
    draußen, „+n“ an Bord) in Reihen nach Gruppe (Soldaten/Drohnen, Fahrzeuge, Droiden; höchstens 6 je Reihe),

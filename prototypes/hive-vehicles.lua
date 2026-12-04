@@ -76,8 +76,50 @@ local function attack_of(car)
   end
 end
 
+-- Zweitwaffe der Flugzeuge (User, 2026-12-04: „zwei Waffen per Skript“): Eine Einheit hat nur einen Angriff (das
+-- Maschinengewehr); die typische Zweitwaffe feuert scripts/air-weapons.lua in Abständen aufs nächste Ziel.
+-- Wahl: Kanone vor Napalm/Flammen vor Raketen; Munition fest (keine Atom-/Uran-Munition).
+local SECOND_RANK = {["cannon-shell"] = 3, flamethrower = 2, rocket = 1}
+local SECOND_AMMO = {
+  ["cannon-shell"] = {"high-explosive-cannon-shell", "explosive-cannon-shell", "cannon-shell"},
+  flamethrower = {"napalm", "flamethrower-ammo"},
+  rocket = {"rocket"},
+}
+local function second_weapon(car)
+  local best, best_rank, best_ap
+  for _, gun_name in pairs(car.guns or {}) do
+    local gun = data.raw.gun[gun_name]
+    local ap = gun and gun.attack_parameters
+    local cat = ap and (ap.ammo_category or (ap.ammo_categories and ap.ammo_categories[1]))
+    if cat and SECOND_RANK[cat] and SECOND_RANK[cat] > (best_rank or 0) then
+      best, best_rank, best_ap = cat, SECOND_RANK[cat], ap
+    end
+  end
+  if not best then return nil end
+  for _, ammo_name in pairs(SECOND_AMMO[best]) do
+    local ammo = data.raw.ammo[ammo_name]
+    local t = ammo and ammo.ammo_type
+    if t and t[1] then t = t[1] end
+    local action = t and t.action
+    if action and action[1] then action = action[1] end
+    local d = action and action.action_delivery
+    if d and d[1] then d = d[1] end
+    if d and (d.type == "projectile" or d.type == "stream") then
+      -- Abstand: Takt der Bordwaffe, aber höchstens alle 1,5 s (Raketen) bzw. 3 s (Kanone/Napalm)
+      local every = math.max(best == "rocket" and 90 or 180, math.floor((best_ap.cooldown or 30) * 3))
+      return {kind = d.type, name = d.projectile or d.stream, every = every, range = best_ap.range or 30,
+        min_range = best_ap.min_range or 0, speed = d.starting_speed or 0.3, cat = best, ammo = ammo_name}
+    end
+  end
+end
+NH_AIR_WEAPONS = NH_AIR_WEAPONS or {}
+
+-- Reine Transportfahrzeuge ohne Kampfsinn (User, 2026-12-04: „das Cargo macht keinen Sinn“) werden keine Einheiten –
+-- weder für die Hive noch als eigene Truppe (prototypes/ally-vehicles.lua baut nur auf nh-v-* auf).
+local NO_COMBAT = {["cargo-plane"] = true, ["cargo-plane-carbon-fiber"] = true}
+
 for name, car in pairs(data.raw.car) do
-  if not car.hidden and car.animation then
+  if not car.hidden and car.animation and not NO_COMBAT[name] then
     local ap = attack_of(car)
     local body = red_layers(car.animation)
     if ap and body then
@@ -128,7 +170,25 @@ for name, car in pairs(data.raw.car) do
       unit.vision_distance = math.max(30, (ap.range or 20) + 10)
       unit.has_belt_immunity = true
       unit.working_sound = car.working_sound
-      list[#list + 1] = {name = unit.name, kind = "unit", source = name, cat = ap.ammo_category,
+      -- Flugzeuge (z. B. Mod „Aircraft“: Fahrzeuge ohne Kollisionsebene) fliegen wie die Kampfdrohnen: Kollisionsebene
+      -- nh_drone (nur untereinander) → über Wasser, Klippen, Mauern und Gebäude hinweg; schneller.
+      local air = car.collision_mask and not next(car.collision_mask.layers or {})
+      if air then
+        -- Hauptwaffe Maschinengewehr: feste Munition (panzerbrechend) und höchstens 10 Schuss/s – vorher kam zufällig
+        -- Uran-Munition mit 20 Schuss/s (ein Geschütz in 1 s weg).
+        if ap.ammo_category == "bullet" and data.raw.ammo["piercing-rounds-magazine"] then
+          local t = data.raw.ammo["piercing-rounds-magazine"].ammo_type
+          ap.ammo_type = table.deepcopy(t[1] or t)
+          ap.cooldown = math.max(ap.cooldown or 6, 6)
+          -- User 2026-12-04: „MG bisschen zu stark“ → halber Schaden (Munitionsverbrauch bleibt)
+          ap.damage_modifier = 0.5
+        end
+        NH_AIR_WEAPONS[unit.name] = second_weapon(car)
+        unit.collision_mask = {layers = {nh_drone = true}}
+        unit.movement_speed = math.max(0.18, math.min(0.3, 0.32 - unit.max_health / 15000))
+        unit.distance_per_frame = 0.5
+      end
+      list[#list + 1] = {name = unit.name, kind = "unit", source = name, cat = ap.ammo_category, air = air or nil,
         score = unit.max_health + 20 * (ap.range or 20)}
       data:extend{unit}
     end

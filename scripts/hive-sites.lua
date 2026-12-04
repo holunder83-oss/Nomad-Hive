@@ -33,6 +33,9 @@ local function def_of(parent)
   return config.SITES[parent] or config.SITES[sites.planet_of(parent)] or config.SITES.default
 end
 
+-- Stärke-Stufe eines Hive-Orts (tier_bonus der Basis)
+function sites.bonus(parent) return def_of(parent).tier_bonus or 0 end
+
 function sites.is_mother(parent)
   for _, m in pairs(config.MOTHERS) do if m == parent then return true end end
   return false
@@ -399,7 +402,9 @@ local function defend(parent, site)
   local home = (site.no_land or 60)
   for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE,
     area = {{at.x - home, at.y - home}, {at.x + home, at.y + home}}}) do
-    units[#units + 1] = u
+    -- Zerstörtrupps (scripts/counter-strike.lua) laufen schon allein zum Schützen – nicht in die langsame Gruppe holen
+    local busy = storage.nh_counter_units and storage.nh_counter_units[u.unit_number]
+    if not (busy and busy > game.tick) then units[#units + 1] = u end
   end
   if #units == 0 then return end
   local group = surface.create_unit_group{position = units[1].position, force = config.FORCE}

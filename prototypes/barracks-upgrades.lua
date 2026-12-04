@@ -5,6 +5,8 @@
 --                   nh-ally-barracks-m1..m4 (gleiches Item, Skript tauscht alle Kasernen der Force aus)
 --   Produktivität:  nh-ally-productivity-1..5, je +10 % auf alle Ausbildungs-Rezepte (change-recipe-productivity)
 --   Qualität:       nh-ally-quality-1..5, je +5 % Qualität (local_effect, wie ein Qualitätsmodul)
+--   Kapazität:      nh-ally-capacity-1..5, je +5 Truppen je Kaserne (25 → 50, scripts/allies.lua cap_of)
+--   Stellplätze:    nh-ally-airport-slots-1..2, je +1 Flugzeug je Flughafen (1 → 3), nur mit Flughafen
 -- Alle brauchen Hive-Wissenschaft (Entscheidung des Users: alle Nomad-Hive-Upgrades).
 
 local T = require("prototypes.tech-icons")
@@ -51,7 +53,12 @@ local BARRACKS = table.deepcopy(base.icons or {{icon = base.icon, icon_size = ba
 for _, i in pairs(BARRACKS) do i.scale = (i.scale or 1) * 2 * (64 / (i.icon_size or 64)) end
 
 local MODULE = "__base__/graphics/icons/speed-module.png"
+local AIRPORT = data.raw["assembling-machine"]["nh-ally-airport"]
 local function icon(kind)
+  if kind == "airport-slots" then
+    return T.with(T.big("__nomad-hive__/graphics/cma/icons/signal-mast-mk2-tech.png"), "capacity")
+  end
+  if kind == "capacity" then return T.with(BARRACKS, "capacity") end
   if kind == "modules" then
     local out = table.deepcopy(BARRACKS)
     out[#out + 1] = {icon = MODULE, icon_size = 64, scale = 0.7, shift = {-40, 40}}
@@ -88,7 +95,13 @@ local LINES = {
     packs = {RGB, RGB, RGBP, RGBP, RGBPU}},
   quality = {levels = 5, first = {"nh-ally-barracks", "quality-module"}, counts = {300, 500, 800, 1200, 1800},
     packs = {RGB, RGB, RGBP, RGBP, RGBPU}},
+  capacity = {levels = 5, first = {"nh-ally-barracks", "nh-hive-analysis"}, counts = {150, 300, 500, 800, 1200},
+    packs = {RG, RGBM, RGBM, RGBP, RGBPU}},
 }
+if AIRPORT then
+  LINES["airport-slots"] = {levels = 2, first = {"nh-ally-airport", "nh-hive-analysis"}, counts = {400, 1000},
+    packs = {RGBM, RGBP}}
+end
 
 local techs = {}
 for kind, line in pairs(LINES) do

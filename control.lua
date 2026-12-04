@@ -17,6 +17,8 @@ local invasions = require("scripts.invasions")
 local windows = require("scripts.windows")
 local power = require("scripts.hive-power")
 local allies = require("scripts.allies")
+local air_weapons = require("scripts.air-weapons")
+local counter = require("scripts.counter-strike")
 local hiveweapons = require("scripts.hive-weapons")
 local vaultgui = require("scripts.vault-gui")
 local missions_mod = require("scripts.missions")
@@ -109,6 +111,8 @@ script.on_event(defines.events.on_script_trigger_effect, function(event)
 end)
 -- Schadens-Ereignisse beim Messen aufsummieren (dmg_prof/dmg_count oben bei timed).
 script.on_event(defines.events.on_entity_damaged, function(event)
+  counter.on_damaged(event)
+  air_weapons.on_damaged(event)
   if not storage.nh_prof then return combat.on_damaged(event) end
   local p = helpers.create_profiler()
   combat.on_damaged(event)
@@ -383,8 +387,27 @@ remote.add_interface("nomad-hive", {
   profile = function(on) storage.nh_prof = on or nil end,
   -- Alle Kasernen der Force füllen: remote.call("nomad-hive", "fill_barracks", force_name, item?)
   fill_barracks = function(force, item) return allies.fill(game.forces[force or "player"], item) end,
+  -- Zerstörtrupp sofort gegen eine Entität (Test): counter_strike(entity, x, y)
+  counter_strike = function(shooter, x, y) return counter.strike(shooter.surface, shooter, {x = x, y = y}) end,
   -- Diagnose: Kasernen einer Force (Besatzung, Truppen, Ausgang, Grenzen)
   ally_debug = function(force) return allies.debug(game.forces[force or "player"]) end,
+  -- Munition eigener Flugzeuge (Test): {name, mg, sec, rearm, x, y}
+  ally_air = function(force)
+    local out = {}
+    for id, u in pairs((storage.nh_allies or {}).units or {}) do
+      local a = u.entity.valid and air_weapons.ammo(u.entity)
+      if a and u.entity.force.name == (force or "player") then
+        out[#out + 1] = {name = u.entity.name, mg = a.mg, sec = a.sec, rearm = u.rearm or false,
+          mg_item = a.mg_item, mg_mult = a.mg_mult, sec_item = a.sec_item,
+          x = u.entity.position.x, y = u.entity.position.y}
+      end
+    end
+    return out
+  end,
+  -- Test: Truppenarten der Leiste auf einer Oberfläche
+  ally_groups = function(force, surface)
+    return allies.groups(game.forces[force or "player"], type(surface) == "string" and game.surfaces[surface] or surface)
+  end,
   -- Tests: Beute fliegen lassen / im Orbit warten lassen (scripts/loot-fly.lua)
   loot_fly = function(target, items, side) return lootfly.send(target, items, nil, side) end,
   loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,

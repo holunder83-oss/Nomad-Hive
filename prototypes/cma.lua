@@ -12,7 +12,8 @@ local cma = {}
 
 local PATH = "__nomad-hive__/graphics/cma/"
 -- Gezeichnete Größe in Feldern (laut CMA-README)
-local NATIVE = {["field-emitter"] = 3, ["capacitor-bank"] = 2, ["orbital-receiver"] = 4, ["logistics-hub"] = 4}
+local NATIVE = {["field-emitter"] = 3, ["capacitor-bank"] = 2, ["orbital-receiver"] = 4, ["logistics-hub"] = 4,
+  ["signal-mast"] = 3}
 
 function cma.machine(name, opts)
   local all = require("prototypes.cma-sprites." .. name)

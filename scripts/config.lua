@@ -246,7 +246,14 @@ local config = {
     age_max = 3},  -- höchstens +3 Stufen durch das Alter (sonst nach einem Tag nur noch Riesenschiffe),
   -- Eigene Truppen des Spielers (scripts/allies.lua): Einheiten je Kaserne (am Boden aktiv, im All Besatzung)
   -- und je Force, Wachradius um die Kaserne, ab dieser Entfernung (Felder) geht eine Einheit ohne Feind heim.
-  ALLIES = {capacity = 25, per_force = 300, guard = 80, home_radius = 12, recall = 150},
+  -- capacity/capacity_step: Kaserne 25, +5 je Stufe nh-ally-capacity-n; airport: Flugzeuge je Flughafen (+1 je Stufe
+  -- nh-ally-airport-slots-n).
+  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, per_force = 300, guard = 80, home_radius = 12, recall = 150},
+  -- Munition eigener Flugzeuge (User, 2026-12-04: „begrenzte Munition, zurück zum Nachladen“): MG-Schuss und Zweitwaffe
+  -- je Kategorie; leer → zurück zum Flughafen, dort je Sekunde `mg_per_second` Magazine (10 Schuss) und
+  -- `sec_per_second` Zweitwaffen-Munition aus dem Eingang des Flughafens.
+  AIR_AMMO = {mg = 200, rocket = 12, flamethrower = 6, ["cannon-shell"] = 8, mg_per_second = 2, sec_per_second = 1,
+    dock = 10},
   -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
   -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
   DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 80},
@@ -270,6 +277,12 @@ local config = {
   -- Hive-Fahrzeuge (scripts/hive-vehicles.lua): Stärke-Bänder je tier_bonus (Anteil der nach Stärke sortierten
   -- Liste), Spinnen ab spider_min_bonus. Chance je Kapsel auf eine Fahrzeugkapsel, Fahrzeuge je Vorposten-Landung
   -- (zusätzlich), Chance je Vorposten-Welle, Wachen je Basis (+ tier_bonus), Abstand der Spinnen zum Ziel.
+  -- Zerstörtrupp gegen Fernbeschuss (User, 2026-12-04: „Artillerie-Schiff mit Langstrecken-Artillerie → vom Außenposten
+  -- oder Hive ein Zerstörtrupp, Flugzeug und alles, der den Angreifer angreift“): Hive-Gebäude getroffen von Artillerie
+  -- oder aus mehr als `min_range` Feldern → Trupp aus der Basis/dem Vorposten gegen den Schützen. Je Oberfläche höchstens
+  -- alle `cooldown` Ticks. Größe: Grundwert + je Stärke-Stufe (tier_bonus).
+  COUNTER = {min_range = 60, cooldown = 3 * 60 * 60, soldiers = 4, soldiers_per_tier = 2, drones = 2, drones_per_tier = 1,
+    vehicles = 1, vehicles_per_tier = 1, aircraft = 1, aircraft_per_two_tiers = 1, max_bonus = 4},
   VEHICLES = {
     bands = {[0] = {0, 0.4}, [1] = {0, 0.6}, [2] = {0.2, 0.85}, [3] = {0.4, 1}, [4] = {0.6, 1}},
     spider_min_bonus = 2,

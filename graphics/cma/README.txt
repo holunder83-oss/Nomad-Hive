@@ -10,4 +10,5 @@ Verwendet:
   capacitor-bank mk3         -> Schild-Kondensator
   orbital-receiver mk2       -> Satelliten-Silo
   logistics-hub mk1          -> Truppen-Kaserne
+  signal-mast mk2            -> Flughafen
 Sprite-Tabellen (Groessen, Frames, Verschiebungen): prototypes/cma-sprites/

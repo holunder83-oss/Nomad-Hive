@@ -4,6 +4,7 @@
 -- Munition und Brennstoff füllt das Skript nach. Mit `home` bleiben sie an der Leine (Wachen einer Hive-Basis).
 
 local config = require("scripts.config")
+local air = require("scripts.air-weapons")
 
 local veh = {}
 
@@ -49,6 +50,18 @@ function veh.pick(bonus, style)
   local n = #pool
   if n == 0 then return nil end
   local band = cfg.bands[math.min(bonus, #cfg.bands - 1)] or cfg.bands[#cfg.bands - 1]
+  local lo = math.max(1, math.ceil(n * band[1]))
+  local hi = math.max(lo, math.ceil(n * band[2]))
+  return pool[math.random(lo, hi)]
+end
+
+-- Ein Flugzeug passend zur Stärke (mod-data-Eintrag air = true), nil ohne Flugzeug-Mod.
+function veh.pick_air(bonus)
+  local pool = {}
+  for _, v in ipairs(list()) do if v.air then pool[#pool + 1] = v end end
+  local n = #pool
+  if n == 0 then return nil end
+  local band = config.VEHICLES.bands[math.min(bonus, 4)] or {0, 1}
   local lo = math.max(1, math.ceil(n * band[1]))
   local hi = math.max(lo, math.ceil(n * band[2]))
   return pool[math.random(lo, hi)]
@@ -114,6 +127,7 @@ function veh.spawn(surface, pos, v, home, leash)
     spiders()[#spiders() + 1] = {entity = e, home = home, leash = leash}
     return e, false
   end
+  air.track(e)
   return e, true
 end
 

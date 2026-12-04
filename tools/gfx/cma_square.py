@@ -24,6 +24,7 @@ SETS = [
     ("field-emitter", "mk2-north"),
     ("capacitor-bank", "mk1"),
     ("capacitor-bank", "mk3"),
+    ("signal-mast", "mk2"),
 ]
 ALPHA = 40    # ab dieser Deckkraft zählt ein Pixel als Inhalt
 PLATE = 0.85  # Zeilen ab diesem Anteil der größten Breite gehören zur Bodenplatte

@@ -6,4 +6,5 @@ return {
   ["field-emitter/mk2-north"] = {scale = 0.172043, main = {width = 190, height = 220, frame_count = 32, line_length = 8, shift = {0, -0.077277}}, idle = {width = 190, height = 220, shift = {0, -0.077277}}, shadow = {width = 252, height = 211, shift = {0.166667, 0.260073}}},
   ["capacitor-bank/mk1"] = {scale = 0.258065, main = {width = 128, height = 185, frame_count = 24, line_length = 8, shift = {0, -0.220699}}, idle = {width = 128, height = 185, shift = {0, -0.220699}}, shadow = {width = 178, height = 168, shift = {0.201613, 0.179301}}},
   ["capacitor-bank/mk3"] = {scale = 0.258065, main = {width = 128, height = 204, frame_count = 24, line_length = 8, shift = {0, -0.28853}}, idle = {width = 128, height = 204, shift = {0, -0.28853}}, shadow = {width = 186, height = 132, shift = {0.233871, 0.033692}}},
+  ["signal-mast/mk2"] = {scale = 0.172043, main = {width = 190, height = 278, frame_count = 64, line_length = 8, shift = {0, -0.222837}}, idle = {width = 190, height = 278, shift = {0, -0.222837}}, shadow = {width = 246, height = 247, shift = {0.150538, 0.165222}}},
 }

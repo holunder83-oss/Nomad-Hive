@@ -3,6 +3,7 @@
 -- Einheit neben der Kaserne, auf Plattformen die Besatzung (steigt bei der T.H.U.D-Landung aus). Einheiten bewachen ihre Kaserne: Hive-Feinde (alles Militaerische) und angreifende Beisser
 -- (nur Einheiten, keine Nester) im Umkreis `guard` werden angegriffen, danach geht es heim.
 local config = require("scripts.config")
+local air = require("scripts.air-weapons")
 
 local allies = {}
 
@@ -25,6 +26,9 @@ local function units_of()
     for name in pairs(items_in("nh-ally-vehicles")) do
       if prototypes.entity[name] then UNIT_OF[name] = name end
     end
+    for name in pairs(items_in("nh-ally-aircraft")) do
+      if prototypes.entity[name] then UNIT_OF[name] = name end
+    end
     for name in pairs(items_in("nh-ally-droids")) do
       local unit = name:sub(7)
       if prototypes.entity[unit] then
@@ -37,29 +41,64 @@ local function units_of()
   return UNIT_OF
 end
 
--- Truppenart einer Einheit (für die Leiste): soldier, drone, vehicle, droid.
+-- Truppenart einer Einheit (für die Leiste): soldier, drone, vehicle, droid, air (Flugzeuge aus dem Flughafen).
 function allies.kind_of(name)
   if name == "nh-ally-soldier" then return "soldier" end
   if name == "nh-ally-drone" then return "drone" end
+  if name:sub(1, 6) == "nh-aa-" then return "air" end
   if name:sub(1, 6) == "nh-av-" then return "vehicle" end
   if name:sub(1, 6) == "nh-ad-" then return "droid" end  -- Ausbildungs-Item eines Droiden (Besatzung)
   units_of()
   if DROID[name] then return "droid" end
 end
-allies.KINDS = {"soldier", "drone", "vehicle", "droid"}
+allies.KINDS = {"soldier", "drone", "vehicle", "air", "droid"}
 local HIVE_TYPES = {"unit", "unit-spawner", "turret", "ammo-turret", "electric-turret", "fluid-turret", "car",
   "spider-vehicle", "artillery-turret", "electric-energy-interface"}
 local BITER_TYPES = {"unit"}
 
 local function cfg() return config.ALLIES end
 
+-- Stufe einer Upgrade-Reihe (nh-ally-<kind>-1..n) für eine Force.
+local function level(force, kind, max)
+  local n = 0
+  for i = 1, max do
+    local t = force.technologies["nh-ally-" .. kind .. "-" .. i]
+    if t and t.researched then n = i else break end
+  end
+  return n
+end
+allies.level = level
+
+-- Kapazität eines Gebäudes (User, 2026-12-04): Kaserne 25, +5 je Stufe „Kaserne: Kapazität“ (nh-ally-capacity-1..5,
+-- höchstens 50); Flughafen 1 Flugzeug, +1 je Stufe „Flughafen: Stellplätze“ (nh-ally-airport-slots-1..2, höchstens 3).
+local function cap_of(e)
+  local c = cfg()
+  if e.name == "nh-ally-airport" then
+    return c.airport + level(e.force, "airport-slots", 2)
+  end
+  return c.capacity + c.capacity_step * level(e.force, "capacity", 5)
+end
+allies.capacity = cap_of
+
 -- Kasernen-Stufen (prototypes/barracks-upgrades.lua): Grundform ohne Modulplätze, -m1..-m4 mit 1–4 Plätzen.
 local BARRACKS_NAMES = {"nh-ally-barracks", "nh-ally-barracks-m1", "nh-ally-barracks-m2", "nh-ally-barracks-m3",
   "nh-ally-barracks-m4"}
 local IS_BARRACKS = {}
 for _, n in pairs(BARRACKS_NAMES) do IS_BARRACKS[n] = true end
+-- Flughafen (User, 2026-12-04, Flugzeuge aus „Aircraft“): verhält sich wie eine Kaserne (Besatzung, Landung, Leiste),
+-- bildet aber nur Flugzeug-Truppen (nh-aa-*) aus und hat eine kleine Kapazität.
+local AIRPORT = "nh-ally-airport"
+BARRACKS_NAMES[#BARRACKS_NAMES + 1] = AIRPORT
+IS_BARRACKS[AIRPORT] = true
+allies.AIRPORT = AIRPORT
 allies.BARRACKS_NAMES = BARRACKS_NAMES
 allies.IS_BARRACKS = IS_BARRACKS
+
+-- Passt eine Truppe (Ausbildungs-Item) in dieses Gebäude? Flugzeuge nur in den Flughafen, alles andere nur in Kasernen.
+local function fits(e, item)
+  return (e.name == AIRPORT) == (item:sub(1, 6) == "nh-aa-")
+end
+allies.fits = fits
 
 local function state()
   storage.nh_allies = storage.nh_allies or {}
@@ -130,10 +169,13 @@ function allies.sync_vehicle_recipes(force)
   local md = prototypes.mod_data["nh-ally-vehicle-tech"]
   if not (md and force and force.valid) then return end
   local base = force.technologies["nh-ally-vehicles"]
-  local base_done = base and base.researched
+  local airport = force.technologies["nh-ally-airport"]
   for recipe, tech in pairs(md.data) do
     local r = force.recipes[recipe]
     if r then
+      -- Flugzeuge (nh-aa-*) gehören zur Forschung „Flughafen“, alle anderen zu „Fahrzeug-Truppen“
+      local b = recipe:sub(1, 6) == "nh-aa-" and airport or base
+      local base_done = b and b.researched
       local t = tech and force.technologies[tech]
       r.enabled = base_done and (not tech or not t or t.researched) or false
     end
@@ -258,6 +300,7 @@ local function spawn(s, id, b, unit, radius, quality)
   local ent = surface.create_entity{name = unit, position = pos, force = e.force,
     quality = quality and prototypes.quality[quality] and quality or nil}
   if not ent then return false end
+  air.track(ent)
   s.units[ent.unit_number] = {entity = ent, home = home, barracks = id}
   b.units[ent.unit_number] = true
   return true
@@ -269,6 +312,7 @@ end
 local function release(s, id, b)
   local e = b.entity
   local c = cfg()
+  local cap = cap_of(e)
   b.garrison = b.garrison or {}
   local out = e.get_output_inventory()
   -- Im All oder eingestiegen (Befehl „Einsteigen“): fertige Items in die Besatzung, niemand steigt aus.
@@ -276,7 +320,7 @@ local function release(s, id, b)
     if out and not out.is_empty() then
       local units = units_of()
       for _, it in pairs(out.get_contents()) do
-        local room = c.capacity - garrison_count(b)
+        local room = cap - garrison_count(b)
         local n = math.min(it.count, room)
         if units[it.name] and n > 0 then
           n = out.remove{name = it.name, quality = it.quality, count = n}
@@ -288,8 +332,8 @@ local function release(s, id, b)
       end
     end
     local n = garrison_count(b)
-    e.custom_status = {diode = n >= c.capacity and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
-      label = {"nomad-hive.ally-garrison", n, c.capacity}}
+    e.custom_status = {diode = n >= cap and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
+      label = {"nomad-hive.ally-garrison", n, cap}}
     return
   end
   -- Gelandetes Schiff: erst klären, ob es einen Weg nach draußen gibt (Rampe oder nicht)
@@ -330,7 +374,7 @@ local function release(s, id, b)
     for _, it in pairs(out.get_contents()) do
       local unit = units[it.name]
       local have = unit and it.count or 0
-      while have > 0 and table_size(b.units) < c.capacity and count_force(s, e.force) < c.per_force do
+      while have > 0 and table_size(b.units) < cap and count_force(s, e.force) < c.per_force do
         if not spawn(s, id, b, unit, 10, it.quality) then break end
         out.remove{name = it.name, quality = it.quality, count = 1}
         have = have - 1
@@ -338,8 +382,12 @@ local function release(s, id, b)
     end
   end
   local n = table_size(b.units)
-  e.custom_status = {diode = n >= c.capacity and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
-    label = {"nomad-hive.ally-active", n, c.capacity}}
+  e.custom_status = {diode = n >= cap and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
+    label = {"nomad-hive.ally-active", n, cap}}
+  -- Flughafen: Flugzeuge warten auf Munition (scripts/air-weapons.lua setzt need_ammo)
+  if b.need_ammo and b.need_ammo + 120 >= game.tick then
+    e.custom_status = {diode = defines.entity_status_diode.red, label = {"nomad-hive.ally-airport-no-ammo"}}
+  end
 end
 
 -- T.H.U.D-Landung/-Start kopiert die Kaserne (on_entity_cloned): Besatzung geht mit auf die Kopie.
@@ -378,8 +426,8 @@ function allies.on_cloned(event)
     table.sort(list, function(a, b) return a.rank < b.rank end)
     local n = 0
     for _, x in ipairs(list) do
-      if garrison_count(entry) >= c.capacity then break end
-      if x.rank < 2 or not old then
+      if garrison_count(entry) >= cap_of(dst) then break end
+      if (x.rank < 2 or not old) and fits(dst, ITEM_OF[x.u.entity.name]) then
         local ent = x.u.entity
         local k = gkey(ITEM_OF[ent.name], ent.quality and ent.quality.name)
         entry.garrison[k] = (entry.garrison[k] or 0) + 1
@@ -472,7 +520,7 @@ local function guard(s, b)
   for id in pairs(b.units) do
     local u = s.units[id]
     local ent = u and u.entity
-    if ent and ent.valid and not u.order then
+    if ent and ent.valid and not u.order and not u.rearm then
       local cmd = ent.commandable
       if target then
         if u.target ~= target or idle(cmd) then
@@ -491,34 +539,47 @@ local function guard(s, b)
 end
 
 -- ===== Befehle aus der Truppen-Leiste (scripts/ally-bar.lua) =====
--- u.order = {kind = "attack" | "patrol" | "hold" | "follow" | "board", points = {...}, idx, pos, player}
+-- u.order = {kind = "attack" | "patrol" | "hold" | "stop" | "follow" | "board", points = {...}, idx, pos, player}
 -- Angriff: Wegpunkte nacheinander (Gebiet angreifen), danach Halten am letzten Punkt. Patrouille: Start + Punkte im
 -- Kreis. Halten: bleibt am Ort (schiesst, kehrt nach Verfolgung zurueck). Folgen: hinter der Spielfigur her.
 -- Einsteigen: zur Kaserne laufen und in die Besatzung. Ohne order bewachen die Einheiten ihre Kaserne.
 
 -- Schluessel einer Einheit fuer die Auswahl: ihre Truppenart (User: „unten die Truppenarten statt der Kasernen“).
-local function group_key(s, u)
-  return allies.kind_of(u.entity.name) or "soldier"
+-- Truppenart einer Einheit für die Leiste (User 2026-12-04: „Knopf je einzelner Truppenart“): das Ausbildungs-Item
+-- (nh-ally-soldier, nh-av-tank, nh-ad-droid-rifle …) – dasselbe wie in der Besatzung, so passen Draußen und An Bord
+-- zusammen. Einheiten ohne Item (sollte es nicht geben) unter ihrem eigenen Namen.
+local function type_key(name)
+  units_of()
+  return ITEM_OF[name] or name
 end
+allies.type_key = type_key
 
--- Einheiten der Auswahl `sel` ({soldier = true, drone = true, vehicle = true} oder {all = true}) auf `surface`.
+-- Einheiten der Auswahl `sel` ({[item] = true, …} oder {all = true}) auf `surface`.
 function allies.selected_units(force, surface, sel)
   local s = state()
   local out = {}
   for _, u in pairs(s.units) do
     local ent = u.entity
-    if ent.valid and ent.force == force and ent.surface == surface and (sel.all or sel[group_key(s, u)]) then
+    if ent.valid and ent.force == force and ent.surface == surface and (sel.all or sel[type_key(ent.name)]) then
       out[#out + 1] = u
     end
   end
   return out
 end
 
--- Gruppen fuer die Leiste: je Truppenart (draussen, an Bord) auf `surface`, dazu die Zahl der Kasernen dort.
+-- Arten für die Leiste auf `surface`: {type, kind, units (draußen), garrison (an Bord)}, sortiert nach Gruppe
+-- (allies.KINDS) und Name; dazu die Zahl der Kasernen dort und ob eine davon „eingestiegen“ ist.
 function allies.groups(force, surface)
   local s = state()
   local by = {}
-  for _, k in ipairs(allies.KINDS) do by[k] = {kind = k, units = 0, garrison = 0} end
+  local function entry(t)
+    local g = by[t]
+    if not g then
+      g = {type = t, kind = allies.kind_of(t) or "soldier", units = 0, garrison = 0}
+      by[t] = g
+    end
+    return g
+  end
   local barracks, boarded = 0, false
   for _, b in pairs(s.barracks) do
     local e = b.entity
@@ -526,23 +587,29 @@ function allies.groups(force, surface)
       barracks = barracks + 1
       if b.boarded then boarded = true end
       for gk, n in pairs(b.garrison or {}) do
-        local k = allies.kind_of((gsplit(gk)))
-        if k then by[k].garrison = by[k].garrison + n end
+        if n > 0 then
+          local g = entry((gsplit(gk)))
+          g.garrison = g.garrison + n
+        end
       end
     end
   end
   for _, u in pairs(s.units) do
     local ent = u.entity
     if ent.valid and ent.force == force and ent.surface == surface then
-      local k = group_key(s, u)
-      by[k].units = by[k].units + 1
+      local g = entry(type_key(ent.name))
+      g.units = g.units + 1
     end
   end
+  local order = {}
+  for i, k in ipairs(allies.KINDS) do order[k] = i end
   local groups = {}
-  for _, k in ipairs(allies.KINDS) do
-    local g = by[k]
-    if g.units > 0 or g.garrison > 0 then groups[#groups + 1] = g end
-  end
+  for _, g in pairs(by) do groups[#groups + 1] = g end
+  table.sort(groups, function(a, b)
+    local oa, ob = order[a.kind] or 9, order[b.kind] or 9
+    if oa ~= ob then return oa < ob end
+    return a.type < b.type
+  end)
   return groups, barracks, boarded
 end
 
@@ -583,7 +650,13 @@ function allies.order(player, sel, kind, pos, queue)
         attack_cmd(ent, p)
       end
     elseif kind == "hold" then
+      -- Position halten: nicht verfolgen, nur in Reichweite schießen (run_orders)
       u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+      u.hold_target = nil
+      ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+    elseif kind == "stop" then
+      -- Stopp: alles abbrechen, hier stehen bleiben; wehrt sich (verfolgt kurz) und kommt dann hierher zurück
+      u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}}
       ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.by_enemy}
     elseif kind == "follow" then
       u.order = {kind = "follow", player = player.index, slot = i, n = n}
@@ -621,22 +694,57 @@ local function unit_reach(ent)
 end
 
 -- Jede Sekunde: laufende Befehle weiterfuehren.
+-- Reichweite einer Einheit (Angriff), gemerkt je Name.
+local RANGE = {}
+local function unit_range(ent)
+  local r = RANGE[ent.name]
+  if not r then
+    local ap = ent.prototype.attack_parameters
+    r = ap and ap.range or 15
+    RANGE[ent.name] = r
+  end
+  return r
+end
+
+-- Position halten (User 2026-12-04): Feind in Reichweite → genau diesen angreifen ohne Ablenkung (steht schon in
+-- Reichweite, läuft also nicht los); sonst zurück auf den Punkt (abgedrängt) bzw. stehen bleiben.
+local function hold_tick(u, ent, cmd, o)
+  local enemy = ent.surface.find_nearest_enemy{position = ent.position, max_distance = unit_range(ent), force = ent.force}
+  if enemy then
+    if u.hold_target ~= enemy or idle(cmd) then
+      u.hold_target = enemy
+      cmd.set_command{type = defines.command.attack, target = enemy, distraction = defines.distraction.none}
+    end
+    return
+  end
+  if u.hold_target then
+    u.hold_target = nil
+    cmd.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+  end
+  if not near(ent.position, o.pos, 1.5) and (idle(cmd) or (cmd.command and cmd.command.type == defines.command.stop))
+    and may_retry(u) then
+    go(ent, {type = defines.command.go_to_location, destination = o.pos, radius = 0.5,
+      distraction = defines.distraction.none})
+  end
+end
+
 local function run_orders(s)
   for id, u in pairs(s.units) do
     local ent = u.entity
     local o = u.order
-    if o and ent.valid then
+    -- u.rearm: Flugzeug ohne Munition fliegt zum Nachladen (scripts/air-weapons.lua), Befehl ruht so lange
+    if o and ent.valid and not u.rearm then
       local cmd = ent.commandable
       if o.kind == "attack" or o.kind == "patrol" then
         local p = o.points[o.idx]
         if not p then
-          u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+          u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}}
         elseif near(ent.position, p, 6)
           and not ent.surface.find_nearest_enemy{position = ent.position, max_distance = 18, force = ent.force} then
           -- Am Punkt und kein Feind mehr in der Nähe: weiter (Gebiet angreifen endet nicht von selbst).
           o.idx = o.idx + 1
           if o.idx > #o.points then
-            if o.kind == "patrol" then o.idx = 1 else u.order = {kind = "hold", pos = p} end
+            if o.kind == "patrol" then o.idx = 1 else u.order = {kind = "stop", pos = p} end
           end
           u.issued = nil
         elseif u.issued ~= o.idx or (idle(cmd) and may_retry(u)) then
@@ -644,6 +752,8 @@ local function run_orders(s)
           attack_cmd(ent, p)
         end
       elseif o.kind == "hold" then
+        hold_tick(u, ent, cmd, o)
+      elseif o.kind == "stop" then
         if idle(cmd) and not near(ent.position, o.pos, 6) and may_retry(u) then
           go(ent, {type = defines.command.go_to_location, destination = o.pos, radius = 2,
             distraction = defines.distraction.by_enemy})
@@ -652,7 +762,7 @@ local function run_orders(s)
         local pl = game.get_player(o.player)
         local ch = pl and pl.character
         if not (ch and ch.valid and ch.surface == ent.surface) then
-          u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+          u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}}
         elseif not near(ent.position, ch.position, 8) and (idle(cmd) or (u.issued or 0) + 180 < game.tick) then
           u.issued = game.tick
           go(ent, {type = defines.command.go_to_location, destination = spread(ch.position, o.slot, o.n),
@@ -688,17 +798,6 @@ local function run_orders(s)
   end
 end
 
--- Aus control.lua jede Sekunde.
--- Stufe einer Upgrade-Reihe (nh-ally-<kind>-1..n) für eine Force.
-local function level(force, kind, max)
-  local n = 0
-  for i = 1, max do
-    local t = force.technologies["nh-ally-" .. kind .. "-" .. i]
-    if t and t.researched then n = i else break end
-  end
-  return n
-end
-allies.level = level
 
 -- Modulplätze (Forschung nh-ally-modules-n): Kasernen der Force gegen die passende Stufe tauschen (fast_replace
 -- behält Rezept, Module, Ein- und Ausgang; Besatzung, Nummer und Truppen ziehen im Skript mit). `only` = nur diese.
@@ -717,7 +816,7 @@ function allies.sync_barracks(force, only)
   end
   for _, b in pairs(list) do
     local e = b.entity
-    if e.valid and e.name ~= want then
+    if e.valid and e.name ~= want and e.name ~= AIRPORT then
       local old_id = e.unit_number
       local ok, new = pcall(e.surface.create_entity, {name = want, position = e.position, direction = e.direction,
         force = e.force, quality = e.quality, fast_replace = true, spill = true, create_build_effect_smoke = false})
@@ -779,7 +878,7 @@ function allies.evacuate(surface)
   end
   local function board(r, k)
     for _, b in ipairs(r.orbit) do
-      if garrison_count(b) < c.capacity then
+      if garrison_count(b) < cap_of(b.entity) and fits(b.entity, (gsplit(k))) then
         b.garrison[k] = (b.garrison[k] or 0) + 1
         r.saved = r.saved + 1
         return
@@ -833,7 +932,7 @@ function allies.debug(force)
     if e.valid and e.force == force then
       local out_inv = e.get_output_inventory()
       out.barracks[#out.barracks + 1] = {id = id, unit_number = e.unit_number, name = e.name, surface = e.surface.name,
-        platform = e.surface.platform ~= nil, boarded = b.boarded, garrison = b.garrison, units = table_size(b.units),
+        platform = e.surface.platform ~= nil, boarded = b.boarded, name = e.name, cap = cap_of(e), garrison = b.garrison, units = table_size(b.units),
         output = out_inv and out_inv.get_contents(), status = e.status, pos = e.position}
     end
   end
@@ -842,6 +941,7 @@ end
 
 function allies.tick(tick)
   local s = state()
+  air.tick(tick, s)
   if s.reboarded then
     for index, r in pairs(s.reboarded) do
       local f = game.forces[index]
@@ -945,7 +1045,6 @@ end
 function allies.fill(force, item)
   local s = state()
   rescan(s, true)
-  local cap = cfg().capacity
   local added = 0
   for _, b in pairs(s.barracks) do
     local e = b.entity
@@ -955,9 +1054,10 @@ function allies.fill(force, item)
         local r = e.get_recipe()
         it = r and r.products[1] and r.products[1].name or "nh-ally-soldier"
       end
-      if units_of()[it] then
+      if not fits(e, it) then it = nil end
+      if it and units_of()[it] then
         b.garrison = b.garrison or {}
-        local room = cap - garrison_count(b) - (e.surface.platform and 0 or table_size(b.units))
+        local room = cap_of(e) - garrison_count(b) - (e.surface.platform and 0 or table_size(b.units))
         if room > 0 then
           b.garrison[it] = (b.garrison[it] or 0) + room
           added = added + room

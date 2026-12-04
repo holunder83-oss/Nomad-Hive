@@ -1,16 +1,18 @@
 -- Truppen-Leiste (User, 2026-11-30: „Markieren ist mühsam – feste Knöpfe über der Hotbar für die Truppen/Kasernen“,
 -- „Angriff, Halten, Patrouille, Umschalt-Klick für weitere Befehle wie AoE4“).
 -- Kleine Leiste links neben der Hotbar, nur wenn die Force auf dieser Oberfläche Kasernen oder Truppen hat:
---   oben  je Truppenart ein Knopf (Soldaten, Drohnen, Fahrzeuge), „Alle“ – Klick wählt, Umschalt-Klick ergänzt
+--   oben  „Alle“, darunter je einzelner Truppenart ein Knopf (User 2026-12-04: Soldat, Panzer, Gewehr-Droide …), in
+--         Reihen nach Gruppe (Soldaten/Drohnen, Fahrzeuge, Droiden) – Klick wählt, Umschalt-Klick ergänzt
 --   unten Befehle: Angriff / Patrouille (danach ein Klick in Welt oder Karte, Umschalt-Klick = weiterer Wegpunkt,
---         Rechtsklick = fertig), Halten, Folgen, Wache, Einsteigen/Aussteigen (sofort).
+--         Rechtsklick = fertig), Halten (Position, nur in Reichweite schießen), Stopp, Folgen, Wache,
+--         Einsteigen/Aussteigen (sofort).
 local allies = require("scripts.allies")
 
 local bar = {}
 
 local NAME = "nh_ally_bar"
 local CLICK_KINDS = {attack = true, patrol = true}
-local COMMANDS = {"attack", "patrol", "hold", "follow", "guard", "board", "unboard"}
+local COMMANDS = {"attack", "patrol", "hold", "stop", "follow", "guard", "board", "unboard"}
 
 local function pstate(index)
   storage.nh_bar = storage.nh_bar or {}
@@ -28,70 +30,94 @@ end
 -- Standardplatz: links neben der Hotbar, unten bündig (User: „die Leiste liegt vor der Hotbar, schieb sie links
 -- daneben“). Hotbar samt Waffen-Feldern reicht etwa HOTBAR_HALF Pixel links von der Bildschirmmitte.
 local HOTBAR_HALF = 340
-local BAR_W, BAR_H = 300, 136
-local LOC_VERSION = 2  -- frühere Standardplätze (über der Hotbar) verwerfen
+local BAR_W = 300
+local PER_ROW = 6
+local LOC_VERSION = 3  -- frühere Standardplätze verwerfen (v3: Leiste mit Knopf je Truppenart ist höher)
 
-local function place(player, frame, ps)
+local function place(player, frame, ps, height)
   if ps.loc_v ~= LOC_VERSION then ps.location, ps.loc_v = nil, LOC_VERSION end
   if ps.location then frame.location = ps.location return end
   local res, scale = player.display_resolution, player.display_scale
   frame.location = {x = math.max(4, math.floor(res.width / 2 - (HOTBAR_HALF + BAR_W) * scale)),
-    y = math.floor(res.height - (BAR_H + 6) * scale)}
+    y = math.floor(res.height - (height + 6) * scale)}
 end
 
-local VALID_SEL = {all = true, soldier = true, drone = true, vehicle = true, droid = true}
-local SPRITE = {soldier = "item/nh-ally-soldier", drone = "item/nh-ally-drone"}
-local function kind_sprite(kind)
-  if SPRITE[kind] then return SPRITE[kind] end
-  if kind == "droid" then
-    return prototypes.item["droid-rifle"] and "item/droid-rifle" or "item/nh-ally-soldier"
+local function valid_sel(k)
+  return k == "all" or prototypes.item[k] ~= nil or prototypes.entity[k] ~= nil
+end
+
+local function type_sprite(t)
+  if prototypes.item[t] then return "item/" .. t end
+  if prototypes.entity[t] then return "entity/" .. t end
+  return "item/nh-ally-soldier"
+end
+
+local function type_name(t)
+  local p = prototypes.item[t] or prototypes.entity[t]
+  return p and p.localised_name or t
+end
+
+-- Reihen: je Gruppe (Soldaten/Drohnen zusammen, Fahrzeuge, Flugzeuge, Droiden) höchstens PER_ROW Knöpfe je Reihe.
+local ROW_OF = {soldier = 1, drone = 1, vehicle = 2, air = 3, droid = 4}
+local function rows_of(groups)
+  local rows, cur, cur_row = {}, nil, nil
+  for _, g in ipairs(groups) do
+    local r = ROW_OF[g.kind] or 5
+    if r ~= cur_row or #cur >= PER_ROW then
+      cur = {}
+      rows[#rows + 1] = cur
+      cur_row = r
+    end
+    cur[#cur + 1] = g
   end
-  for _, n in pairs{"nh-av-tank", "nh-av-car"} do
-    if prototypes.item[n] then return "item/" .. n end
-  end
-  return "item/car"
+  return rows
 end
 
 local function build(player, ps, groups, barracks, boarded)
   local old = player.gui.screen[NAME]
   if old then old.destroy() end
+  local rows = rows_of(groups)
   local frame = player.gui.screen.add{type = "frame", name = NAME, direction = "vertical"}
   frame.style.padding = 4
   frame.style.width = BAR_W
-  place(player, frame, ps)
+  place(player, frame, ps, 40 + #rows * 54 + 64)
 
+  -- Kopf: Griff, Kasernen, „Alle“
   local top = frame.add{type = "flow", direction = "horizontal"}
   top.style.vertical_align = "center"
   local drag = top.add{type = "empty-widget", style = "draggable_space"}
   drag.style.width = 12
-  drag.style.height = 36
+  drag.style.height = 28
   drag.drag_target = frame
-  -- Je Truppenart: Knopf (Zahl = Truppen draussen) und darunter der Name.
-  for _, g in ipairs(groups) do
-    local col = top.add{type = "flow", direction = "vertical"}
-    col.style.vertical_spacing = 0
-    col.style.horizontal_align = "center"
-    local selected = ps.sel[g.kind] and not ps.sel.all
-    col.add{type = "sprite-button", name = "nh_ab_k_" .. g.kind, sprite = kind_sprite(g.kind), number = g.units,
-      tooltip = {"nomad-hive.bar-kind-tip", {"nomad-hive.bar-kind-" .. g.kind}, g.units, g.garrison},
-      style = selected and "yellow_slot_button" or "slot_button"}
-    local l = col.add{type = "label", caption = g.garrison > 0 and {"nomad-hive.bar-kind-aboard", {"nomad-hive.bar-kind-" .. g.kind}, g.garrison}
-      or {"nomad-hive.bar-kind-" .. g.kind}}
-    l.style.font = "default-small"
-  end
-  local fill = top.add{type = "empty-widget"}
-  fill.style.horizontally_stretchable = true
-  local right = top.add{type = "flow", direction = "vertical"}
-  right.style.vertical_spacing = 0
-  right.style.horizontal_align = "right"
-  local all = right.add{type = "button", name = "nh_ab_all", caption = {"nomad-hive.bar-all"},
-    style = ps.sel.all and "green_button" or "button"}
-  all.style.minimal_width = 56
-  local info = right.add{type = "label", caption = boarded and {"nomad-hive.bar-barracks-boarded", barracks}
+  local total, aboard = 0, 0
+  for _, g in ipairs(groups) do total, aboard = total + g.units, aboard + g.garrison end
+  local info = top.add{type = "label", caption = boarded and {"nomad-hive.bar-barracks-boarded", barracks}
     or {"nomad-hive.bar-barracks", barracks}}
   info.style.font = "default-small"
+  local fill = top.add{type = "empty-widget"}
+  fill.style.horizontally_stretchable = true
+  local all = top.add{type = "button", name = "nh_ab_all", caption = {"nomad-hive.bar-all-count", total},
+    tooltip = {"nomad-hive.bar-all-tip", total, aboard}, style = ps.sel.all and "green_button" or "button"}
+  all.style.minimal_width = 70
 
-  -- Befehle in zwei Reihen (4 + 3), damit die Leiste schmal bleibt.
+  -- Je Truppenart ein Knopf (Zahl = draußen, darunter „+n“ an Bord)
+  for _, row in ipairs(rows) do
+    local flow = frame.add{type = "flow", direction = "horizontal"}
+    flow.style.horizontal_spacing = 2
+    for _, g in ipairs(row) do
+      local col = flow.add{type = "flow", direction = "vertical"}
+      col.style.vertical_spacing = 0
+      col.style.horizontal_align = "center"
+      local selected = ps.sel[g.type] and not ps.sel.all
+      col.add{type = "sprite-button", name = "nh_ab_k_" .. g.type, sprite = type_sprite(g.type), number = g.units,
+        tooltip = {"nomad-hive.bar-type-tip", type_name(g.type), g.units, g.garrison},
+        style = selected and "yellow_slot_button" or "slot_button"}
+      local l = col.add{type = "label", caption = g.garrison > 0 and {"nomad-hive.bar-type-aboard", g.garrison} or ""}
+      l.style.font = "default-small"
+    end
+  end
+
+  -- Befehle in zwei Reihen zu 4, damit die Leiste schmal bleibt.
   local row
   for i, kind in ipairs(COMMANDS) do
     if i == 1 or i == 5 then
@@ -113,7 +139,7 @@ function bar.tick()
     local ps = pstate(player.index)
     -- Auswahl aus der Kasernen-Zeit (Nummern) verwerfen
     for k in pairs(ps.sel) do
-      if not VALID_SEL[k] then ps.sel = {all = true} break end
+      if not valid_sel(k) then ps.sel = {all = true} break end
     end
     local surface = player.surface
     local groups, barracks, boarded = {}, 0, false
@@ -124,7 +150,7 @@ function bar.tick()
       ps.sig, ps.armed = nil, nil
     else
       local parts = {sel_key(ps.sel), tostring(ps.armed), tostring(barracks), tostring(boarded)}
-      for _, g in ipairs(groups) do parts[#parts + 1] = g.kind .. ":" .. g.units .. ":" .. g.garrison end
+      for _, g in ipairs(groups) do parts[#parts + 1] = g.type .. ":" .. g.units .. ":" .. g.garrison end
       local sig = table.concat(parts, "|")
       if not (frame and frame.valid) or sig ~= ps.sig then
         ps.sig = sig
