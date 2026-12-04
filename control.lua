@@ -29,6 +29,7 @@ local progress_mod = require("scripts.progress")
 local shieldnet = require("scripts.shield-net")
 local trader = require("scripts.trader")
 local start = require("scripts.start")
+local hivelabs = require("scripts.hive-labs")
 combat.on_won = function(force, entry)
   if entry and entry.trader then trader.on_won(force, entry) return end
   sites.on_won(force)
@@ -174,10 +175,15 @@ script.on_event(defines.events.on_space_platform_changed_state, ships.on_platfor
 local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
 died_filter[#died_filter + 1] = {filter = "type", type = "space-platform-hub"}
+local died_events = {{filter = "type", type = "lab"}}  -- Hive-Labore (nicht für Roboter-Bau, s. robot_filter)
+for _, f in pairs(died_filter) do died_events[#died_events + 1] = f end
 script.on_event(defines.events.on_entity_died, function(event)
   if event.entity.valid and event.entity.type == "space-platform-hub" then start.on_hub_died(event) return end
+  if event.entity.valid and event.entity.type == "lab" then hivelabs.on_died(event) return end
   power.on_died(event)
-end, died_filter)
+end, died_events)
+-- Hive-Labore: kein leerer Wiederaufbau durch Hive-Drohnen
+script.on_event(defines.events.on_post_entity_died, hivelabs.on_post_died, {{filter = "type", type = "lab"}})
 -- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden
 -- Planeten abzusuchen – Leistung, User 2026-12-02).
 local built_filter = {{filter = "type", type = "unit"}}

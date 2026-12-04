@@ -196,6 +196,38 @@ function fly.deliver(surface, from, location, planet, items, is_target_force, op
   return "ground"
 end
 
+-- Oberfläche wird gleich gelöscht (User, 2026-12-04: „Beute, die bei der Löschung auf dem Boden liegt, in den Hub“):
+-- alle Gegenstände am Boden einsammeln und in ein Schiff am Ort bzw. am Planeten darunter schicken; ist keines da,
+-- wartet sie im Orbit (pending_tick). Nie auf Ziele dieser Oberfläche (die verschwindet). Gibt die Zahl der Stücke zurück.
+function fly.salvage(surface, location, planet, is_target_force)
+  if not (surface and surface.valid) then return 0 end
+  local sum, order = {}, {}
+  local total = 0
+  for _, e in pairs(surface.find_entities_filtered{type = "item-entity"}) do
+    local st = e.valid and e.stack
+    if st and st.valid_for_read then
+      local q = st.quality and st.quality.name or "normal"
+      local key = st.name .. "@" .. q
+      if not sum[key] then sum[key] = {name = st.name, count = 0, quality = q} order[#order + 1] = key end
+      sum[key].count = sum[key].count + st.count
+      total = total + st.count
+      e.destroy()
+    end
+  end
+  if total == 0 then return 0 end
+  local items = {}
+  for _, key in ipairs(order) do items[#items + 1] = sum[key] end
+  local where = fly.deliver(nil, {x = 0, y = 0}, location, planet, items, is_target_force, {orbit_first = true})
+  if where == "hub" or where == "waiting" then
+    for _, f in pairs(game.forces) do
+      if is_target_force(f) and (not location or f.is_space_location_unlocked(location)) then
+        config.tell(f, {"nomad-hive.salvage-" .. where, total, config.loc_name(location)})
+      end
+    end
+  end
+  return total
+end
+
 -- ===== Wartende Beute (niemand da) =====
 
 local function waiting()

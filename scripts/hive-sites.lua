@@ -14,8 +14,17 @@ local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local allies = require("scripts.allies")
+local labs = require("scripts.hive-labs")
 
 local sites = {}
+
+-- Oberfläche eines Hive-Orts löschen: Bodenbeute in den Hub (lootfly.salvage), Truppen evakuieren, dann weg.
+local function delete_site_surface(parent, surface)
+  if not (surface and surface.valid) then return true end
+  lootfly.salvage(surface, "nh-hive-" .. parent, parent:match("^(.+)%-%d+$") or parent, ships.is_target_force)
+  allies.evacuate(surface)
+  return pcall(game.delete_surface, surface)
+end
 
 local function data()
   storage.nh_sites = storage.nh_sites or {}
@@ -137,6 +146,12 @@ function sites.lay_base(surface, def, at)
   end
 end
 
+local function target_forces_now()
+  local out = {}
+  for _, f in pairs(game.forces) do if ships.is_target_force(f) then out[#out + 1] = f end end
+  return out
+end
+
 local function build_base(parent, site)
   if site.base_built then return end
   local planet = game.planets[sites.location(parent)]
@@ -165,6 +180,10 @@ local function build_base(parent, site)
     local pos = surface.find_non_colliding_position("nh-barracks", {at.x + math.cos(a) * ring, at.y + math.sin(a) * ring}, 12, 1)
     if pos then surface.create_entity{name = "nh-barracks", position = pos, force = config.FORCE} end
   end
+  -- Hive-Labore mit Wissenschaftspaketen (Außenposten: Schwierigkeit aus open_outpost)
+  local lab_kind = storage.nh_lab_kind or (sites.is_mother(parent) and "mother")
+    or (site.role == "mission" and "mission") or "colony"
+  labs.place(surface, at, clear, lab_kind, site.tier or progress.max(target_forces_now()))
   site.surface = surface
   site.base_built = true
   site.base_at = at
@@ -265,6 +284,7 @@ local function check_destroyed(parent, site)
   site.destroyed = true
   site.lock_pending = true
   growth.shutdown(surface)
+  labs.release(surface)  -- übrige Hive-Labore schütten ihre Pakete aus
   if site.zone and site.zone.valid then site.zone.destroy() end
   local location = sites.location(parent)
   -- Beute fliegt aus der Basis in den gelandeten Hub (sonst Schiff im Orbit, Figur, wartet im Orbit).
@@ -430,7 +450,7 @@ local function rebuild_old()
         if site.station and site.station.valid then ships.remove(site.station) end
         local planet = game.planets[sites.location(parent)]
         data()[parent] = nil
-        if planet and planet.surface then allies.evacuate(planet.surface) pcall(game.delete_surface, planet.surface) end
+        if planet and planet.surface then delete_site_surface(parent, planet.surface) end
         storage.nh_rebuild[parent] = true
       end
     end
@@ -673,10 +693,7 @@ local function recycle(parent, site)
   if site.lock_pending or not site.free_at or game.tick < site.free_at then return end
   if occupied(parent) then return end  -- später nochmal (Spieler-Sachen bleiben erhalten)
   local planet = game.planets[sites.location(parent)]
-  if planet and planet.surface then
-    allies.evacuate(planet.surface)
-    pcall(game.delete_surface, planet.surface)
-  end
+  if planet and planet.surface then delete_site_surface(parent, planet.surface) end
   data()[parent] = nil
 end
 
@@ -717,8 +734,7 @@ local function wipe_now(parent, site)
   if site.station and site.station.valid then ships.remove(site.station) end
   if surface then
     growth.shutdown(surface)
-    allies.evacuate(surface)
-    local ok, err = pcall(game.delete_surface, surface)
+    local ok, err = delete_site_surface(parent, surface)
     if not ok then log("[nomad-hive] Oberfläche " .. parent .. " nicht gelöscht: " .. tostring(err)) return false end
   end
   site.surface = nil
@@ -1038,7 +1054,7 @@ end
 function sites.open_at(m, tier, chain, kind)
   if data()[m] then
     local planet = game.planets[sites.location(m)]
-    if planet and planet.surface then allies.evacuate(planet.surface) pcall(game.delete_surface, planet.surface) end
+    if planet and planet.surface then delete_site_surface(m, planet.surface) end
     data()[m] = nil
   end
   local site = found(m, nil, "mission", tier)
@@ -1163,8 +1179,10 @@ function sites.open_outpost(force, diff, prefer)
   for name, t in pairs(missions.TYPES) do if t.outpost == d then variants[#variants + 1] = name end end
   table.sort(variants)
   storage.nh_base_role = cfg.base_role[d]
+  storage.nh_lab_kind = d
   local ok, site = pcall(sites.open_at, m, tier, nil, variants[math.random(#variants)])
   storage.nh_base_role = nil
+  storage.nh_lab_kind = nil
   if not ok then error(site) end
   if not site then return nil, "no-slot" end
   return m, d

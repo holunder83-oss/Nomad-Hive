@@ -423,6 +423,19 @@ local config = {
   -- je Fortschrittsstufe (0–8). Stufe 0: legendär ~1 %, Stufe 8: ~12 %. Boss-Funde würfeln 3 Stufen besser.
   HIVE_WEAPON_QUALITY = {{"normal", 60, -6}, {"uncommon", 25, 0}, {"rare", 8, 2}, {"epic", 3, 2}, {"legendary", 1, 1.2}},
   HIVE_WEAPON_BOSS = 3,
+  -- Hive-Labore (scripts/hive-labs.lua, User 2026-12-04): Chance und Anzahl je Basis-Art (Außenposten leicht/mittel/
+  -- schwer/boss, Missionen, Kolonien, Mütter), Pakete aller Art in gewürfelter Qualität. amount = je Sorte (× amount_mult,
+  -- Biolabor × biolab_mult), kinds = Sorten je Labor. Biolabor: Chance + biolab_late ab biolab_tier.
+  HIVE_LABS = {
+    chance = {leicht = 0.15, mittel = 0.6, schwer = 0.85, boss = 1, mission = 0.6, colony = 0.5, mother = 1},
+    count = {leicht = {1, 1}, mittel = {1, 2}, schwer = {1, 2}, boss = {2, 3}, mission = {1, 2}, colony = {1, 1},
+      mother = {2, 4}},
+    amount = {20, 60}, kinds = {2, 4},
+    amount_mult = {leicht = 0.5, mittel = 1, schwer = 1.5, boss = 2.5, mission = 1, colony = 1, mother = 2},
+    biolab_chance = {leicht = 0, mittel = 0.1, schwer = 0.2, boss = 0.5, mission = 0.2, colony = 0.1, mother = 0.5},
+    biolab_tier = 5, biolab_late = 0.2, biolab_mult = 1.5,
+    quality_bonus = {boss = 3, mother = 3, schwer = 1},  -- Qualität wie Hive-Waffen-Funde (+ Stufen)
+    own_min = 2}, -- Basen mit eigenen Laboren (Forschungslabor): so viele davon mindestens gefüllt
   -- Händler (scripts/trader.lua, User 2026-12-03): Zeiten in Minuten (Zeitraffer gilt), Aufenthalt mindestens
   -- min_stay Ticks. Angebote: Gebäude aus freigeschalteten Rezepten (Rohwert ≥ min_value), Budget je Angebot
   -- budget × (1 + Fortschritt)^budget_exp Rohwert, Qualität {name, Gewicht, + je Fortschrittsstufe},
