@@ -6,7 +6,7 @@
 --   Produktivität:  nh-ally-productivity-1..5, je +10 % auf alle Ausbildungs-Rezepte (change-recipe-productivity)
 --   Qualität:       nh-ally-quality-1..5, je +5 % Qualität (local_effect, wie ein Qualitätsmodul)
 --   Kapazität:      nh-ally-capacity-1..5, je +5 Truppen je Kaserne (25 → 50, scripts/allies.lua cap_of)
---   Stellplätze:    nh-ally-airport-slots-1..2, je +1 Flugzeug je Flughafen (1 → 3), nur mit Flughafen
+--   Stellplätze:    nh-ally-airport-slots-1..4, je +1 Flugzeug je Flughafen (1 → 5), nur mit Flughafen
 -- Alle brauchen Hive-Wissenschaft (Entscheidung des Users: alle Nomad-Hive-Upgrades).
 
 local T = require("prototypes.tech-icons")
@@ -99,8 +99,9 @@ local LINES = {
     packs = {RG, RGBM, RGBM, RGBP, RGBPU}},
 }
 if AIRPORT then
-  LINES["airport-slots"] = {levels = 2, first = {"nh-ally-airport", "nh-hive-analysis"}, counts = {400, 1000},
-    packs = {RGBM, RGBP}}
+  -- 4 Stufen (User, 2026-12-04: „Flughäfen dürfen bis zu 5 Plätze haben“; vorher 2 Stufen, höchstens 3)
+  LINES["airport-slots"] = {levels = 4, first = {"nh-ally-airport", "nh-hive-analysis"}, counts = {400, 1000, 1600, 2400},
+    packs = {RGBM, RGBP, RGBP, RGBPU}}
 end
 
 local techs = {}

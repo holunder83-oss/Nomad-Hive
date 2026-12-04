@@ -151,7 +151,10 @@ script.on_event(defines.events.on_gui_opened, function(event)
     sats.on_gui_opened(player)
   end
 end)
-script.on_event(defines.events.on_gui_closed, shieldnet.on_closed)
+script.on_event(defines.events.on_gui_closed, function(event)
+  shieldnet.on_closed(event)
+  thudland.on_closed(event)
+end)
 script.on_event(defines.events.on_gui_selected_tab_changed, windows.on_tab_changed)
 script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
@@ -212,7 +215,10 @@ for _, ev in pairs({defines.events.on_built_entity, defines.events.script_raised
   script.on_event(ev, on_built, built_filter)
 end
 script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, allybar.on_input)
-script.on_event(defines.events.on_gui_location_changed, allybar.on_moved)
+script.on_event(defines.events.on_gui_location_changed, function(event)
+  allybar.on_moved(event)
+  thudland.on_moved(event)
+end)
 script.on_event({defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed},
   allybar.on_display)
 local cloned_filter = {}
@@ -445,6 +451,12 @@ remote.add_interface("nomad-hive", {
   -- Diagnose: Kasernen einer Force (Besatzung, Truppen, Ausgang, Grenzen)
   ally_debug = function(force) return allies.debug(game.forces[force or "player"]) end,
   -- Munition eigener Flugzeuge (Test): {name, mg, sec, rearm, x, y}
+  -- Test: Munition aller eigenen Flugzeuge auf 0 (Nachladen auslösen)
+  ally_air_drain = function()
+    for _, u in pairs((storage.nh_allies or {}).units or {}) do
+      if u.entity.valid then air_weapons.drain(u.entity) end
+    end
+  end,
   ally_air = function(force)
     local out = {}
     for id, u in pairs((storage.nh_allies or {}).units or {}) do

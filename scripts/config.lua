@@ -262,8 +262,9 @@ local config = {
   -- Munition eigener Flugzeuge (User, 2026-12-04: „begrenzte Munition, zurück zum Nachladen“): MG-Schuss und Zweitwaffe
   -- je Kategorie; leer → zurück zum Flughafen, dort je Sekunde `mg_per_second` Magazine (10 Schuss) und
   -- `sec_per_second` Zweitwaffen-Munition aus dem Eingang des Flughafens.
+  -- heal: Anteil der Lebenspunkte je Sekunde am Flughafen (User, 2026-12-05: „beim Nachladen heilen“)
   AIR_AMMO = {mg = 200, rocket = 12, flamethrower = 6, ["cannon-shell"] = 8, mg_per_second = 2, sec_per_second = 1,
-    dock = 10},
+    dock = 10, heal = 0.1},
   -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
   -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
   DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 80},

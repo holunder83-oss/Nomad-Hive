@@ -47,6 +47,12 @@ function air.ammo(ent)
     sec_item = a.sec_item}
 end
 
+-- Test: Munition leeren (remote ally_air_drain).
+function air.drain(ent)
+  local a = ent and ent.valid and list()[ent.unit_number]
+  if a then a.mg, a.sec = 0, 0 end
+end
+
 -- Schaden und Geschoss einer Munition (zwischengespeichert): {damage = Summe der direkten Schadens-Effekte je Schuss
 -- (Kugeln; Raketen tragen den Schaden im Geschoss), types = Schadensarten, projectile = Geschoss, stream = Strahl}
 local AMMO_INFO = {}
@@ -250,14 +256,27 @@ local function rearm(s, id, u, a, tick)
     a.sec = a.sec + got_sec
     if sec_item then a.sec_item = sec_item end
   end
+  -- Reparieren, solange es nachlädt (User, 2026-12-05): A.heal der Lebenspunkte je Sekunde
+  local healed = true
+  if ent.health < ent.max_health then
+    ent.health = math.min(ent.max_health, ent.health + ent.max_health * (A.heal or 0.1))
+    healed = ent.health >= ent.max_health
+  end
   -- Lager leer, aber mindestens halb voll → wieder los (sonst warten sie ewig auf die letzten Schuss)
   local mg_full = a.mg >= mg_max or (got_mg == 0 and a.mg >= mg_max / 2)
   local sec_done = not w or a.sec >= sec_max or got_sec == 0
-  if mg_full and sec_done then
+  if mg_full and sec_done and healed then
     a.rearming = nil
     u.rearm = nil
     u.issued = nil
     u.target = nil
+    -- Zurück zum letzten Befehl (User, 2026-12-05): Leisten-Befehl (u.order) führt run_orders weiter; ein Befehl
+    -- von erm_unit_control (u.uc) wird hier wieder gesetzt; sonst bewacht es wie vorher seinen Platz (guard).
+    local back = a.resume
+    a.resume = nil
+    if back and u.uc and not u.order then
+      pcall(ent.commandable.set_command, back)
+    end
     return false
   end
   if got_mg == 0 and got_sec == 0 then b.need_ammo = tick end
@@ -294,6 +313,10 @@ function air.tick(tick, s)
             a.mg = math.max(0, a.mg)
             a.rearming = true
             u.rearm = true
+            -- Befehl vor dem Nachladen merken (zum Weitermachen danach); vorher klären, ob er von ERM stammt
+            local c = ent.commandable
+            if air.taken_over then air.taken_over(u, c) end
+            a.resume = c.has_command and c.command and c.command.type ~= defines.command.wander and c.command or nil
             rearm(s, id, u, a, tick)
             goto continue
           end

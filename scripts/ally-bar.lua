@@ -141,18 +141,9 @@ local holds_tool, disarm  -- unten definiert, hier schon gebraucht (sonst wären
 
 -- Jede Sekunde: Leiste zeigen/aktualisieren (nur bei Änderung neu bauen).
 function bar.tick()
-  -- Mit ERM (erm_unit_control) steuert dessen Einheitensteuerung alle Truppen; die Leiste bleibt versteckt
-  -- (User, 2026-12-04). Nomad Hive weicht dort aus (allies.taken_over).
-  if allies.uc_active() then
-    for _, player in pairs(game.connected_players) do
-      local frame = player.gui.screen[NAME]
-      if frame and frame.valid then frame.destroy() end
-      local ps = pstate(player.index)
-      if ps.armed then disarm(player, ps) end
-      ps.sig = nil
-    end
-    return
-  end
+  -- Leiste auch mit ERM sichtbar (User, 2026-12-04: „Nomad-Steuerung soll ERM überschreiben“; vorher mit
+  -- erm_unit_control versteckt). Wer zuletzt befiehlt, gewinnt: ERM-Befehl → Truppe übernommen (allies.taken_over),
+  -- Leisten-Befehl → wieder Nomad (allies.order).
   for _, player in pairs(game.connected_players) do
     local ps = pstate(player.index)
     -- Auswahl aus der Kasernen-Zeit (Nummern) verwerfen

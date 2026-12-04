@@ -70,11 +70,11 @@ end
 allies.level = level
 
 -- Kapazität eines Gebäudes (User, 2026-12-04): Kaserne 25, +5 je Stufe „Kaserne: Kapazität“ (nh-ally-capacity-1..5,
--- höchstens 50); Flughafen 1 Flugzeug, +1 je Stufe „Flughafen: Stellplätze“ (nh-ally-airport-slots-1..2, höchstens 3).
+-- höchstens 50); Flughafen 1 Flugzeug, +1 je Stufe „Flughafen: Stellplätze“ (nh-ally-airport-slots-1..4, höchstens 5).
 local function cap_of(e)
   local c = cfg()
   if e.name == "nh-ally-airport" then
-    return c.airport + level(e.force, "airport-slots", 2)
+    return c.airport + level(e.force, "airport-slots", 4)
   end
   return c.capacity + c.capacity_step * level(e.force, "capacity", 5)
 end
@@ -586,7 +586,7 @@ end
 
 -- erm_unit_control (kommt mit ERM, steuert jede Einheit; User 2026-12-04: „Nomad-Leiste versteckt, solange ERM
 -- installiert ist“). Dann weicht Nomad Hive aus: Hat eine Truppe einen Befehl, den nicht wir gegeben haben, gehört sie
--- dem Spieler (u.uc) – kein Bewachen, kein Heimholen, keine Leisten-Befehle mehr. Neue Truppen bewachen ihre Kaserne,
+-- dem Spieler (u.uc) – kein Bewachen, kein Heimholen; ein neuer Leisten-Befehl holt sie zurück (allies.order). Neue Truppen bewachen ihre Kaserne,
 -- bis der Spieler sie übernimmt. Erkennung über eine Kennung des zuletzt von uns gegebenen Befehls (u.sig).
 local function uc_active() return script.active_mods["erm_unit_control"] ~= nil end
 allies.uc_active = uc_active
@@ -619,6 +619,7 @@ local function taken_over(u, cmd)
   return u.uc == true
 end
 allies.taken_over = taken_over
+air.taken_over = taken_over  -- Nachladen: vorher prüfen, ob der laufende Befehl von ERM stammt
 
 -- Laufbefehl geben (vorher Tore in der Nähe öffnen).
 -- Befehl ohne Tore (Stopp, Ziel in Reichweite angreifen), als eigener gemerkt.
@@ -792,6 +793,10 @@ function allies.order(player, sel, kind, pos, queue, targets)
   if targets and #targets == 0 then targets = nil end
   for i, u in ipairs(list) do
     local ent = u.entity
+    -- Nomad-Befehl hat Vorrang vor erm_unit_control (User, 2026-12-04: „Nomad-Steuerung soll ERM überschreiben“):
+    -- Übernahme aufheben und den laufenden Befehl als eigenen merken, sonst hielte run_orders ihn für fremd.
+    u.uc = nil
+    u.sig = cmd_sig(ent.commandable.has_command and ent.commandable.command or nil)
     local o = u.order
     if kind == "attack" and targets then
       local pts = target_points(targets, i)
@@ -906,6 +911,11 @@ local function run_orders(s)
   for id, u in pairs(s.units) do
     local ent = u.entity
     local o = u.order
+    -- Mit erm_unit_control umbefohlen: unser Befehl (auch das Halten am Ende eines Angriffs) endet, bis die Leiste
+    -- wieder befiehlt (allies.order)
+    if o and ent.valid and not u.rearm and taken_over(u, ent.commandable) then
+      u.order, o = nil, nil
+    end
     -- u.rearm: Flugzeug ohne Munition fliegt zum Nachladen (scripts/air-weapons.lua), Befehl ruht so lange
     if o and ent.valid and not u.rearm then
       local cmd = ent.commandable

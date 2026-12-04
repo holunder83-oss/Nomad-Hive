@@ -9,15 +9,8 @@ local NAME = "nh_thud_land"
 local BUTTON = "nh_thud_soft_land"
 local SITE_BUTTON = "nh_thud_pick_site"
 local PREVIEW = "nh-landing-preview-blueprint"
--- Leiste in derselben Reihe wie Thuds „Step out / Emergency landing“ (User, 2026-12-03: „muss neben Emergency
--- landing“): Fremde GUI-Elemente sind für eine Mod nicht erreichbar, deshalb eigene Leiste links bündig, um eine
--- Reihe (Rahmen 4 + Knopf 28 + 8 = 40 px) nach oben in Thuds Reihe geschoben. Thud baut seine Leiste beim Öffnen
--- des Hubs vor uns (Ladereihenfolge), unsere liegt also darunter. Version: alte Leisten werden neu gebaut.
--- Version 5 nach zwei Screenshots des Users (2026-12-03, mit/ohne Schaltungsnetz): Die Leisten unten am Hub-Fenster
--- stehen NEBENEINANDER in einer Reihe (Thuds zuerst). Unsere Leiste folgt also direkt auf Thuds Rahmen – kein
--- Verschieben nach oben/unten, nur ein kleiner Abstand links.
-local PANEL_VERSION = 5
-local GAP = 4
+-- Leiste: früher am Hub-Fenster verankert (bis Version 5, neben Thuds Leiste); jetzt feste Leiste im Bildschirm,
+-- siehe land.refresh (DOCK).
 -- „Abheben“ im Fenster des gelandeten Hubs (User: „ein Startbutton im Hub für Thud wäre auch cool“):
 -- remote thud.take_off(landed_hub) – was nicht ins All kann, bleibt unten, deshalb zweimal klicken.
 local UP_NAME = "nh_thud_takeoff"
@@ -116,34 +109,103 @@ local function refresh_up(player)
   end
 end
 
+-- Feste Knopfleiste (User, 2026-12-04: „die Buttons Deck / Emergency landing / Landeplatz / Landen sollen sich nicht
+-- mehr bewegen, wenn ich das Schaltungsnetz ausfahre“): Leisten mit Anker am Hub-Fenster wandern mit, weil das
+-- Fenster beim Ausfahren größer wird und neu zentriert. Deshalb eine eigene Leiste im Bildschirm (fester Platz,
+-- am Griff verschiebbar, Platz je Spieler gemerkt). Thuds Leiste („thud-landing-panel“) wird ausgeblendet; seine
+-- beiden Knöpfe sind hier nachgebaut mit denselben Namen – Thud erkennt Klicks nur am Namen (script/gui.lua on_click)
+-- und handelt also selbst. Zustand und Tooltip werden von seinen ausgeblendeten Knöpfen übernommen.
+local DOCK = "nh_hub_dock"
+local DOCK_VERSION = 1
+local THUD_PANEL = "thud-landing-panel"
+local THUD_STEP, THUD_EMERGENCY = "thud-step-out", "thud-emergency-land"
+
+local function thud_frame(player)
+  local p = player.gui.relative[THUD_PANEL]
+  return p and p.valid and p.frame or nil, p
+end
+
+local function dock_location(player)
+  storage.nh_dock_loc = storage.nh_dock_loc or {}
+  local l = storage.nh_dock_loc[player.index]
+  if l then return l end
+  local r, sc = player.display_resolution, player.display_scale
+  return {x = math.floor(r.width / 2 - 260 * sc), y = math.floor(r.height - 200 * sc)}
+end
+
+local function dock_close(player)
+  local d = player.gui.screen[DOCK]
+  if d and d.valid then d.destroy() end
+end
+land.dock_close = dock_close
+
+local function dock(player, with_thud)
+  local d = player.gui.screen[DOCK]
+  if d and d.valid and d.tags.v == DOCK_VERSION and d.tags.thud == with_thud then return d end
+  if d and d.valid then d.destroy() end
+  d = player.gui.screen.add{type = "frame", name = DOCK, direction = "horizontal",
+    tags = {v = DOCK_VERSION, thud = with_thud}}
+  d.location = dock_location(player)
+  local grip = d.add{type = "empty-widget", style = "draggable_space_header", tooltip = {"nomad-hive.hub-dock-drag"}}
+  grip.style.width = 14
+  grip.style.height = 28
+  grip.style.right_margin = 4
+  grip.drag_target = d
+  if with_thud then
+    d.add{type = "button", name = THUD_STEP, caption = {"thud.gui-step-out"}}
+    d.add{type = "button", name = THUD_EMERGENCY, caption = {"thud.gui-emergency-land"}, style = "red_button"}
+  end
+  d.add{type = "button", name = SITE_BUTTON, caption = {"nomad-hive.thud-site"}}
+  d.add{type = "button", name = BUTTON, caption = {"nomad-hive.thud-land"}, style = "green_button"}
+  return d
+end
+
 function land.refresh(player, hub)
   if not thud() then return end
   refresh_up(player)
   hub = hub or hub_open(player)
-  if not hub then return end
-  local panel = player.gui.relative[NAME]
-  if panel and panel.valid and not (panel.tags and panel.tags.v == PANEL_VERSION) then panel.destroy() panel = nil end
-  if not (panel and panel.valid) then
-    panel = player.gui.relative.add{type = "flow", name = NAME, direction = "horizontal", tags = {v = PANEL_VERSION},
-      anchor = {gui = defines.relative_gui_type.space_platform_hub_gui, position = defines.relative_gui_position.bottom}}
-    panel.style.horizontally_stretchable = false
-    local frame = panel.add{type = "frame", name = "frame"}
-    frame.style.left_margin = GAP
-    frame.add{type = "button", name = SITE_BUTTON, caption = {"nomad-hive.thud-site"}}
-    frame.add{type = "button", name = BUTTON, caption = {"nomad-hive.thud-land"}, style = "green_button"}
+  if not hub then dock_close(player) return end
+  -- alte Leiste am Fenster (bis Version 5) weg
+  local old = player.gui.relative[NAME]
+  if old and old.valid then old.destroy() end
+  local tf, tp = thud_frame(player)
+  local with_thud = tf ~= nil and tf[THUD_STEP] ~= nil and tf[THUD_EMERGENCY] ~= nil
+  if tp and tp.valid then tp.visible = false end
+  local d = dock(player, with_thud)
+  if with_thud then
+    for _, n in pairs{THUD_STEP, THUD_EMERGENCY} do
+      d[n].enabled, d[n].tooltip = tf[n].enabled, tf[n].tooltip
+    end
   end
   local platform = hub.surface.platform
-  local button = panel.frame and panel.frame[BUTTON]
-  if button then button.enabled, button.tooltip = state(platform) end
-  local pick = panel.frame and panel.frame[SITE_BUTTON]
-  if pick then pick.enabled, pick.tooltip = site_state(platform) end
+  d[BUTTON].enabled, d[BUTTON].tooltip = state(platform)
+  d[SITE_BUTTON].enabled, d[SITE_BUTTON].tooltip = site_state(platform)
+end
+
+-- Hub-Fenster zu → Leiste weg.
+function land.on_closed(event)
+  local player = game.get_player(event.player_index)
+  if player and not hub_open(player) then dock_close(player) end
+end
+
+-- Leiste verschoben → Platz merken.
+function land.on_moved(event)
+  local el = event.element
+  if el and el.valid and el.name == DOCK then
+    storage.nh_dock_loc = storage.nh_dock_loc or {}
+    storage.nh_dock_loc[event.player_index] = el.location
+  end
 end
 
 -- Jede Sekunde für Spieler mit offenem Hub-Fenster (Laden der Dämpfer).
 function land.tick()
   for _, player in pairs(game.connected_players) do
     local hub = hub_open(player)
-    if hub then land.refresh(player, hub) elseif landed_open(player) then refresh_up(player) end
+    if hub then land.refresh(player, hub)
+    else
+      dock_close(player)
+      if landed_open(player) then refresh_up(player) end
+    end
   end
 end
 

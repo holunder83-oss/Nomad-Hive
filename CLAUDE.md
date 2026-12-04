@@ -1507,3 +1507,23 @@
   nach 30 min und lassen feindliche Einheiten schlüpfen (Organ → Verderbnis) – Missions-/Überfallbeute (z. B. 40–70
   Eier) schlüpft sonst in Basis/Hub. Ideen: Verderben entschärfen (data-final-fixes, harmlos oder länger), Umtausch
   beim Händler gegen Hive-Kerne/-Daten, frühe Missionen weniger Fraktionsbeute und mehr spielbare Einheiten.
+- **Feste Hub-Knopfleiste** (User, 2026-12-04: „Deck / Emergency landing / Landeplatz / Landen sollen sich nicht mehr
+  bewegen, wenn ich das Schaltungsnetz ausfahre“): Leisten am Hub-Fenster (relative GUI) wandern mit, weil das
+  Fenster wächst und neu zentriert. Jetzt eine Leiste im Bildschirm (thud-land.lua DOCK „nh_hub_dock“): Griff zum
+  Verschieben, Platz je Spieler in storage.nh_dock_loc, Standard unten mittig. Thuds „thud-landing-panel“ wird
+  ausgeblendet; seine Knöpfe sind mit denselben Namen nachgebaut (Thud prüft Klicks nur am Namen), Zustand/Tooltip
+  jede Sekunde von seinen versteckten Knöpfen kopiert. Schließt mit dem Hub-Fenster (on_gui_closed). Headless nur
+  Ladetest (GUI braucht Spieler) – im Spiel prüfen.
+- **Nomad-Steuerung hat Vorrang vor ERM** (User, 2026-12-04: „Nomad-Unit-Controller soll ERM überschreiben“): Die
+  Truppen-Leiste ist auch mit erm_unit_control wieder sichtbar (Ausblenden aus ally-bar entfernt). Wer zuletzt
+  befiehlt, gewinnt: ERM-Befehl → u.uc (Nomad lässt die Truppe in Ruhe, auch ein laufender Leisten-Befehl endet –
+  diese Prüfung in run_orders fehlte bis dahin, ein früherer Edit war fehlgeschlagen); Leisten-Befehl (allies.order)
+  → u.uc gelöscht, laufender Befehl als eigener gemerkt. Headless: ERM-Befehl → Nomad-Befehl → ERM-Befehl, die
+  Truppe folgt jeweils dem letzten.
+- **Flughafen bis 5 Plätze** (User, 2026-12-05): Forschung „Flughafen: Stellplätze“ 4 Stufen statt 2 (400/1000/1600/
+  2400 Pakete, Stufe 4 mit Utility), cap_of airport max level 4 → 1 + 4 = 5 Flugzeuge.
+- **Flugzeuge: Heilen beim Nachladen, danach zurück zum letzten Befehl** (User, 2026-12-05): Am Flughafen +10 % Leben
+  je Sekunde (AIR_AMMO.heal), los erst bei voller Munition und vollem Leben. Befehl vor dem Nachladen in a.resume
+  gemerkt (vorher allies.taken_over geprüft, über air.taken_over): Leisten-Befehl (u.order) macht run_orders weiter,
+  ERM-Befehl (u.uc) wird wieder gesetzt, sonst Wache wie vorher. Test-Remote ally_air_drain (Munition auf 0).
+  Headless (volle Mod-Liste, Flying Fortress): 30 % → 100 % in ~12 s, danach zurück zum alten Ziel (100,0).
