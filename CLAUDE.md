@@ -1179,6 +1179,17 @@
   gui.relative container_gui) und im Missions-Fenster → missions.vault_empty: lootfly.deliver (orbit_first), Tresor
   verschwindet. Remote vault_send(force, slot). Headless: Countdown 40→10 s, Beute (mit Qualität) im Hub.
 
+## Truppen: Höchstzahl, Wieder-Einsteigen, Evakuierung (User, 2026-12-04, committet)
+- User: „Truppen bleiben unten und blockieren die Höchstzahl“. config.ALLIES.per_force 150 → 300. Besatzung, die wegen
+  der Höchstzahl nicht aussteigen kann: einmal Meldung ally-limit (mit gps), Kaserne roter Status ally-limit-status.
+- Abheben (allies.on_cloned, Boden → Plattform): eigene Truppen im Umkreis ALLIES.recall (150) steigen wieder ein, soweit
+  Platz ist (erst die der Kaserne, dann solche ohne lebende Kaserne), Meldung ally-reboarded.
+- Platz-Oberfläche wird gelöscht (wipe_now, recycle, open_at, rebuild_old): allies.evacuate holt Truppen und Besatzungen
+  von Bodenkasernen in Kasernen eigener Schiffe im Orbit dieses Ortes, der Rest geht verloren (ally-evacuated/ally-lost).
+  sites.occupied zählt Einheiten (type unit) nicht mehr → zurückgelassene Truppen halten Plätze nicht fest.
+- Remote ally_debug(force). Headless (Scratchpad et, Port 34227): Landen 25 → Abheben 0 unten/25 an Bord; bei 300
+  bleibt die Besatzung an Bord; Platz mit 50 Truppen gelöscht → 25 in die Orbit-Kaserne, 25 verloren.
+
 ## >>> OFFEN (Stand 2026-12-04, vom User zum Merken) <<<
 1. **Kollision der eigenen Truppen (zuerst!)** – User: „unsere Truppen bleiben am Schiff stecken“ (gelandeter
    T.H.U.D-Hub/Schiffsteile am Boden, auch eigene Gebäude). Ansätze: kleinere collision_box der nh-ally-*/nh-av-*

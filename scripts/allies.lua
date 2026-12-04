@@ -69,6 +69,11 @@ local function state()
   return s
 end
 
+local function dist2(a, b)
+  local dx, dy = a.x - b.x, a.y - b.y
+  return dx * dx + dy * dy
+end
+
 local function count_force(s, force)
   local n = 0
   for _, u in pairs(s.units) do
@@ -201,6 +206,18 @@ local function release(s, id, b)
     e.force.print({"nomad-hive.ally-landed", table_size(b.units),
       string.format("[gps=%d,%d,%s]", e.position.x, e.position.y, e.surface.name)})
   end
+  -- Höchstzahl erreicht: Besatzung bleibt an Bord – einmal melden, Status an der Kaserne (statt stumm nichts zu tun)
+  local stuck = garrison_count(b)
+  if stuck > 0 and count_force(s, e.force) >= c.per_force then
+    if not b.limit_warned then
+      b.limit_warned = true
+      e.force.print({"nomad-hive.ally-limit", stuck, c.per_force, string.format("[gps=%d,%d,%s]", e.position.x,
+        e.position.y, e.surface.name)})
+    end
+    e.custom_status = {diode = defines.entity_status_diode.red, label = {"nomad-hive.ally-limit-status", stuck, c.per_force}}
+    return
+  end
+  b.limit_warned = nil
   if out and not out.is_empty() then
     for _, it in pairs(out.get_contents()) do
       local unit = units[it.name]
@@ -234,11 +251,44 @@ function allies.on_cloned(event)
   end
   s.barracks[dst.unit_number] = entry
   if allies.apply_effects then allies.apply_effects(dst) end
-end
-
-local function dist2(a, b)
-  local dx, dy = a.x - b.x, a.y - b.y
-  return dx * dx + dy * dy
+  -- Abheben (Boden → Plattform, User 2026-12-04: „Truppen bleiben unten und blockieren die Höchstzahl“): eigene Truppen
+  -- im Umkreis `recall` um die alte Kaserne steigen wieder ein, soweit Platz ist – zuerst die dieser Kaserne, dann
+  -- zurückgelassene ohne lebende Kaserne, dann alle übrigen.
+  if src and src.valid and not src.surface.platform and dst.surface.platform then
+    units_of()
+    local c = cfg()
+    local list = {}
+    for id, u in pairs(s.units) do
+      local ent = u.entity
+      if ent.valid and ent.force == dst.force and ent.surface == src.surface
+        and dist2(ent.position, src.position) <= c.recall * c.recall and ITEM_OF[ent.name] then
+        local home = s.barracks[u.barracks]
+        local rank = (old and old.units[id]) and 0 or ((home and home.entity.valid) and 2 or 1)
+        list[#list + 1] = {id = id, u = u, rank = rank}
+      end
+    end
+    table.sort(list, function(a, b) return a.rank < b.rank end)
+    local n = 0
+    for _, x in ipairs(list) do
+      if garrison_count(entry) >= c.capacity then break end
+      if x.rank < 2 or not old then
+        local ent = x.u.entity
+        local k = gkey(ITEM_OF[ent.name], ent.quality and ent.quality.name)
+        entry.garrison[k] = (entry.garrison[k] or 0) + 1
+        local home = s.barracks[x.u.barracks]
+        if home then home.units[x.id] = nil end
+        s.units[x.id] = nil
+        ent.destroy()
+        n = n + 1
+      end
+    end
+    if n > 0 then
+      s.reboarded = s.reboarded or {}
+      local r = s.reboarded[dst.force.index] or {n = 0, surface = src.surface.name}
+      r.n = r.n + n
+      s.reboarded[dst.force.index] = r
+    end
+  end
 end
 
 -- Naechste Bedrohung um `pos` (User: „Truppen greifen immer zuerst Truppen an“): erst Einheiten und Fahrzeuge
@@ -555,8 +605,107 @@ function allies.apply_effects(e)
   pcall(function() e.local_effect = want end)
 end
 
+-- Oberfläche wird gleich gelöscht (Platz zurückgesetzt, User 2026-12-04): eigene Truppen dort – Einheiten und die
+-- Besatzung von Kasernen am Boden – steigen in Kasernen eigener Schiffe im Orbit dieses Ortes, soweit Platz ist.
+-- Der Rest geht verloren. Je Force eine Meldung. Gibt {[force_index] = {saved, lost}} zurück.
+local function ship_force_ok(force)
+  return force.valid and force.name ~= config.FORCE and force.name ~= "enemy" and force.name ~= "neutral"
+end
+
+function allies.evacuate(surface)
+  if not (surface and surface.valid) or surface.platform then return {} end
+  local s = state()
+  units_of()
+  local c = cfg()
+  local res = {}
+  local function bucket(force)
+    local r = res[force.index]
+    if not r then
+      r = {saved = 0, lost = 0, force = force, orbit = {}}
+      for _, b in pairs(s.barracks) do
+        local e = b.entity
+        local p = e.valid and e.force == force and e.surface.platform
+        if p and p.valid and p.space_location and p.space_location.name == surface.name then
+          b.garrison = b.garrison or {}
+          r.orbit[#r.orbit + 1] = b
+        end
+      end
+      res[force.index] = r
+    end
+    return r
+  end
+  local function board(r, k)
+    for _, b in ipairs(r.orbit) do
+      if garrison_count(b) < c.capacity then
+        b.garrison[k] = (b.garrison[k] or 0) + 1
+        r.saved = r.saved + 1
+        return
+      end
+    end
+    r.lost = r.lost + 1
+  end
+  -- Einheiten am Boden
+  for id, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and ent.surface == surface then
+      local item = ITEM_OF[ent.name]
+      if item and ship_force_ok(ent.force) then
+        board(bucket(ent.force), gkey(item, ent.quality and ent.quality.name))
+      end
+      local home = u.barracks and s.barracks[u.barracks]
+      if home then home.units[id] = nil end
+      s.units[id] = nil
+      ent.destroy()
+    end
+  end
+  -- Besatzung von Kasernen, die selbst auf der Oberfläche stehen
+  for id, b in pairs(s.barracks) do
+    local e = b.entity
+    if e.valid and e.surface == surface then
+      if ship_force_ok(e.force) then
+        for k, n in pairs(b.garrison or {}) do
+          for _ = 1, n do board(bucket(e.force), k) end
+        end
+      end
+      b.garrison = {}
+      s.barracks[id] = nil
+    end
+  end
+  local name = config.loc_name(surface.name)
+  for _, r in pairs(res) do
+    if r.force.valid then
+      if r.saved > 0 then r.force.print({"nomad-hive.ally-evacuated", r.saved, name}) end
+      if r.lost > 0 then r.force.print({"nomad-hive.ally-lost", r.lost, name}) end
+    end
+  end
+  return res
+end
+
+-- Diagnose (remote ally_debug): Zustand aller Kasernen einer Force.
+function allies.debug(force)
+  local s = state()
+  local out = {per_force = cfg().per_force, capacity = cfg().capacity, units_total = count_force(s, force), barracks = {}}
+  for id, b in pairs(s.barracks) do
+    local e = b.entity
+    if e.valid and e.force == force then
+      local out_inv = e.get_output_inventory()
+      out.barracks[#out.barracks + 1] = {id = id, unit_number = e.unit_number, name = e.name, surface = e.surface.name,
+        platform = e.surface.platform ~= nil, boarded = b.boarded, garrison = b.garrison, units = table_size(b.units),
+        output = out_inv and out_inv.get_contents(), status = e.status, pos = e.position}
+    end
+  end
+  return out
+end
+
 function allies.tick(tick)
   local s = state()
+  if s.reboarded then
+    for index, r in pairs(s.reboarded) do
+      local f = game.forces[index]
+      if f then f.print({"nomad-hive.ally-reboarded", r.n, config.loc_name(r.surface)}) end
+    end
+    s.reboarded = nil
+  end
   run_orders(s)
   -- versetzt zu den anderen 5-Sekunden-Aufgaben (control.lua: 0 regroup, 120 sites, 180 invasions)
   if tick % 300 == 240 then rescan(s) end

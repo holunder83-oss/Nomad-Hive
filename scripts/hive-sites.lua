@@ -13,6 +13,7 @@ local travel = require("scripts.hive-travel")
 local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
+local allies = require("scripts.allies")
 
 local sites = {}
 
@@ -424,7 +425,7 @@ local function rebuild_old()
         if site.station and site.station.valid then ships.remove(site.station) end
         local planet = game.planets[sites.location(parent)]
         data()[parent] = nil
-        if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+        if planet and planet.surface then allies.evacuate(planet.surface) pcall(game.delete_surface, planet.surface) end
         storage.nh_rebuild[parent] = true
       end
     end
@@ -600,7 +601,7 @@ end
 
 local function rand_minutes(range) return config.ticks(math.random(range[1], range[2]) * 3600) end
 
--- Ist an einem Platz noch etwas eines Spielers am Boden? Figur, gelandeter T.H.U.D-Hub, Gebäude, Truppen. (Schiffe im
+-- Ist an einem Platz noch etwas eines Spielers am Boden? Figur, gelandeter T.H.U.D-Hub, Gebäude (Truppen nicht). (Schiffe im
 -- Orbit zählen nicht – das Neuanlegen der Oberfläche trifft sie nicht; sonst blockierten geparkte Schiffe Plätze.)
 -- (User: „man wird plötzlich nach Nauvis zurückgeschickt“ – das Löschen einer Oberfläche schiebt alle Spieler dort
 -- nach Nauvis). Solche Plätze werden weder neu belegt noch zurückgesetzt; Trümmer (neutral) zählen nicht.
@@ -624,6 +625,8 @@ local function occupied(parent)
     if ships.is_target_force(f) and surface and surface.valid then
       local n = surface.count_entities_filtered{force = f}
       if n > 0 and #world_owned() > 0 then n = n - surface.count_entities_filtered{force = f, name = world_owned()} end
+      -- Eigene Truppen halten den Platz nicht fest (User 2026-12-04): beim Zurücksetzen werden sie evakuiert
+      if n > 0 then n = n - surface.count_entities_filtered{force = f, type = "unit"} end
       if n > 0 then return true end
     end
   end
@@ -660,7 +663,10 @@ local function recycle(parent, site)
   if site.lock_pending or not site.free_at or game.tick < site.free_at then return end
   if occupied(parent) then return end  -- später nochmal (Spieler-Sachen bleiben erhalten)
   local planet = game.planets[sites.location(parent)]
-  if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+  if planet and planet.surface then
+    allies.evacuate(planet.surface)
+    pcall(game.delete_surface, planet.surface)
+  end
   data()[parent] = nil
 end
 
@@ -701,6 +707,7 @@ local function wipe_now(parent, site)
   if site.station and site.station.valid then ships.remove(site.station) end
   if surface then
     growth.shutdown(surface)
+    allies.evacuate(surface)
     local ok, err = pcall(game.delete_surface, surface)
     if not ok then log("[nomad-hive] Oberfläche " .. parent .. " nicht gelöscht: " .. tostring(err)) return false end
   end
@@ -1021,7 +1028,7 @@ end
 function sites.open_at(m, tier, chain, kind)
   if data()[m] then
     local planet = game.planets[sites.location(m)]
-    if planet and planet.surface then pcall(game.delete_surface, planet.surface) end
+    if planet and planet.surface then allies.evacuate(planet.surface) pcall(game.delete_surface, planet.surface) end
     data()[m] = nil
   end
   local site = found(m, nil, "mission", tier)
