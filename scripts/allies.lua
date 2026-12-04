@@ -87,9 +87,13 @@ local IS_BARRACKS = {}
 for _, n in pairs(BARRACKS_NAMES) do IS_BARRACKS[n] = true end
 -- Flughafen (User, 2026-12-04, Flugzeuge aus „Aircraft“): verhält sich wie eine Kaserne (Besatzung, Landung, Leiste),
 -- bildet aber nur Flugzeug-Truppen (nh-aa-*) aus und hat eine kleine Kapazität.
+-- Den Flughafen gibt es nur mit einer Flugzeug-Mod: Namen ohne Prototyp nie in Filter/Suchen geben
+-- („Unknown entity name: nh-ally-airport“ ohne Aircraft).
 local AIRPORT = "nh-ally-airport"
-BARRACKS_NAMES[#BARRACKS_NAMES + 1] = AIRPORT
-IS_BARRACKS[AIRPORT] = true
+if prototypes.entity[AIRPORT] then
+  BARRACKS_NAMES[#BARRACKS_NAMES + 1] = AIRPORT
+  IS_BARRACKS[AIRPORT] = true
+end
 allies.AIRPORT = AIRPORT
 allies.BARRACKS_NAMES = BARRACKS_NAMES
 allies.IS_BARRACKS = IS_BARRACKS
