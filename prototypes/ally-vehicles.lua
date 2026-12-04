@@ -74,6 +74,15 @@ local function ammo_of(category)
   return names[1]
 end
 
+-- Einzelne Flugzeuge angepasst (User, 2026-12-05: „Flying Fortress mit 2000 Wolframplatten zu teuer, 500 und etwas
+-- mehr Leben“). Gilt für die eigene Truppe (nh-aa-*), auch für die Kohlefaser-Variante.
+local AIR_TWEAKS = {
+  ["flying-fortress"] = {cap = {["tungsten-plate"] = 500, ["bob-copper-tungsten-alloy"] = 500}, health = 1.25},
+}
+local function tweak_of(car_name)
+  return AIR_TWEAKS[car_name] or AIR_TWEAKS[(car_name:gsub("%-carbon%-fiber$", ""))]
+end
+
 local recipes = {}
 local air_recipes = {}  -- Flugzeuge (Flughafen, prototypes/airport.lua)
 -- Forschung des Fahrzeugs selbst je Truppen-Rezept (User, 2026-12-03: „Fahrzeuge erst, wenn sie auch erforscht
@@ -110,6 +119,8 @@ for car_name, car in pairs(data.raw.car) do
     u.subgroup = air and "nh-ally-aircraft" or "nh-ally-vehicles"
     u.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
     u.healing_per_tick = 0.03
+    local tweak = tweak_of(car_name)
+    if tweak and tweak.health and u.max_health then u.max_health = math.floor(u.max_health * tweak.health) end
     -- Kollision höchstens 1 x 1 Feld (User 2026-12-04: „Truppen bleiben am Schiff stecken“): Einheiten drehen ihre
     -- Box nicht mit, ein Panzer (1,8 x 2,6) kam durch keinen Gang zwischen Gebäuden. Das Bild bleibt gleich groß.
     local box = u.collision_box
@@ -150,7 +161,8 @@ for car_name, car in pairs(data.raw.car) do
     if src then
       ingredients = {}
       for _, ing in pairs(src.ingredients) do
-        ingredients[#ingredients + 1] = {type = "item", name = ing.name, amount = ing.amount}
+        local cap = tweak and tweak.cap and tweak.cap[ing.name]
+        ingredients[#ingredients + 1] = {type = "item", name = ing.name, amount = cap and math.min(cap, ing.amount) or ing.amount}
       end
     end
     local function add(n, amount)

@@ -121,7 +121,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 ### Eigene Truppen
 - Kaserne (auch im All: Besatzung 25 → 50 per Forschung, steigt bei T.H.U.D-Landung aus, beim Abheben wieder ein),
   Soldaten, Drohnen, Fahrzeuge (aus Original-Zutaten), Robot-Army-Droiden, Flughafen (Aircraft, 1 → 5 Flugzeuge,
-  begrenzte Munition, Nachladen + Heilen am Flughafen). Kasernen-Upgrades: Tempo, Module, Produktivität, Qualität
+  begrenzte Munition, Nachladen + Heilen am Flughafen; Einzel-Anpassungen in ally-vehicles.lua AIR_TWEAKS, z. B.
+  Fliegende Festung 500 statt 2000 Wolfram, Leben ×1,25). Kasernen-Upgrades: Tempo, Module, Produktivität, Qualität
   als echte Effekte. Keine Soldaten im All.
 - Truppen-Leiste neben der Hotbar: Auswahl je Art, Befehle Angriff (Ziele markieren wie im Schiffskampf), Patrouille,
   Halten (Position), Stopp, Folgen, Wache, Einsteigen, Aussteigen; Umschalt = anhängen. Mit ERM: wer zuletzt befiehlt,
