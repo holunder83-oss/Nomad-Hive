@@ -1495,3 +1495,9 @@
   → Fraktions-Trupps griffen sich gegenseitig an, ERM-Rassen hätten Hive-Überfälle bekommen. Jetzt sind alle Forces
   „enemy…“ ausgenommen. Headless: alle drei Rassen laufen zur Basis und zerstören Gebäude, Beute kommt; ohne ERM
   weiter Hive-Kapseln.
+- **Schiffskampf schneller** (User, 2026-12-04: „zu langsam, Hive-Schiffe nur 2,5× Leben, wir machen normalen
+  Schaden“): HUB_TOUGHNESS (scout 1 … cruiser 4) aus → jeder Hive-Hub hält 2,5× (Leben ×5, Schaden ×2); vorher ein
+  Kreuzer effektiv 10×. Nur die Hive-Entwicklung „Panzerung“ (+20 % je Stufe) wirkt noch. Tooltip im Kampffenster
+  zeigt jetzt „hält X-mal so viel aus“. Headless im Kampf: Späher und Kreuzer verlieren je 1000 Schaden 2000 Leben.
+- Bugtest 2026-12-04 mit der echten Mod-Liste (44 Mods): keine Skriptfehler; Fraktions-Überfälle kommen an (je 4
+  Einheiten, von Geschützen und Kasernen-Truppen sofort besiegt), Missionen öffnen, Händler 8 Waren + 1 Sale.

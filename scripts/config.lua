@@ -220,7 +220,10 @@ local config = {
   -- 5x“) – sie halten also 2,5-mal so lange wie vor der Änderung.
   HUB_HP_MULT = 5,
   HIVE_HUB_DAMAGE = 2,
-  HUB_TOUGHNESS = {scout = 1, corvette = 1.5, frigate = 2, destroyer = 3, cruiser = 4, mission = 3, station = 3},
+  -- Zähigkeit je Klasse aus (User, 2026-12-04: „Schiffskampf zu langsam – Hive-Schiffe nur 2,5× Leben, wir machen
+  -- normalen Schaden“): vorher scout 1 … cruiser 4, ein Kreuzer hielt damit effektiv 10×. Jetzt alle 2,5×
+  -- (HUB_HP_MULT / HIVE_HUB_DAMAGE); nur die Hive-Entwicklung „Panzerung“ (skills.hub_armor) wirkt noch.
+  HUB_TOUGHNESS = {},
   -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
   HIVE_SHIELD_REGEN = 1000000,
   -- Hive-Entwicklung (scripts/hive-skills.lua): erste Stufe nach `first`, dann alle `every` Minuten (Häufigkeit und

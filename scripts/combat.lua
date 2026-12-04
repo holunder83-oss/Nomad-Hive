@@ -1443,7 +1443,9 @@ function combat.fight_info(own, enemy)
     if enemy.force.name == config.FORCE then info.hub_shielded = shields.active_count(enemy.surface, enemy.force) end
   end
   local entry = ships.get(enemy)
-  info.toughness = combat.toughness(entry)
+  -- Wie viel mehr der Hub aushält als ein normaler (Leben ×HUB_HP_MULT, Schaden ×HIVE_HUB_DAMAGE, Zähigkeit, Panzerung)
+  info.toughness = config.HUB_HP_MULT / config.HIVE_HUB_DAMAGE * combat.toughness(entry)
+    * (enemy.force.name == config.FORCE and skills.hub_armor() or 1)
   info.turrets = enemy.surface.count_entities_filtered{type = TURRETS, force = enemy.force}
   info.own_turrets = own.surface.count_entities_filtered{type = TURRETS, force = own.force}
   local start = f.start_turrets and f.start_turrets[own.index] or info.own_turrets
