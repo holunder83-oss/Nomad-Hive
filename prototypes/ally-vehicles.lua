@@ -86,6 +86,14 @@ for car_name, car in pairs(data.raw.car) do
     u.subgroup = "nh-ally-vehicles"
     u.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
     u.healing_per_tick = 0.03
+    -- Kollision höchstens 1 x 1 Feld (User 2026-12-04: „Truppen bleiben am Schiff stecken“): Einheiten drehen ihre
+    -- Box nicht mit, ein Panzer (1,8 x 2,6) kam durch keinen Gang zwischen Gebäuden. Das Bild bleibt gleich groß.
+    local box = u.collision_box
+    if box then
+      local function clamp(v) return math.max(-0.5, math.min(0.5, v)) end
+      local lt, rb = box[1] or box.left_top, box[2] or box.right_bottom
+      u.collision_box = {{clamp(lt[1] or lt.x), clamp(lt[2] or lt.y)}, {clamp(rb[1] or rb.x), clamp(rb[2] or rb.y)}}
+    end
     u.ai_settings = {destroy_when_commands_fail = false, allow_try_return_to_spawner = false}
     u.distraction_cooldown = 120
     u.max_pursue_distance = 40

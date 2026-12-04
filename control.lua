@@ -389,6 +389,7 @@ remote.add_interface("nomad-hive", {
   weapon_stats = function() return combat.weapon_stats() end,  -- Test: wie oft jede Waffen-Rolle auslöste  -- Test: Stärke eines Turms im Schiffskampf
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
   ally_order = function(force, surface, kind, pos, queue, sel)
+    if type(surface) == "string" then surface = game.surfaces[surface] end
     return allies.order({force = game.forces[force], surface = surface, index = 0}, sel or {all = true}, kind, pos, queue)
   end,
   sat_status = function(force) return sats.status(game.forces[force]) end,

@@ -146,10 +146,54 @@ local function garrison_count(b)
   return n
 end
 
--- Eine Einheit neben der Kaserne erzeugen (Wache um `home`). Gibt false, wenn kein Platz ist.
+-- Boden eines gelandeten T.H.U.D-Schiffs? Alle Bodenplatten von Thud tragen die Kollisionsebene thud_platform_floor.
+local FLOOR = {}
+local function is_floor(tile)
+  local name = tile.name
+  local v = FLOOR[name]
+  if v == nil then
+    local mask = tile.prototype.collision_mask
+    v = mask and mask.layers and mask.layers.thud_platform_floor and true or false
+    FLOOR[name] = v
+  end
+  return v
+end
+
+-- Ausgang einer Kaserne, die auf einem gelandeten Schiff steht (User 2026-12-04: „Truppen bleiben am Schiff stecken“):
+-- nächster begehbarer Punkt außerhalb des Schiffsbodens, 3 Felder vom Rand. Dort steigen Truppen aus, dort sammeln
+-- sie sich (Heimat) und dort steigen sie wieder ein – im Schiff (oft ganz ummauert) fänden sie keinen Weg. Gemerkt
+-- je Kaserne; false = Kaserne steht nicht auf einem Schiffsboden.
+local function barracks_exit(b)
+  if b.exit ~= nil then return b.exit end
+  local e = b.entity
+  local surface, c = e.surface, e.position
+  b.exit = false
+  if surface.platform or not is_floor(surface.get_tile(c.x, c.y)) then return false end
+  local DIRS = 24
+  for r = 4, 200, 2 do
+    local best
+    for i = 0, DIRS - 1 do
+      local a = i * 2 * math.pi / DIRS
+      local x, y = c.x + math.cos(a) * r, c.y + math.sin(a) * r
+      local tile = surface.get_tile(x, y)
+      if tile.valid and tile.name ~= "out-of-map" and not is_floor(tile) and not tile.collides_with("water_tile") then
+        local x2, y2 = c.x + math.cos(a) * (r + 3), c.y + math.sin(a) * (r + 3)
+        local t2 = surface.get_tile(x2, y2)
+        if t2.valid and not is_floor(t2) and not t2.collides_with("water_tile") then best = {x = x2, y = y2} break end
+      end
+    end
+    if best then b.exit = best return best end
+  end
+  return false
+end
+allies.barracks_exit = barracks_exit
+
+-- Eine Einheit neben der Kaserne erzeugen (Wache um `home`), auf einem gelandeten Schiff am Ausgang. Gibt false,
+-- wenn kein Platz ist.
 local function spawn(s, id, b, unit, radius, quality)
   local e = b.entity
-  local home = {e.position.x, e.position.y + 3}
+  local exit = barracks_exit(b)
+  local home = exit and {exit.x, exit.y} or {e.position.x, e.position.y + 3}
   local pos = e.surface.find_non_colliding_position(unit, home, radius, 0.5)
   if not pos then return false end
   local ent = e.surface.create_entity{name = unit, position = pos, force = e.force,
@@ -320,6 +364,22 @@ local function threat_near(surface, force, pos, radius)
   return best
 end
 
+-- Angriff auf einen Punkt: erst hinlaufen (unterwegs kämpfen), dann dort den Bereich angreifen.
+local function attack_cmd(ent, p, radius)
+  ent.commandable.set_command{type = defines.command.compound, structure_type = defines.compound_command.return_last,
+    distraction = defines.distraction.by_enemy, commands = {
+      {type = defines.command.go_to_location, destination = p, radius = 4, distraction = defines.distraction.by_enemy},
+      {type = defines.command.attack_area, destination = p, radius = radius or 12, distraction = defines.distraction.by_enemy},
+    }}
+end
+
+-- Hat die Einheit nur noch „wandern“ (Standard ohne Befehl bzw. nach einem gescheiterten)? Dann gilt sie als ohne
+-- Befehl und bekommt ihren Auftrag neu (vorher blieben solche Einheiten für immer untätig).
+local function idle(cmd)
+  local c = cmd.has_command and cmd.command
+  return not c or c.type == defines.command.wander
+end
+
 -- Jede Kaserne: Bedrohung suchen, ihre Einheiten hinschicken bzw. heimholen.
 local function guard(s, b)
   local e = b.entity
@@ -331,14 +391,13 @@ local function guard(s, b)
     if ent and ent.valid and not u.order then
       local cmd = ent.commandable
       if target then
-        if u.target ~= target or not cmd.has_command then
+        if u.target ~= target or idle(cmd) then
           u.target = target
-          cmd.set_command{type = defines.command.attack_area, destination = target.position, radius = 16,
-            distraction = defines.distraction.by_enemy}
+          attack_cmd(ent, target.position, 16)
         end
       else
         u.target = nil
-        if dist2(ent.position, {x = u.home[1], y = u.home[2]}) > c.home_radius ^ 2 and not cmd.has_command then
+        if dist2(ent.position, {x = u.home[1], y = u.home[2]}) > c.home_radius ^ 2 and idle(cmd) then
           cmd.set_command{type = defines.command.go_to_location, destination = u.home, radius = 4,
             distraction = defines.distraction.by_enemy}
         end
@@ -420,10 +479,6 @@ local function may_retry(u)
   return true
 end
 
-local function attack_cmd(ent, p)
-  ent.commandable.set_command{type = defines.command.attack_area, destination = p, radius = 12,
-    distraction = defines.distraction.by_enemy}
-end
 
 -- Befehl an die Auswahl. `queue` (Umschalt) haengt Wegpunkte an statt zu ersetzen. Gibt die Anzahl Einheiten.
 function allies.order(player, sel, kind, pos, queue)
@@ -500,12 +555,12 @@ local function run_orders(s)
             if o.kind == "patrol" then o.idx = 1 else u.order = {kind = "hold", pos = p} end
           end
           u.issued = nil
-        elseif u.issued ~= o.idx or (not cmd.has_command and may_retry(u)) then
+        elseif u.issued ~= o.idx or (idle(cmd) and may_retry(u)) then
           u.issued = o.idx
           attack_cmd(ent, p)
         end
       elseif o.kind == "hold" then
-        if not cmd.has_command and not near(ent.position, o.pos, 6) and may_retry(u) then
+        if idle(cmd) and not near(ent.position, o.pos, 6) and may_retry(u) then
           cmd.set_command{type = defines.command.go_to_location, destination = o.pos, radius = 2,
             distraction = defines.distraction.by_enemy}
         end
@@ -514,7 +569,7 @@ local function run_orders(s)
         local ch = pl and pl.character
         if not (ch and ch.valid and ch.surface == ent.surface) then
           u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
-        elseif not near(ent.position, ch.position, 8) and (not cmd.has_command or (u.issued or 0) + 180 < game.tick) then
+        elseif not near(ent.position, ch.position, 8) and (idle(cmd) or (u.issued or 0) + 180 < game.tick) then
           u.issued = game.tick
           cmd.set_command{type = defines.command.go_to_location, destination = spread(ch.position, o.slot, o.n),
             radius = 2, distraction = defines.distraction.by_enemy}
@@ -523,7 +578,8 @@ local function run_orders(s)
         local b = u.barracks and s.barracks[u.barracks]
         if not (b and b.entity.valid) then
           u.order = nil
-        elseif near(ent.position, b.entity.position, 6 + unit_reach(ent)) then
+        elseif near(ent.position, b.entity.position, 6 + unit_reach(ent))
+          or (barracks_exit(b) and near(ent.position, barracks_exit(b), 6 + unit_reach(ent))) then
           units_of()
           local item = ITEM_OF[ent.name]
           if item then
@@ -533,11 +589,14 @@ local function run_orders(s)
           b.units[id] = nil
           s.units[id] = nil
           ent.destroy()
-        elseif not u.issued or (not cmd.has_command and may_retry(u)) then
+        elseif not u.issued or (idle(cmd) and may_retry(u)) then
           u.issued = game.tick
           -- Vor die Kaserne (südlich), nicht in ihre Mitte: große Fahrzeuge kämen dort nie hin (Weg schlägt fehl).
+          -- Auf einem gelandeten Schiff zum Ausgang (Rampe).
           local bp = b.entity.position
-          cmd.set_command{type = defines.command.go_to_location, destination = {x = bp.x, y = bp.y + 4 + unit_reach(ent)},
+          local exit = barracks_exit(b)
+          cmd.set_command{type = defines.command.go_to_location,
+            destination = exit or {x = bp.x, y = bp.y + 4 + unit_reach(ent)},
             radius = 3 + unit_reach(ent), distraction = defines.distraction.none}
         end
       end

@@ -1179,7 +1179,7 @@
   gui.relative container_gui) und im Missions-Fenster → missions.vault_empty: lootfly.deliver (orbit_first), Tresor
   verschwindet. Remote vault_send(force, slot). Headless: Countdown 40→10 s, Beute (mit Qualität) im Hub.
 
-## Truppen: Höchstzahl, Wieder-Einsteigen, Evakuierung (User, 2026-12-04, committet)
+## Truppen: Höchstzahl, Wieder-Einsteigen, Evakuierung, Festhängen (User, 2026-12-04, committet)
 - User: „Truppen bleiben unten und blockieren die Höchstzahl“. config.ALLIES.per_force 150 → 300. Besatzung, die wegen
   der Höchstzahl nicht aussteigen kann: einmal Meldung ally-limit (mit gps), Kaserne roter Status ally-limit-status.
 - Abheben (allies.on_cloned, Boden → Plattform): eigene Truppen im Umkreis ALLIES.recall (150) steigen wieder ein, soweit
@@ -1187,15 +1187,19 @@
 - Platz-Oberfläche wird gelöscht (wipe_now, recycle, open_at, rebuild_old): allies.evacuate holt Truppen und Besatzungen
   von Bodenkasernen in Kasernen eigener Schiffe im Orbit dieses Ortes, der Rest geht verloren (ally-evacuated/ally-lost).
   sites.occupied zählt Einheiten (type unit) nicht mehr → zurückgelassene Truppen halten Plätze nicht fest.
+- **Festhängen am gelandeten Schiff** (OFFEN Punkt 1): Kaserne auf T.H.U.D-Boden (Kollisionsebene thud_platform_floor)
+  → allies.barracks_exit: nächster begehbarer Punkt 3 Felder außerhalb des Schiffsbodens (kein Wasser). Dort steigen
+  Truppen aus, das ist ihre Heimat (Wache/Rückkehr) und dort steigen sie wieder ein. Fahrzeug-Truppen nh-av-* haben
+  höchstens 1 x 1 Feld Kollision (Einheiten drehen ihre Box nicht; Panzer 1,8 x 2,6 kam durch keinen Gang). Einheiten
+  mit Befehl „wander“ gelten als untätig (idle) und bekommen ihren Auftrag neu; Angriff = compound go_to + attack_area.
+  Remote ally_order nimmt auch Oberflächen-Namen. Headless: Schiff mit geschlossenem Mauerring und Assembler-Reihen
+  gelandet → je 25 Soldaten/Droiden/Autos/Panzer 180 Felder weit am Ziel (vorher Panzer 0/25), Einsteigen 100/100.
 - Remote ally_debug(force). Headless (Scratchpad et, Port 34227): Landen 25 → Abheben 0 unten/25 an Bord; bei 300
   bleibt die Besatzung an Bord; Platz mit 50 Truppen gelöscht → 25 in die Orbit-Kaserne, 25 verloren.
 
 ## >>> OFFEN (Stand 2026-12-04, vom User zum Merken) <<<
-1. **Kollision der eigenen Truppen (zuerst!)** – User: „unsere Truppen bleiben am Schiff stecken“ (gelandeter
-   T.H.U.D-Hub/Schiffsteile am Boden, auch eigene Gebäude). Ansätze: kleinere collision_box der nh-ally-*/nh-av-*
-   Einheiten, Kollisionsmaske ohne eigene Gebäude-Ebenen prüfen, Aussteigen nicht in/zwischen Gebäude
-   (find_non_colliding_position mit größerem Radius, Rand des Landeplatzes), festhängende Truppen erkennen
-   (keine Bewegung trotz Befehl) und freiteleportieren, Wegfindung (pathfind flags, radius).
+1. ~~Kollision der eigenen Truppen~~ → behoben 2026-12-04 (Ausgang am Schiffsrand, kleinere Fahrzeug-Box, siehe
+   „Truppen: Höchstzahl …“). Im Spiel prüfen, ob es auch bei eigenen Gebäuden am Boden (ohne Schiff) reicht.
 2. ~~Kasernen-Seltenheit wirkt nicht / nicht angezeigt~~ → behoben 2026-12-04: Tempo und Qualität sind jetzt echte
    Effekte (LuaEntity.local_effect, Prototyp uses_local_effects; allies.apply_effects: +0,25 Tempo bzw. +0,05 Qualität
    je Stufe, Qualitätsmodul 1 = 0,01). Steht im Gebäude-Info, Spiel rechnet Bonusproduktion/Qualität selbst; Skript-
