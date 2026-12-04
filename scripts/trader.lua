@@ -396,6 +396,7 @@ function trader.spawn(location, for_force)
   st.leave_at = game.tick + math.max(config.TRADER.min_stay, config.ticks(config.TRADER.stay * 3600))
   st.warned = false
   st.offers = {}
+  st.extras = {}
   st.hostile = {}
   st.visits = (st.visits or 0) + 1
   local minutes = math.ceil((st.leave_at - game.tick) / 3600)
@@ -419,6 +420,7 @@ local function leave(st, message)
   end
   st.platform = nil
   st.offers = {}
+  st.extras = {}
   local c = config.TRADER
   st.next_at = game.tick + config.ticks(math.random(c.every[1], c.every[2]) * 3600)
 end
@@ -611,6 +613,54 @@ local function have(inv, name)
   return inv and inv.get_item_count({name = name, quality = "normal"}) or 0
 end
 
+-- ===== Fraktionsware (User, 2026-12-05) =====
+-- Je Force und Besuch: Kristall-Rabatt schon genutzt? Welche Zahlungsware gibt er für Organe (name, per = Stück je Organ)?
+local function extras_for(st, force)
+  st.extras = st.extras or {}
+  local ex = st.extras[force.index]
+  if not ex then
+    ex = {}
+    local c = config.TRADER.organ
+    if c and prototypes.item[c.item] then
+      local fits, all = {}, {}
+      for _, name in pairs(currencies(force)) do
+        local per = c.value / value(name)
+        all[#all + 1] = {name = name, per = per}
+        if per >= 0.2 and per <= 60 then fits[#fits + 1] = all[#all] end
+      end
+      local pick = #fits > 0 and fits[math.random(#fits)] or all[1]
+      if pick then ex.organ = {name = pick.name, per = pick.per} end
+    end
+    st.extras[force.index] = ex
+  end
+  return ex
+end
+
+-- Organe → Zahlungsware: Stückzahl für `n` Organe.
+local function organ_payout(ex, n)
+  return ex.organ and math.floor(n * ex.organ.per) or 0
+end
+
+-- Kristalle einsetzen: alle noch nicht verkauften Angebote dieses Besuchs um `off` günstiger.
+local function use_crystals(st, force, inv)
+  local c = config.TRADER.crystal
+  local ex = extras_for(st, force)
+  if ex.discount or not (c and prototypes.item[c.item]) or have(inv, c.item) < c.count then return false end
+  inv.remove{name = c.item, count = c.count, quality = "normal"}
+  ex.discount = true
+  for _, o in pairs(offers_for(st, force)) do
+    if not o.sold then
+      if not o.was then
+        o.was = {}
+        for _, cost in pairs(o.costs) do o.was[#o.was + 1] = {name = cost.name, count = cost.count} end
+      end
+      for _, cost in pairs(o.costs) do cost.count = math.max(1, math.floor(cost.count * (1 - c.off) + 0.5)) end
+      o.crystal = true
+    end
+  end
+  return true
+end
+
 local function icon(name, quality)
   return "[item=" .. name .. (quality and quality ~= "normal" and (",quality=" .. quality) or "") .. "]"
 end
@@ -680,6 +730,12 @@ function trader.build(player)
       cost.add{type = "label", caption = {"nomad-hive.trader-sale", o.sale}, tooltip = {"nomad-hive.trader-sale-was", was},
         style = "bold_label"}.style.font_color = {r = 1, g = 0.8, b = 0.2}
     end
+    if o.crystal and not o.sold and not o.sale then
+      local was = {""}
+      for _, w in pairs(o.was or {}) do was[#was + 1] = icon(w.name) .. " " .. w.count .. "  " end
+      cost.add{type = "label", caption = {"nomad-hive.trader-crystal-off", math.floor(config.TRADER.crystal.off * 100 + 0.5)},
+        tooltip = {"nomad-hive.trader-sale-was", was}, style = "bold_label"}.style.font_color = {r = 0.5, g = 0.8, b = 1}
+    end
     local ok = own ~= nil and not o.sold
     for _, c in pairs(o.costs) do
       local enough = have(inv, c.name) >= c.count
@@ -694,6 +750,46 @@ function trader.build(player)
       table_.add{type = "button", caption = {"nomad-hive.trader-buy"}, enabled = ok,
         style = ok and "green_button" or "button", tags = {nh = "trader_buy", offer = i}}
     end
+  end
+  -- Fraktionsware: Kristalle für Rabatt, Organe gegen Zahlungsware
+  local cc, oc = config.TRADER.crystal, config.TRADER.organ
+  local has_crystal = cc and prototypes.item[cc.item]
+  local has_organ = oc and prototypes.item[oc.item]
+  if not (has_crystal or has_organ) then return end
+  local ex = extras_for(st, player.force)
+  body.add{type = "line"}
+  body.add{type = "label", caption = {"nomad-hive.trader-faction"}, style = "caption_label"}
+  local ft = body.add{type = "table", column_count = 3}
+  ft.style.horizontal_spacing = 16
+  ft.style.vertical_spacing = 6
+  if has_crystal then
+    local n = have(inv, cc.item)
+    local pct = math.floor(cc.off * 100 + 0.5)
+    ft.add{type = "label", caption = {"nomad-hive.trader-crystal", icon(cc.item), cc.count, pct},
+      tooltip = {"nomad-hive.trader-crystal-tooltip", cc.count, pct}}
+    local l = ft.add{type = "label", caption = icon(cc.item) .. " " .. n .. " / " .. cc.count}
+    if n < cc.count and not ex.discount then l.style.font_color = {r = 1, g = 0.35, b = 0.3} end
+    if ex.discount then
+      ft.add{type = "label", caption = {"nomad-hive.trader-crystal-used"}, style = "bold_green_label"}
+    else
+      local ok = own ~= nil and n >= cc.count
+      ft.add{type = "button", caption = {"nomad-hive.trader-crystal-use"}, enabled = ok,
+        style = ok and "green_button" or "button", tags = {nh = "trader_crystal"}}
+    end
+  end
+  if has_organ and ex.organ then
+    local n = have(inv, oc.item)
+    local rate = organ_payout(ex, oc.step)
+    ft.add{type = "label", caption = {"nomad-hive.trader-organ", icon(oc.item), oc.step, icon(ex.organ.name), rate},
+      tooltip = {"nomad-hive.trader-organ-tooltip", prototypes.item[ex.organ.name].localised_name}}
+    ft.add{type = "label", caption = icon(oc.item) .. " " .. n}
+    local row = ft.add{type = "flow", direction = "horizontal"}
+    local ok_step = own ~= nil and n >= oc.step and rate > 0
+    row.add{type = "button", caption = {"nomad-hive.trader-organ-sell", oc.step}, enabled = ok_step,
+      style = ok_step and "green_button" or "button", tags = {nh = "trader_organ", all = false}}
+    local ok_all = own ~= nil and organ_payout(ex, n) > 0
+    row.add{type = "button", caption = {"nomad-hive.trader-organ-sell-all", n, organ_payout(ex, n)}, enabled = ok_all,
+      tags = {nh = "trader_organ", all = true}}
   end
 end
 
@@ -723,6 +819,30 @@ function trader.buy(player, i)
   trader.build(player)
 end
 
+-- Kristall-Rabatt bzw. Organ-Verkauf aus dem Hub eines eigenen Schiffs am Ort (`player` oder für Tests `force`).
+local function faction_action(force, own, kind, all, player)
+  local st = state()
+  if not trader.platform() or st.hostile[force.index] or not (own and own.valid and own.hub) then return "no" end
+  local inv = own.hub.get_inventory(defines.inventory.hub_main)
+  if kind == "crystal" then
+    if not use_crystals(st, force, inv) then return "no" end
+    config.tell(force, {"nomad-hive.trader-crystal-done", player and player.name or force.name,
+      math.floor(config.TRADER.crystal.off * 100 + 0.5)})
+    return "ok"
+  end
+  local oc = config.TRADER.organ
+  local ex = extras_for(st, force)
+  local n = have(inv, oc.item)
+  if not all then n = math.min(n, oc.step) end
+  local pay = organ_payout(ex, n)
+  if n <= 0 or pay <= 0 then return "no" end
+  inv.remove{name = oc.item, count = n, quality = "normal"}
+  send_pod(own, {{name = ex.organ.name, count = pay, quality = "normal"}})
+  config.tell(force, {"nomad-hive.trader-organ-sold", player and player.name or force.name, n, icon(oc.item),
+    pay, icon(ex.organ.name), own.name})
+  return "ok"
+end
+
 -- Jede Sekunde: offene Fenster neu füllen (Bestand im Hub, Restzeit); Händler weg → Fenster zu.
 function trader.gui_tick()
   for _, player in pairs(game.connected_players) do
@@ -738,6 +858,13 @@ function trader.on_click(event, player)
     if player.gui.screen[WIN] then player.gui.screen[WIN].destroy() end
   elseif tags.nh == "trader_buy" then
     trader.buy(player, tags.offer)
+  elseif tags.nh == "trader_crystal" or tags.nh == "trader_organ" then
+    local st = state()
+    if faction_action(player.force, own_ship(player, st), tags.nh == "trader_crystal" and "crystal" or "organ",
+      tags.all, player) ~= "ok" then
+      player.create_local_flying_text{text = {"nomad-hive.trader-cant-afford"}, create_at_cursor = true}
+    end
+    trader.build(player)
   elseif tags.nh == "trader_dismiss" then
     local r = trader.dismiss(player.force)
     if r == "fighting" then player.print({"nomad-hive.trader-dismiss-fighting"}) end
@@ -756,6 +883,17 @@ function trader.status()
   return {dead = st.dead or false, ship = p and p.name, location = st.location, visits = st.visits or 0,
     next_in = st.next_at and math.ceil((st.next_at - game.tick) / 60), leave_in = p and math.ceil((st.leave_at - game.tick) / 60),
     offers = st.offers}
+end
+
+-- Für Tests: Kristalle einsetzen ("crystal") oder Organe verkaufen ("organ", all) ohne Spieler.
+function trader.faction_for_test(force, kind, all)
+  local st = state()
+  local own
+  for _, p in pairs(st.location and force.get_space_platforms(st.location) or {}) do
+    if p.valid and p.hub then own = p break end
+  end
+  local r = faction_action(force, own, kind, all)
+  return r, extras_for(st, force), offers_for(st, force)
 end
 
 function trader.buy_for_test(player_force, i)

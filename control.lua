@@ -400,6 +400,7 @@ remote.add_interface("nomad-hive", {
   trader_return_in = function() return trader.return_in() end,
   trader_sample = function(force) return trader.sample(game.forces[force or "player"]) end,
   trader_buy = function(force, i) return trader.buy_for_test(game.forces[force or "player"], i) end,
+  trader_faction = function(force, kind, all) return trader.faction_for_test(game.forces[force or "player"], kind, all) end,
   open_mission = function(kind, tier, planet, legs) return sites.open_mission(kind, tier, planet, legs) end,
   open_outpost = function(force, diff, planet) return sites.open_outpost(game.forces[force], diff, planet) end,
   outpost_state = function() return sites.outpost_state() end,

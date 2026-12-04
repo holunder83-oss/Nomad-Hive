@@ -10,13 +10,15 @@
 -- Außenposten, Beute-Faktor), windows/slot-bar (Ziel-Texte mit label).
 
 local config = require("scripts.config")
+local lootfly = require("scripts.loot-fly")
+local progress = require("scripts.progress")
 
 local erm = {}
 
 -- Rassen: Gebäude/Einheiten ohne Präfix und Stufe. Namen im Spiel: <force>--<name>--<stufe> (Gebäude 1–5, Einheiten 1–6).
 erm.RACES = {
   zerg = {
-    mod = "erm_zerg", force = "enemy_erm_zerg", loot = "enemy_erm_zerg--larva_egg",
+    mod = "erm_zerg", force = "enemy_erm_zerg", loot = "nh-faction-building",
     center = {"hatchery", "hatchery", "lair", "lair", "hive"},  -- je Stufe 1–5
     support = {"spawning_pool", "hydraden", "spire", "chamber", "queen_nest", "ultralisk_cavern", "defiler_mound",
       "greater_spire"},
@@ -115,6 +117,7 @@ end
 -- Fraktions-Items (für den Beute-Faktor der Missions-Stufe).
 local LOOT_ITEMS = {}
 for _, r in pairs(erm.RACES) do LOOT_ITEMS[r.loot] = true end
+LOOT_ITEMS["enemy_erm_zerg--larva_egg"] = true
 function erm.is_loot(name) return LOOT_ITEMS[name] == true end
 
 local function create(surface, name, pos, force, radius)
@@ -227,6 +230,76 @@ function erm.left(site)
   return s.count_entities_filtered{force = site.foe, type = {"unit-spawner", "turret", "artillery-turret"}}
 end
 
+-- ===== Zerg-Beute: gesperrte Gebäude (User, 2026-12-05) =====
+-- Statt Larven-Eiern (verdarben und ließen Feinde schlüpfen) bringt jedes Stück Zerg-Beute ein zufälliges Gebäude in
+-- zufälliger Qualität (wie Hive-Waffen nach Fortschritt). Mit LOCKED_CHANCE eines, dessen Rezept die Force noch nicht
+-- freigeschaltet hat – jedes gesperrte, auch sehr späte (User: „nicht nur gesperrte, aber es kann sein“).
+erm.BUILDING = "nh-faction-building"
+erm.LOCKED_CHANCE = 0.35
+
+-- Keine Gebäude: Einheiten, Fahrzeuge, Züge, Roboter.
+local NOT_BUILDING = {unit = true, car = true, ["spider-vehicle"] = true, locomotive = true, ["cargo-wagon"] = true,
+  ["fluid-wagon"] = true, ["artillery-wagon"] = true, ["infinity-cargo-wagon"] = true, ["construction-robot"] = true,
+  ["logistic-robot"] = true, ["combat-robot"] = true}
+local buildable_cache  -- {item-name = {recipe-name, ...}}
+local function buildable()
+  if buildable_cache then return buildable_cache end
+  buildable_cache = {}
+  for rname, r in pairs(prototypes.recipe) do
+    -- Recycling und Nomads Materie-Rekombinator (ncs-recombine-*, für jedes Item freigeschaltet) zählen nicht
+    if not r.hidden and not rname:find("recycling", 1, true) and not rname:find("recombine", 1, true)
+      and not rname:find("^nh%-") then
+      for _, p in pairs(r.products) do
+        local item = p.type == "item" and prototypes.item[p.name]
+        if item and item.place_result and not NOT_BUILDING[item.place_result.type] and not item.hidden
+          and item.type ~= "space-platform-starter-pack"
+          and not (item.flags and item.flags.spawnable) and not p.name:find("^nh%-")
+          and not p.name:find("^enemy_erm_") and not p.name:find("^erm_")
+          and not p.name:find("--controllable--", 1, true) then
+          local list = buildable_cache[p.name] or {}
+          list[#list + 1] = rname
+          buildable_cache[p.name] = list
+        end
+      end
+    end
+  end
+  return buildable_cache
+end
+
+-- Gesperrte Gebäude der Force (Item-Namen, sortiert); `any` = alle baubaren.
+function erm.locked_buildings(force, any)
+  local out = {}
+  for name, recipes in pairs(buildable()) do
+    local open = false
+    if not any then
+      for _, rname in pairs(recipes) do
+        local r = force.recipes[rname]
+        if r and r.enabled then open = true break end
+      end
+    end
+    if not open then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return out
+end
+
+-- `count` Gebäude für `force`: je Stück ein Gebäude (Kleinzeug wie Bänder/Masten im Bündel).
+function erm.roll_buildings(force, count)
+  local locked, all = erm.locked_buildings(force), erm.locked_buildings(force, true)
+  if #all == 0 then return {} end
+  local tier = progress.tier(force) or 0
+  local out = {}
+  for _ = 1, count do
+    local list = (#locked > 0 and math.random() < erm.LOCKED_CHANCE) and locked or all
+    local item = prototypes.item[list[math.random(#list)]]
+    local n = item.stack_size >= 50 and math.random(10, 25) or item.stack_size >= 10 and math.random(2, 5) or 1
+    out[#out + 1] = {name = item.name, count = math.min(n, item.stack_size),
+      quality = config.hive_weapon_quality(tier)}
+  end
+  return out
+end
+lootfly.expanders[erm.BUILDING] = erm.roll_buildings
+
 -- Spielbare Einheiten/Gebäude als Missionsbeute (User, 2026-12-04: „ERM-Gebäude als Loot“). Je Rasse:
 -- units = {Item, {min, max}, ab Stufe}, building = Fabrikgebäude (Chance je Stufe, ab sure_level sicher).
 -- RedArmy hat keine spielbaren Einheiten → Terraner-Ausrüstung (nur mit erm_terran).
@@ -328,6 +401,7 @@ end
 function erm.raid_loot(race, tier)
   local r = erm.RACES[race]
   if not r or not prototypes.item[r.loot] then return {} end
+  if r.loot == erm.BUILDING then return {{name = r.loot, count = 1 + math.floor((tier or 0) / 4)}} end
   return {{name = r.loot, count = erm.RAID.item + erm.RAID.item_per_tier * (tier or 0)}}
 end
 
@@ -335,6 +409,7 @@ end
 function erm.base_loot(site)
   local r = erm.RACES[site.foe_race or ""]
   if not r then return {} end
+  if r.loot == erm.BUILDING then return {{name = r.loot, count = 1 + math.floor(erm.level(site) / 2)}} end
   return {{name = r.loot, count = 8 + 4 * erm.level(site)}}
 end
 
@@ -377,17 +452,18 @@ end
 -- Missions-Arten. Namen mit Präfix, ohne Stufe (missions zählt alle Stufen). Locale: [nomad-hive-mphase] erm-<rasse>-<n>.
 local Z, T, R = "enemy_erm_zerg--", "enemy_erm_toss--", "enemy_erm_redarmy--"
 local EGG, CRYSTAL, ORGAN = "enemy_erm_zerg--larva_egg", "enemy_erm_toss--crystal", "enemy_erm_redarmy--organ"
+local B = erm.BUILDING
 erm.TYPES = {}
 erm.SHIPS = {}
 if active("zerg") then
   erm.TYPES["erm-zerg"] = {icon = "item/" .. EGG, foe = "zerg",
-    {{k = "camps", n = 2}, loot = {{EGG, 10}}},
-    {{k = "kill", label = "erm-colonies", names = {Z .. "sunken_colony", Z .. "spore_colony"}}, loot = {{EGG, 15}}},
+    {{k = "camps", n = 2}, loot = {{B, 1}}},
+    {{k = "kill", label = "erm-colonies", names = {Z .. "sunken_colony", Z .. "spore_colony"}}, loot = {{B, 1}}},
     {{k = "hold", minutes = 3}},
-    {{k = "kill", label = "erm-hatch", names = {Z .. "hatchery", Z .. "lair", Z .. "hive"}}, loot = {{EGG, 20}}},
+    {{k = "kill", label = "erm-hatch", names = {Z .. "hatchery", Z .. "lair", Z .. "hive"}}, loot = {{B, 2}}},
     {{k = "base", label = "erm"}},
   }
-  erm.SHIPS["erm-zerg"] = {class = "base", role = "erm", mission = "erm-zerg", foe = "zerg", loot = {{EGG, 40}}}
+  erm.SHIPS["erm-zerg"] = {class = "base", role = "erm", mission = "erm-zerg", foe = "zerg", loot = {{B, 3}}}
 end
 if active("toss") then
   erm.TYPES["erm-toss"] = {icon = "item/" .. CRYSTAL, foe = "toss",

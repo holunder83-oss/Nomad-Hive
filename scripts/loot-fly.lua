@@ -7,6 +7,10 @@ local config = require("scripts.config")
 
 local fly = {}
 
+-- Platzhalter in Beutelisten, die erst beim Zustellen zu echten Gegenständen werden (z. B. Zerg-Beute
+-- "nh-faction-building" → gesperrte Gebäude, scripts/erm-missions.lua): expanders[name](force, count) → Liste.
+fly.expanders = {}
+
 local DURATION = 100       -- Ticks je Flug
 local STAGGER = 8          -- Ticks zwischen zwei Bildern
 local DISTANCE = 45        -- Startabstand vom Hub
@@ -29,16 +33,25 @@ end
 
 -- Liste {name, count, quality} oder {{"name", n}, ...} vereinheitlichen, Unbekanntes weglassen.
 -- Hive-Kerne/-Daten einmal nach der Einstellung „Beute-Menge“ (config.loot_count); `scaled` merkt, dass es geschehen ist.
-function fly.normalize(list)
+-- Platzhalter (fly.expanders) werden für `force` aufgelöst (ohne Force: „player“).
+function fly.normalize(list, force)
   if list and list.scaled then return list end
   local out = {scaled = true}
-  for _, it in ipairs(list or {}) do
-    local name, count = it.name or it[1], it.count or it[2]
-    if name and count then count = config.loot_count(name, count) end
-    local quality = it.quality or it[3]
+  local function add(name, count, quality)
     if quality and not prototypes.quality[quality] then quality = nil end
     if name and prototypes.item[name] and (count or 0) > 0 then
       out[#out + 1] = {name = name, count = count, quality = quality}
+    end
+  end
+  for _, it in ipairs(list or {}) do
+    local name, count = it.name or it[1], it.count or it[2]
+    if name and count then count = config.loot_count(name, count) end
+    local expand = name and fly.expanders[name]
+    if expand and (count or 0) > 0 then
+      local f = (force and force.valid) and force or game.forces.player
+      for _, e in pairs(expand(f, count)) do add(e.name, e.count, e.quality) end
+    else
+      add(name, count, it.quality or it[3])
     end
   end
   return out
@@ -56,7 +69,7 @@ end
 -- Beute `items` zu `target` fliegen lassen. `from` = Startpunkt auf dessen Oberfläche, oder `side`
 -- ("north" ...) = Richtung, aus der sie kommt; sonst zufällig.
 function fly.send(target, items, from, side)
-  items = fly.normalize(items)
+  items = fly.normalize(items, target and target.valid and target.force or nil)
   if #items == 0 or not (target and target.valid) then return false end
   local to = target.position
   if not from then
@@ -136,13 +149,13 @@ end
 -- Gibt "pad", "hub", "character", "waiting" oder "ground" zurück.
 function fly.deliver(surface, from, location, planet, items, is_target_force, opts)
   opts = opts or {}
-  items = fly.normalize(items)
-  if #items == 0 then return end
   local forces = {}
   if opts.force and opts.force.valid then forces[1] = opts.force end
   for _, f in pairs(game.forces) do
     if f ~= opts.force and is_target_force(f) then forces[#forces + 1] = f end
   end
+  items = fly.normalize(items, forces[1])
+  if #items == 0 then return end
   local function orbit()
     if not location then return end
     for _, f in pairs(forces) do

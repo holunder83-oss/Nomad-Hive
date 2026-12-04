@@ -59,3 +59,19 @@ data:extend{
     research_trigger = {type = "craft-item", item = "nh-hive-data", count = 1}
   }
 }
+
+-- Fraktionsbeute der Zerg (User, 2026-12-05: „statt der Eier Gebäude, die man noch nicht freigeschaltet hat, in jeder
+-- Qualität“): Platzhalter in den Beutelisten (Missions-Fenster zeigt ihn). Beim Zustellen (scripts/loot-fly.lua
+-- normalize) wird jedes Stück zu einem zufälligen, für die Force noch gesperrten Gebäude in zufälliger Qualität.
+data:extend{{
+  type = "item",
+  name = "nh-faction-building",
+  icons = {
+    {icon = "__base__/graphics/icons/blueprint.png", icon_size = 64},
+    {icon = "__base__/graphics/icons/assembling-machine-2.png", icon_size = 64, scale = 0.32, shift = {6, 6}}
+  },
+  subgroup = "intermediate-product",
+  order = "z[nomad-hive]-c[faction-building]",
+  stack_size = 10,
+  weight = 100 * 1000
+}}

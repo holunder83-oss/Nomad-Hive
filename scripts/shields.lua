@@ -223,11 +223,10 @@ local function take(surface, force, position, amount, mult, fx_at)
   -- Treffer-Welle auf der Blase (höchstens eine je Generator alle 6 Ticks, sonst bei Streufeuer zu viele)
   if (g.ripple_at or 0) <= game.tick then
     g.ripple_at = game.tick + 6
-    local hive = force.name == config.FORCE
+    local c = shields.tint_of(g)
     rendering.draw_animation{animation = "nh-shield-ripple", surface = surface, target = fx_at or position,
       animation_frame = 0, animation_speed = 0.5, time_to_live = 24, sprite_width = 3.5, sprite_height = 3.5,
-      render_layer = "air-object",
-      tint = hive and {r = 1, g = 0.55, b = 0.15, a = 1} or {r = 0.45, g = 0.75, b = 1, a = 1}}
+      render_layer = "air-object", tint = {r = c.r, g = c.g, b = c.b, a = 1}}
   end
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
@@ -374,13 +373,26 @@ end
 -- Schildblasen im Gefecht (User, 2026-12-03: eigene Grafik statt Linienkreise). Eine Blase je Generator bleibt
 -- stehen (storage.nh_bubbles[unit_number]), jede Sekunde werden Farbe/Größe nachgeführt und die Lebenszeit verlängert;
 -- endet der Kampf, läuft sie nach FIRE_TICKS ab. Waben schimmern über den globalen Takt (kein Neustart, kein Flackern).
--- Eigene Blase sieht nur die eigene Force (blau, ausgefallen rot und blass), Hive-Blasen alle (orange, ausgefallen grau).
+-- Eigene Blase sieht nur die eigene Force, Hive-Blasen alle. Farbe je Generator nach seiner Ladung (User, 2026-12-05:
+-- „von blau langsam röter, je weniger Schild das einzelne Schild hat; beim Gegner das Gleiche; kaputt durchsichtiger“):
+-- voll blau, leer rot; ausgefallen/überlastet blass rot und fast durchsichtig.
 local BUBBLE_IMAGE_RADIUS = 248 / 512  -- Kreis im Bild, Anteil der Bildbreite (siehe shield_bubble.py)
 
-local function bubble_tint(hive, ok)
-  if hive then return ok and {r = 1, g = 0.5, b = 0.12, a = 0.85} or {r = 0.45, g = 0.45, b = 0.45, a = 0.35} end
-  return ok and {r = 0.35, g = 0.65, b = 1, a = 0.8} or {r = 1, g = 0.2, b = 0.12, a = 0.3}
+local FULL, EMPTY = {r = 0.35, g = 0.65, b = 1}, {r = 1, g = 0.2, b = 0.12}
+local function bubble_tint(ok, frac)
+  if not ok then
+    local a = 0.18  -- vormultipliert: Farbe × Alpha, sonst bleibt die Blase gleich hell
+    return {r = EMPTY.r * a, g = EMPTY.g * a, b = EMPTY.b * a, a = a}
+  end
+  local t = math.max(0, math.min(1, frac or 1))
+  return {r = EMPTY.r + (FULL.r - EMPTY.r) * t, g = EMPTY.g + (FULL.g - EMPTY.g) * t,
+    b = EMPTY.b + (FULL.b - EMPTY.b) * t, a = 0.8}
 end
+local function fill(g)
+  local cap = shields.gen_capacity(g)
+  return cap > 0 and g.buf / cap or 0
+end
+function shields.tint_of(g) return bubble_tint(true, fill(g)) end
 
 -- Überlast: Schild bricht für SHIELD_OVERLOAD.down Sekunden zusammen, der Speicher bleibt.
 function shields.overload(surface, g, force)
@@ -405,7 +417,7 @@ function shields.collapse(surface, entity, force)
   rendering.draw_animation{animation = "nh-shield-collapse", surface = surface, target = entity, animation_frame = 0,
     animation_speed = 0.35, time_to_live = 45, sprite_width = size, sprite_height = size, render_layer = "air-object",
     forces = not hive and {force} or nil,
-    tint = hive and {r = 1, g = 0.45, b = 0.1, a = 1} or {r = 1, g = 0.25, b = 0.15, a = 1}}
+    tint = {r = 1, g = 0.25, b = 0.15, a = 1}}
 end
 
 function shields.draw(platform)
@@ -419,14 +431,14 @@ function shields.draw(platform)
     local key = g.entity.unit_number
     local obj = storage.nh_bubbles[key]
     if obj and obj.valid then
-      obj.color = bubble_tint(hive, ok)
+      obj.color = bubble_tint(ok, fill(g))
       -- überlastet: Blase blinkt
       obj.blink_interval = (g.down_until and g.down_until > game.tick) and 8 or 0
       obj.time_to_live = ttl
     else
       obj = rendering.draw_animation{animation = "nh-shield-bubble", surface = platform.surface, target = g.entity,
         animation_speed = 0.12, sprite_width = size, sprite_height = size, render_layer = "air-object",
-        tint = bubble_tint(hive, ok), forces = not hive and {platform.force} or nil, time_to_live = ttl}
+        tint = bubble_tint(ok, fill(g)), forces = not hive and {platform.force} or nil, time_to_live = ttl}
       storage.nh_bubbles[key] = obj
     end
     if obj.valid and math.abs((obj.sprite_width or size) - size) > 0.01 then

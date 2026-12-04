@@ -55,3 +55,14 @@ if settings.startup["nh-hive-science"] and not settings.startup["nh-hive-science
     end
   end
 end
+
+-- Fraktionsbeute haltbar (User, 2026-12-05): Protoss-Kristalle (Rabatt beim Händler) und Organe der Roten Armee
+-- (Händler kauft sie an) verderben nicht mehr – sonst schlüpften aus Kristallen nach 30 min Feinde im Hub.
+for _, name in pairs{"enemy_erm_toss--crystal", "enemy_erm_redarmy--organ"} do
+  local item = data.raw.item[name]
+  if item then
+    item.spoil_ticks = nil
+    item.spoil_result = nil
+    item.spoil_to_trigger_result = nil
+  end
+end

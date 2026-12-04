@@ -103,7 +103,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Hubs: Leben ×5, immer abschießbar; Hive-Hubs nehmen doppelten Schaden (hält 2,5×). Hive-Schiff fällt mit seinem Hub.
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei
-  zu viel Schaden auf einmal (15 s aus). Hive-Schilde wirken genauso. Hive-Kraftwerke echt angeordnet; zerstört →
+  zu viel Schaden auf einmal (15 s aus). Hive-Schilde wirken genauso. Blasen je Generator
+  von blau (voll) nach rot (leer), ausgefallen fast durchsichtig, eigene wie Hive-Schilde. Hive-Kraftwerke echt angeordnet; zerstört →
   Strom/Schilde weg.
 - Enterer: Drohnen von allen Seiten, Soldaten auf dem Fundament (abschaltbar).
 
@@ -114,6 +115,11 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Missionen mehrphasig (Orbit, Töten, Lager, Halten, Tresor einnehmen, Basis), Ketten ab Stufe 2, Bonus-Gebäude in
   Qualität, Händler danach. Außenposten selbst anfordern (leicht/mittel/schwer, jeder 10. Boss).
 - Händler: 8 Waren (4 Gebäude, 2 Sonderware, Ausrüstung, Massenware) + 1 Sonderangebot, Lieferung per Kapsel.
+- ERM-Fraktionsbeute (2026-12-05): Zerg → Platzhalter `nh-faction-building`, beim Zustellen (lootfly.expanders) ein
+  zufälliges Gebäude in zufälliger Qualität, mit 35 % ein noch gesperrtes (jedes, auch späte; Rekombinator-/Recycling-
+  Rezepte zählen nicht).
+  Protoss-Kristalle: einmal je Besuch 20 einsetzen → alle Waren −20 %. Organe: Händler kauft sie gegen eine je Besuch
+  zufällige Zahlungsware. Kristalle/Organe verderben nicht mehr (data-final-fixes).
 - Satellit: Silo (Kiste) auf Plattformen, zu jedem freigeschalteten Ort schickbar (Treibstoff/Reisezeit nach
   Entfernung, Logik-Anschluss), Live-Sicht + Sektor-Scan, von Hand steuerbar, keine Lebensdauer, über Hive-Orten
   abschießbar, Upgrades (Optik, Antrieb, Scan, Signal, Treibstoff, Clusterbombe einmal je Satellit).
@@ -135,8 +141,6 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - T.H.U.D von Anfang an (nh-early-thud). Feste Hub-Leiste im Bildschirm (Deck, Notlandung, Landeplatz, Landen).
 
 ## Offen
-- **ERM-Fraktionsbeute** nützlich machen oder entfernen: Larven-Ei/Kristall verderben nach 30 min und lassen
-  feindliche Einheiten schlüpfen. Ideen: Verderben entschärfen, Umtausch beim Händler, weniger davon in frühen Missionen.
 - Kolonisator-Start: echte Entwürfe statt Platzhalter-Schiffe (ships.build braucht force-Parameter).
 - Gebäude „einen Block höher als die Textur“: Screenshot vom User nötig.
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.

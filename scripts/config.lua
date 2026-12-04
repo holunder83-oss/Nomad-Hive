@@ -506,15 +506,15 @@ local config = {
       {name = "ncs-lava-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 4},
       {name = "ncs-ammonia-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 6},
       -- ERM (User, 2026-12-04: spielbare ERM-Gebäude/-Einheiten auch beim Händler). Anteil `hive` wird mit dem
-      -- Fraktions-Item (`pay`) statt Hive-Kernen bezahlt; Terraner (erm_terran) ohne eigenes Item → Hive-Beute.
+      -- Fraktions-Item (`pay`) statt Hive-Kernen bezahlt; Zerg (keine Eier mehr als Beute) und Terraner → Hive-Beute.
       {name = "enemy_erm_zerg--controllable--hatchery", count = {1, 1}, value = 6000, hive = 0.4,
-        pay = "enemy_erm_zerg--larva_egg", weight = 4, min_tier = 3},
+        weight = 4, min_tier = 3},
       {name = "enemy_erm_zerg--controllable--zergling", count = {10, 20}, value = 60, hive = 0.3,
-        pay = "enemy_erm_zerg--larva_egg", weight = 4, normal = true, min_tier = 1},
+        weight = 4, normal = true, min_tier = 1},
       {name = "enemy_erm_zerg--controllable--hydralisk", count = {5, 10}, value = 150, hive = 0.3,
-        pay = "enemy_erm_zerg--larva_egg", weight = 3, normal = true, min_tier = 2},
+        weight = 3, normal = true, min_tier = 2},
       {name = "enemy_erm_zerg--controllable--ultralisk", count = {1, 3}, value = 900, hive = 0.3,
-        pay = "enemy_erm_zerg--larva_egg", weight = 2, normal = true, min_tier = 5},
+        weight = 2, normal = true, min_tier = 5},
       {name = "enemy_erm_toss--controllable--nexus", count = {1, 1}, value = 6000, hive = 0.4,
         pay = "enemy_erm_toss--crystal", weight = 4, min_tier = 3},
       {name = "enemy_erm_toss--controllable--zealot", count = {5, 10}, value = 150, hive = 0.3,
@@ -529,7 +529,12 @@ local config = {
       {name = "erm_terran--siege_tank", count = {2, 3}, value = 800, weight = 2, normal = true, min_tier = 4},
     },
     -- Rohwert eines Fraktions-Items (Bezahlung der ERM-Sonderware)
-    pay_value = {["enemy_erm_zerg--larva_egg"] = 60, ["enemy_erm_toss--crystal"] = 60, ["enemy_erm_redarmy--organ"] = 60},
+    pay_value = {["enemy_erm_toss--crystal"] = 60, ["enemy_erm_redarmy--organ"] = 60},
+    -- Protoss-Kristalle (User, 2026-12-05): einmal je Besuch `count` Kristalle einsetzen → alle Waren um `off` günstiger.
+    crystal = {item = "enemy_erm_toss--crystal", count = 20, off = 0.2},
+    -- Organe der Roten Armee (User, 2026-12-05: „Händler kauft sie ab für Zeug, das er sonst verlangt – Währung“):
+    -- je Besuch eine zufällige Zahlungsware, Rohwert `value` je Organ; verkauft wird in Schritten von `step`.
+    organ = {item = "enemy_erm_redarmy--organ", value = 100, step = 10},  -- User 2026-12-05: „mehr wert“ (40 → 100)
     quality = {{"uncommon", 40, -2}, {"rare", 32, 0}, {"epic", 18, 2}, {"legendary", 6, 1.5}},
     qmult = {normal = 1, uncommon = 2.5, rare = 5, epic = 10, legendary = 25},
     core_value = 150, data_value = 120, max_hive = 40, loot_cores = 30,
@@ -766,7 +771,7 @@ local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
   "counter-strike", "sat-in-danger", "shield-failed"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
-  "jump-done", "trader-bought", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
+  "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
   "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
   "colony-ship-stopped"}
