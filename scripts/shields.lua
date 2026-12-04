@@ -230,7 +230,7 @@ local function take(surface, force, position, amount, mult, fx_at)
     if force.name == config.FORCE then
       if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position) end
     else
-      force.print({"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
+      config.tell(force, {"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
         math.floor(g.entity.position.y), surface.name)})
     end
   elseif g.heat > shields.gen_capacity(g) * shields.overload_limit(g) then
@@ -388,7 +388,7 @@ function shields.overload(surface, g, force)
   if force.name == config.FORCE then
     if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position, down) end
   else
-    force.print({"nomad-hive.shield-overloaded", down, gps})
+    config.tell(force, {"nomad-hive.shield-overloaded", down, gps})
   end
 end
 

@@ -8,7 +8,7 @@ local land = {}
 local NAME = "nh_thud_land"
 local BUTTON = "nh_thud_soft_land"
 local SITE_BUTTON = "nh_thud_pick_site"
-local TOOL = "nh-landing-site"
+local PREVIEW = "nh-landing-preview-blueprint"
 -- Leiste in derselben Reihe wie Thuds „Step out / Emergency landing“ (User, 2026-12-03: „muss neben Emergency
 -- landing“): Fremde GUI-Elemente sind für eine Mod nicht erreichbar, deshalb eigene Leiste links bündig, um eine
 -- Reihe (Rahmen 4 + Knopf 28 + 8 = 40 px) nach oben in Thuds Reihe geschoben. Thud baut seine Leiste beim Öffnen
@@ -195,57 +195,246 @@ function land.on_click(event)
   return true
 end
 
--- Landeplatz wählen: Fernansicht auf den Planeten darunter (am bisherigen Landeplatz bzw. bei 0, 0), Werkzeug in die
--- Hand. Der Klick (land.on_selected) legt den Platz über Thud fest; Rechtsklick bricht ab.
-function land.start_pick(player, platform)
-  local ok_state = site_state(platform)
-  if not ok_state then return end
-  local planet = game.planets[platform.space_location.name]
-  local surface = planet.surface or planet.create_surface()
-  local ok, site = pcall(remote.call, "thud", "get_landing_site", platform)
-  local at = (ok and site) or {x = 0, y = 0}
-  player.opened = nil
-  player.clear_cursor()
-  player.set_controller{type = defines.controllers.remote, surface = surface, position = at}
-  if player.cursor_stack then player.cursor_stack.set_stack{name = TOOL} end
-  storage.nh_site_pick = storage.nh_site_pick or {}
-  storage.nh_site_pick[player.index] = {platform = platform}
-  player.print({"nomad-hive.thud-site-pick", config_name(platform)})
+-- Landeplatz wählen wie Thuds „Choose site“ (User, 2026-12-04: „genau das gleiche wie bei Thud“): Thud bietet seine
+-- Auswahl nicht über die Schnittstelle an, deshalb hier nachgebaut wie in Thud (script/gui.lua start_aiming, script/
+-- lift.lua prepare_landing_blueprint und blueprint_anchor): Fernansicht auf den Planeten darunter, eine Blaupause des
+-- Schiffs mit Thuds Vorschau-Teilen (Boden thud-landing-preview, gelandeter Hub, Sperre gegen Drehen) im Mauszeiger,
+-- Klick = Landeplatz (remote thud.set_landing_site, gleiche Prüfung wie Thud), danach zurück zur vorigen Ansicht.
+-- Escape oder Zeiger leeren bricht ab.
+local PREVIEW_TILE, PREVIEW_HUB, PREVIEW_LOCK = "thud-landing-preview", "thud-landing-preview-hub",
+  "thud-landing-preview-lock"
+
+-- Gebäude, die in der Vorschau zu sehen sind: am Boden möglich und ohne eigene Boden-Regeln (wie Thud, sonst wäre die
+-- Vorschau überall rot). Bedingungen, die T.H.U.D den Prototypen abgenommen hat, stehen in dessen mod-data.
+local shown_cache = {}
+local function shown(proto, ground)
+  local key = proto.name .. "@" .. ground.name
+  if shown_cache[key] ~= nil then return shown_cache[key] end
+  local ok = not (proto.tile_buildability_rules and proto.tile_buildability_rules[1])
+  if ok then
+    local md = prototypes.mod_data["thud-surface-conditions"]
+    local conds = proto.surface_conditions or (md and md.data[proto.name])
+    for _, c in pairs(conds or {}) do
+      local v = ground.get_property(c.property)
+      if (c.min and v < c.min) or (c.max and v > c.max) then ok = false break end
+    end
+  end
+  shown_cache[key] = ok
+  return ok
 end
 
-function land.on_selected(event, alt)
-  if event.item ~= TOOL then return false end
-  local player = game.get_player(event.player_index)
-  local pick = storage.nh_site_pick and storage.nh_site_pick[event.player_index]
-  if not (player and pick and pick.platform and pick.platform.valid) then return true end
-  if alt then
-    storage.nh_site_pick[event.player_index] = nil
-    player.clear_cursor()
-    player.print({"nomad-hive.thud-site-cancelled"})
-    return true
+-- Blaupause des Schiffs in `stack`; liefert die Feld-Box (min/max, snap) oder nil.
+local function prepare(platform, stack, ground)
+  local sky = platform.surface
+  local min_x, min_y, max_x, max_y
+  local tiles = {}
+  for _, t in pairs(sky.find_tiles_filtered{name = "empty-space", invert = true}) do
+    local p = t.position
+    tiles[#tiles + 1] = {name = PREVIEW_TILE, position = {p.x, p.y}}
+    if not min_x or p.x < min_x then min_x = p.x end
+    if not min_y or p.y < min_y then min_y = p.y end
+    if not max_x or p.x > max_x then max_x = p.x end
+    if not max_y or p.y > max_y then max_y = p.y end
   end
-  local a = event.area
-  local pos = {x = math.floor((a.left_top.x + a.right_bottom.x) / 2), y = math.floor((a.left_top.y + a.right_bottom.y) / 2)}
-  local ok, stored, lines = pcall(remote.call, "thud", "set_landing_site", pick.platform, pos)
-  if not ok then
-    player.print({"nomad-hive.thud-land-failed", tostring(stored)})
-    return true
+  if not min_x then return nil end
+  local made = stack.create_blueprint{surface = sky, force = platform.force,
+    area = {{min_x, min_y}, {max_x + 1, max_y + 1}}, always_include_tiles = false}
+  local captured = made and stack.get_blueprint_entities() or {}
+  -- create_blueprint wählt eigene Koordinaten: Abstand an einem Gebäude ablesen
+  local sx, sy
+  for _, e in pairs(captured) do
+    local src = made[e.entity_number]
+    if src and src.valid then sx, sy = e.position.x - src.position.x, e.position.y - src.position.y break end
   end
-  if not stored and not lines then
-    player.print({"nomad-hive.thud-site-refused"})
-    return true
+  sx, sy = sx or 0, sy or 0
+  stack.set_blueprint_tiles(tiles)
+  local kept, unwired, last, hub_at = {}, {}, 0, nil
+  for _, e in pairs(captured) do
+    if e.entity_number > last then last = e.entity_number end
+    e.position = {x = e.position.x - sx, y = e.position.y - sy}
+    local proto = prototypes.entity[e.name]
+    if proto and proto.type == "space-platform-hub" then
+      hub_at = e.position
+      unwired[e.entity_number] = true
+    elseif proto and shown(proto, ground) then
+      kept[#kept + 1] = e
+    else
+      unwired[e.entity_number] = true
+    end
   end
-  for _, line in pairs(lines or {}) do player.print(line) end
-  if stored or lines then
-    -- Gespeichert (auch mit Warnung über eigenen Gebäuden): Markierung, Werkzeug weg, zurück zum Schiff
-    rendering.draw_circle{surface = event.surface, target = pos, radius = 3, color = {r = 0.3, g = 1, b = 0.4, a = 0.8},
-      width = 4, players = {player}, time_to_live = 600}
-    player.print({"nomad-hive.thud-site-set", pos.x, pos.y})
-    storage.nh_site_pick[event.player_index] = nil
-    player.clear_cursor()
-    pcall(player.exit_remote_view)
+  hub_at = hub_at or (platform.hub and platform.hub.valid and platform.hub.position)
+  if hub_at and prototypes.entity[PREVIEW_HUB] then
+    last = last + 1
+    kept[#kept + 1] = {entity_number = last, name = PREVIEW_HUB, position = hub_at}
+    if prototypes.entity[PREVIEW_LOCK] then
+      last = last + 1
+      kept[#kept + 1] = {entity_number = last, name = PREVIEW_LOCK, position = hub_at}
+    end
   end
+  for _, e in pairs(kept) do
+    if e.wires then
+      local w = {}
+      for _, wire in pairs(e.wires) do if not (unwired[wire[1]] or unwired[wire[3]]) then w[#w + 1] = wire end end
+      e.wires = w
+    end
+  end
+  stack.set_blueprint_entities(kept)
+  -- Box wie die Engine sie beim Platzieren rechnet (Thud blueprint_box)
+  local snap = 1
+  for _, e in pairs(kept) do
+    local proto = prototypes.entity[e.name]
+    if proto then
+      if proto.build_grid_size > snap then snap = proto.build_grid_size end
+      local w, h = proto.tile_width, proto.tile_height
+      local x1, y1 = math.floor(e.position.x - w / 2), math.floor(e.position.y - h / 2)
+      min_x, min_y = math.min(min_x, x1), math.min(min_y, y1)
+      max_x, max_y = math.max(max_x, x1 + w - 1), math.max(max_y, y1 + h - 1)
+    end
+  end
+  min_x, min_y = math.floor(min_x / snap) * snap, math.floor(min_y / snap) * snap
+  max_x, max_y = math.ceil((max_x + 1) / snap) * snap - 1, math.ceil((max_y + 1) / snap) * snap - 1
+  return {min_x = min_x, min_y = min_y, max_x = max_x, max_y = max_y, snap = snap}
+end
+
+-- Bodenfeld, auf das (0, 0) des Schiffs bei einem Klick auf `click` fällt (Thud blueprint_anchor).
+local function anchor(box, click)
+  local grid = box.snap or 1
+  local function snap(lo, hi, at)
+    local cells = (hi + 1 - lo) / grid
+    if cells % 2 == 0 then at = at + grid / 2 end
+    local s = math.floor(math.floor(at) / grid) * grid
+    if cells % 2 == 1 then s = s + grid / 2 end
+    return s
+  end
+  return {x = snap(box.min_x, box.max_x, click.x) - (box.min_x + box.max_x + 1) / 2,
+    y = snap(box.min_y, box.max_y, click.y) - (box.min_y + box.max_y + 1) / 2}
+end
+
+local function picks() storage.nh_site_pick = storage.nh_site_pick or {} return storage.nh_site_pick end
+
+local function is_preview(stack) return stack and stack.valid_for_read and stack.name == PREVIEW end
+
+-- Vorschau (neu) in den Zeiger. false, wenn nichts zu zeigen ist.
+local function fill(player, pick)
+  local cursor = player.cursor_stack
+  if not cursor then return false end
+  cursor.set_stack{name = PREVIEW}
+  local box = prepare(pick.platform, cursor, pick.ground)
+  if not box then cursor.clear() return false end
+  pick.box = box
+  cursor.label = pick.platform.name
   return true
 end
+
+-- Auswahl beenden; `stay` = in der Fernansicht bleiben, sonst zurück zur Ansicht vor dem Klick (wie Thud).
+local function stop(player, stay)
+  local pick = picks()[player.index]
+  picks()[player.index] = nil
+  if not (player and player.valid) then return end
+  if is_preview(player.cursor_stack) then player.cursor_stack.clear() end
+  if stay or not pick or player.controller_type ~= defines.controllers.remote then return end
+  local was, body = pick.was, player.character
+  if was and was.type ~= defines.controllers.character and was.surface and was.surface.valid then
+    player.set_controller{type = was.type, surface = was.surface, position = was.position}
+  elseif body and body.valid then
+    pcall(player.exit_remote_view)
+  end
+end
+
+function land.start_pick(player, platform)
+  local ok_state, why = site_state(platform)
+  if not ok_state then
+    player.create_local_flying_text{text = why, create_at_cursor = true}
+    return
+  end
+  local planet = game.planets[platform.space_location.name]
+  local ground = planet.surface or planet.create_surface()
+  local old = picks()[player.index]
+  local was = old and old.was or {type = player.controller_type, surface = player.surface, position = player.position}
+  if old then stop(player, true) end
+  player.opened = nil
+  player.clear_cursor()
+  local ok, site = pcall(remote.call, "thud", "get_landing_site", platform)
+  local body = player.character
+  local at = (ok and site) or (body and body.valid and body.surface == ground and body.position)
+    or player.force.get_spawn_position(ground)
+  local pick = {platform = platform, ground = ground, was = was}
+  picks()[player.index] = pick
+  if not fill(player, pick) then
+    picks()[player.index] = nil
+    player.create_local_flying_text{text = {"thud.land-gone"}, create_at_cursor = true}
+    return
+  end
+  player.set_controller{type = defines.controllers.remote, surface = ground, position = at}
+end
+
+-- Klick mit der Vorschau (on_pre_build). Die Engine baut, was danach im Zeiger liegt → Zeiger immer leeren.
+function land.on_pre_build(event)
+  local player = game.get_player(event.player_index)
+  local pick = player and picks()[player.index]
+  local cursor = player and player.cursor_stack
+  if not is_preview(cursor) then return end
+  if pick then pick.busy = true end  -- vor dem Leeren: sonst hielte on_cursor_changed das für einen Abbruch
+  cursor.clear()
+  if not (pick and pick.platform.valid and pick.box) then picks()[player.index] = nil return end
+  if event.direction ~= defines.direction.north or event.flip_horizontal or event.flip_vertical then
+    player.create_local_flying_text{text = {"thud.land-no-rotate"}, create_at_cursor = true}
+    pick.refill = true
+    return
+  end
+  local origin = anchor(pick.box, event.position)
+  local ok, stored, lines = pcall(remote.call, "thud", "set_landing_site", pick.platform, origin)
+  if not ok then
+    player.print({"nomad-hive.thud-land-failed", tostring(stored)})
+    pick.stop = true
+    return
+  end
+  if stored and not lines then
+    player.create_local_flying_text{text = {"thud.site-stored"}, create_at_cursor = true}
+    pick.stop = true
+  elseif stored then
+    for _, line in pairs(lines) do player.print(line) end
+    pick.stop = true
+  else
+    -- Abgelehnt (Wasser, Lava …): Grund zeigen, weiter zielen
+    for _, line in pairs(lines or {}) do player.print(line) end
+    pick.refill = true
+  end
+end
+
+-- Jeden Tick, solange jemand zielt: Vorschau nach einem Klick zurück bzw. Auswahl beenden (nicht im on_pre_build,
+-- sonst würde gebaut, was dort in den Zeiger kommt).
+function land.on_tick()
+  local list = storage.nh_site_pick
+  if not (list and next(list)) then return end
+  for index, pick in pairs(list) do
+    local player = game.get_player(index)
+    if not (player and player.valid and pick.platform and pick.platform.valid) then
+      list[index] = nil
+      if player and player.valid and is_preview(player.cursor_stack) then player.cursor_stack.clear() end
+    elseif pick.stop then
+      stop(player)
+    elseif pick.refill then
+      pick.refill, pick.busy = nil, nil
+      if not fill(player, pick) then stop(player) end
+    end
+  end
+end
+
+-- Zeiger geleert (Q) oder Fernansicht verlassen (Escape) → Auswahl beendet.
+function land.on_cursor_changed(event)
+  local player = game.get_player(event.player_index)
+  local pick = player and storage.nh_site_pick and storage.nh_site_pick[event.player_index]
+  if not pick or pick.busy or pick.stop or pick.refill then return end
+  if not is_preview(player.cursor_stack) then stop(player) end
+end
+
+function land.on_controller_changed(event)
+  local player = game.get_player(event.player_index)
+  local pick = player and storage.nh_site_pick and storage.nh_site_pick[event.player_index]
+  if pick and player.controller_type ~= defines.controllers.remote then stop(player, true) end
+end
+
+function land.on_selected() return false end
 
 return land

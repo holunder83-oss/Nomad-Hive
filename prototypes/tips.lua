@@ -23,6 +23,7 @@ local tips = {
     "entity/nh-soldier", 1},
   {"hives", "i", any(research("planet-discovery-gleba"), research("planet-discovery-aquilo"), after(240)),
     "item/nh-hive-core", 1},
+  {"evolution", "i2", after(120), "item/nh-shield-generator", 1},
   {"missions", "j", any(research("planet-discovery-vulcanus"), research("planet-discovery-fulgora"), after(150)),
     "item/nh-hive-data", 1},
   {"outposts", "j2", any(research("space-platform"), after(60)), "item/nh-hive-data", 1},

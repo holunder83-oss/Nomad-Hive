@@ -85,7 +85,7 @@ function counter.strike(surface, shooter, hit_pos)
   for _, u in pairs(units) do storage.nh_counter_units[u.unit_number] = until_ end
   local f = shooter.force
   if f and f.valid then
-    f.print({"nomad-hive.counter-strike", #units, string.format("[gps=%d,%d,%s]", shooter.position.x,
+    config.tell(f, {"nomad-hive.counter-strike", #units, string.format("[gps=%d,%d,%s]", shooter.position.x,
       shooter.position.y, surface.name)})
     f.play_sound{path = "utility/alert_destroyed"}
   end

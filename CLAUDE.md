@@ -1367,3 +1367,57 @@
 7. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
    Tresor-Text/Knopf, Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler.
 8. Veröffentlichung: Zip ohne test-ships/ und tools/, Beschreibung, Bild, Portal-Seite, Namensnennung CMA Graphics.
+
+## Hive-Labore + Bodenbeute beim Löschen (User, 2026-12-04, nicht committet)
+- scripts/hive-labs.lua: build_base setzt je Basis-Art Labore/Biolabore (config.HIVE_LABS: Chance leicht 15 %, mittel 60 %,
+  schwer 85 %, Boss/Mutter immer, Mission 60 %, Kolonie 50 %; Außenposten-Schwierigkeit über storage.nh_lab_kind aus
+  open_outpost). Basen mit eigenen Generator-Laboren (Mission Forschungslabor) füllen davon mindestens own_min statt neue.
+  Inhalt (User: „alle möglichen, in jeglicher Qualität“): 2–4 zufällige Sorten aus lab_inputs (auch Mod-/Hive-Pakete),
+  je Sorte Qualität über config.hive_weapon_quality (Boss/Mutter +3, schwer +1), Menge 20–60 × amount_mult.
+  Labor stirbt → Pakete fallen heraus (lootbar, control.lua on_entity_died Filter type lab), Geist weg
+  (on_post_entity_died). Basis zerstört → labs.release: übrige Hive-Labore sterben und schütten aus.
+- lootfly.salvage: vor jedem Löschen einer Platz-Oberfläche (delete_site_surface in hive-sites: wipe_now, recycle,
+  open_at, rebuild_old) werden alle Gegenstände am Boden eingesammelt → Schiff am Ort/Planeten (orbit_first, nie Ziele
+  auf der sterbenden Oberfläche), sonst wartet es im Orbit; Meldung salvage-hub/-waiting. Tipp nh-tip-ground-bases ergänzt.
+- Headless (Scratchpad lt, Port 34233, ohne Nomad): schwerer Außenposten 2 Labore, Biolabor in Werft-Mission, Pakete
+  aller Art normal … legendär; Labor zerstört → Haufen am Boden, kein Geist; Mission abgebrochen → Pakete + 77 Eisen im Hub.
+
+## Hive-Entwicklung (User, 2026-12-04: „Schildgeneratoren des Hives brauchen Upgrades über Zeit, Mini-Skilltree, Chat-Meldung“, nicht committet)
+- scripts/hive-skills.lua, ein Baum für die ganze Hive (storage.nh_skills.levels). 4 Äste, 9 Knoten à 3 Stufen (27):
+  Schilde (shield-cap +30 % Speicher, shield-radius +2 Felder ab cap 1, shield-regen +50 % Laden und +0,1 Überlast-
+  Grenze ab cap 2), Waffen (fire: Hive-Abklingzeit im Schiffskampf −8 %, ground: +15 % Geschützschaden der Basen per
+  force.set_turret_attack_modifier ab fire 1), Panzerung (armor: Hive-Hub-Schaden ÷ (1 + 0,2 je Stufe), garrison: +2
+  Einheiten je Abwehrwelle, Wellen −5 % Abstand ab armor 1), Fertigung (shipyard: Bauzeit/Pause eigener Fertigung
+  −10 %, drones: Wachstum −10 % ab shipyard 1). Höhere Stufe eines Folgeknotens braucht die nächste Stufe des Vorgängers.
+- Start, sobald eine Force entdeckt und der Startkampf vorbei ist; erste Stufe nach 45–75 min, dann alle 55–85 min
+  (config.HIVE_SKILLS, Häufigkeit + Zeitraffer gelten), Wahl zufällig, Äste mit wenig Stufen bevorzugt; jedes besiegte
+  Hive-Schiff −8 min (skills.on_defeat in combat). Meldung hive-skill-learned (Icon, Name + römische Stufe, Wirkung) +
+  Forschungs-Ton an alle entdeckten Forces. Hive-Fenster (Missionen) Abschnitt „Hive-Entwicklung“ (4 Spalten, Tooltip
+  jetzt/nächste Stufe). Einstellung nh-hive-skills (aus = keine Wirkung, keine neuen Stufen). Tipp nh-tip-evolution.
+  Test: /nh-hive-skill [knoten|next], Remote hive_skill(id), hive_skills().
+- skills.ships setzt hive-sites (require zur Laufzeit nicht erlaubt). Headless (Nomad, Zeitraffer 60): Stufen kommen
+  von selbst im Takt, 27 per Befehl → Schild 20 → 38 MJ, Radius 12 → 18, Abklingzeit ×0,76, Boden +45 %; aus → alles
+  zurück; Kampf voll entwickelter Fregatte ohne Fehler. Balance (Hive wird über ~30 h deutlich zäher) per /balance prüfen.
+- Achtung Werkzeug: Python-Heredocs über die Bash wandeln `\n` in echte Umbrüche → Ersetzungen mit \n per Skriptdatei.
+- **Tipps & Tricks sichtbar** (User, 2026-12-04: „sehe nur Nomadzeug“, committet): `dependencies` heißt in Factorio
+  „erst zeigen, wenn die Abhängigkeit als gelesen markiert ist“, dazu Auslöser → Kategorie blieb leer. Jetzt alle
+  Einträge starting_status = "unlocked" ohne Auslöser/Abhängigkeit (wie Nomad), Namen nh-tips-* (statt nh-tip-*),
+  damit alte Spielstände die gesperrt gespeicherten Einträge nicht behalten. Neue Tipps genauso anlegen.
+- **„Einheiten kommen von Thud“** (User, 2026-12-04, geprüft per prototypes.get_history): Thud (fremde Mod, Autorin
+  Klaudia) entfernt in data-final-fixes (data/conditions/strip.lua) die surface_conditions aller `car` (Flugzeuge,
+  Auto, Panzer, Bob-Panzer) und einiger Gebäude → Factorio zeigt Thud als letzten Ändernden. Unsere nh-v-/nh-av-/
+  nh-aa-Einheiten tragen korrekt „nomad-hive“ und werden von Thud nicht angefasst. Von unserer Seite nicht änderbar
+  (jede eigene Änderung macht uns zum letzten Ändernden).
+
+## Weitere Einstellungen (User, 2026-12-04, nicht committet)
+- Startup: nh-shields-start (Schildgenerator/-Akku ab Start, günstig, ohne Hive-Daten; Forschung per Skript erforscht,
+  control.lua shields_start), nh-hive-science (aus = data-final-fixes nimmt das Hive-Paket aus allen Forschungen).
+- Runtime-global: nh-grace-hours (Schonfrist: config.opt liefert für ship-attacks/invasions/raids false, solange
+  game.tick < Stunden; Meldung grace-over in inv.early_tick), nh-loot (Hive-Kerne/-Daten × Faktor in lootfly.normalize,
+  Liste trägt `scaled`, deshalb über Beute-Listen nur ipairs), nh-troop-limit (config.troop_limit statt ALLIES.per_force),
+  nh-trader-hive-weapons (Sonderware nh-hive-* außer Kern/Daten).
+- Runtime-per-user nh-messages (all/important/alarms): alle force.print/game.print laufen über config.tell(target, msg,
+  opts); Stufe aus dem Schlüssel (config.lua MSG_ALARM/MSG_INFO, Rest „wichtig“). Neue Meldungen: config.tell benutzen.
+- Headless: Beute ×2, Schonfrist blockiert Forschungs-Angriff, Höchstzahl 77, Hive-Paket aus 0 Forschungen, Schilde ab Start.
+- Landeplatz-Knopf am Hub wie Thuds „Choose site“ (thud-land.lua: Vorschau-Blaupause nh-landing-preview-blueprint mit
+  Thuds Vorschau-Teilen, blueprint_anchor nachgebaut, on_pre_build → thud.set_landing_site). Headless geprüft, Maus im Spiel.

@@ -154,7 +154,7 @@ function start.on_hub_died(event)
   if not (m and (m.platform == platform or (not (m.platform and m.platform.valid) and platform.name == m.name))) then return end
   mothers()[force.index] = nil
   if not settings.global["nh-mothership-game-over"].value then return end
-  game.print({"nomad-hive.mothership-lost", force.name ~= "player" and force.name or "", platform.name})
+  config.tell(game, {"nomad-hive.mothership-lost", force.name ~= "player" and force.name or "", platform.name})
   -- Nur eine Spieler-Force: Spiel verloren. Mehrere: diese Force ist raus (Spieler werden Zuschauer).
   local others = 0
   for _, f in pairs(game.forces) do if f ~= force and #f.players > 0 and f.name ~= "enemy" then others = others + 1 end end

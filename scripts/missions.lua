@@ -159,7 +159,7 @@ end
 
 local function tell(msg, sound)
   for _, f in pairs(forces()) do
-    f.print(msg)
+    config.tell(f, msg)
     if sound then f.play_sound{path = sound} end
   end
 end
@@ -429,7 +429,7 @@ local function seize_step(site, o)
   v.force = mine
   v.destructible = true
   v.minable_flag = false
-  mine.print({"nomad-hive.mission-vault-taken", string.format("[gps=%d,%d,%s]", p.x, p.y, s.name)})
+  config.tell(mine, {"nomad-hive.mission-vault-taken", string.format("[gps=%d,%d,%s]", p.x, p.y, s.name)})
   mine.play_sound{path = "utility/research_completed"}
   if o.tag and o.tag.valid then o.tag.destroy() end
   return true
@@ -684,7 +684,7 @@ function missions.vault_empty(force, vault)
   local pos, surface = vault.position, vault.surface
   vault.destroy()
   surface.create_entity{name = "medium-explosion", position = pos}
-  force.print({"nomad-hive.vault-sent-" .. (where or "ground")})
+  config.tell(force, {"nomad-hive.vault-sent-" .. (where or "ground")})
   return where
 end
 

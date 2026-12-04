@@ -79,7 +79,7 @@ local function notify(surface)
     if f.a == platform or f.b == platform then
       local enemy = f.a == platform and f.b or f.a
       if enemy.valid and enemy.force.name ~= config.FORCE then
-        enemy.force.print({"nomad-hive.power-lost", platform.name})
+        config.tell(enemy.force, {"nomad-hive.power-lost", platform.name})
       end
     end
   end

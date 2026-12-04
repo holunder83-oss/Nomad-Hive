@@ -217,7 +217,7 @@ function sites.reveal(force, parent)
   if force.is_space_location_unlocked(location) then return false end
   force.unlock_space_location(location)
   sites.ensure(parent)
-  force.print({"nomad-hive.hive-revealed", config.loc_name(location)})
+  config.tell(force, {"nomad-hive.hive-revealed", config.loc_name(location)})
   force.play_sound{path = "utility/new_objective"}
   return true
 end
@@ -244,7 +244,7 @@ local function guard_landing(parent, site)
             local scale = (radius + 4) / d
             local new = {x = at.x + dx * scale, y = at.y + dy * scale}
             local set_ok = pcall(remote.call, "thud", "set_landing_site", p, new)
-            if set_ok then force.print({"nomad-hive.hive-no-land", p.name, config.loc_name(location)}) end
+            if set_ok then config.tell(force, {"nomad-hive.hive-no-land", p.name, config.loc_name(location)}) end
           end
         end
       end
@@ -272,7 +272,7 @@ local function check_destroyed(parent, site)
   for _, item in pairs(config.BASE_LOOT) do loot[#loot + 1] = item end
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      force.print({"nomad-hive.hive-destroyed", config.loc_name(location)})
+      config.tell(force, {"nomad-hive.hive-destroyed", config.loc_name(location)})
       force.play_sound{path = "utility/game_won"}
     end
   end
@@ -304,7 +304,7 @@ end
 function sites.victory()
   if storage.nh_victory then return end
   storage.nh_victory = true
-  game.print({"nomad-hive.hive-victory"})
+  config.tell(game, {"nomad-hive.hive-victory"})
   if not config.opt("victory") then return end
   game.set_win_ending_info{title = {"nomad-hive.victory-title"}, message = {"nomad-hive.victory-message"}}
   game.set_game_state{game_finished = true, player_won = true, can_continue = true}
@@ -338,7 +338,7 @@ local function try_lock(parent, site)
         open = true
       else
         force.lock_space_location(location)
-        force.print({"nomad-hive.hive-gone", config.loc_name(location)})
+        config.tell(force, {"nomad-hive.hive-gone", config.loc_name(location)})
       end
     end
   end
@@ -376,7 +376,7 @@ local function defend(parent, site)
   if not target then site.alerted = nil return end
   if not site.alerted then
     site.alerted = true
-    target.force.print({"nomad-hive.hive-defends", config.loc_name(sites.location(parent))})
+    config.tell(target.force, {"nomad-hive.hive-defends", config.loc_name(sites.location(parent))})
     target.force.play_sound{path = "utility/alert_destroyed"}
   end
   if site.next_wave and game.tick < site.next_wave then return end
@@ -737,10 +737,10 @@ function sites.wipe(parent, force)
   if site.wiped then return "done" end
   site.wipe = true
   if wipe_now(parent, site) then
-    if force then force.print({"nomad-hive.slot-wiped", config.loc_name(sites.location(parent))}) end
+    if force then config.tell(force, {"nomad-hive.slot-wiped", config.loc_name(sites.location(parent))}) end
     return "done"
   end
-  if force then force.print({"nomad-hive.slot-wipe-later", config.loc_name(sites.location(parent))}) end
+  if force then config.tell(force, {"nomad-hive.slot-wipe-later", config.loc_name(sites.location(parent))}) end
   return "later"
 end
 
@@ -770,7 +770,7 @@ function sites.abort(parent, force)
   local name = missions.title(site)
   for _, f in pairs(target_forces()) do
     if f.is_space_location_unlocked(sites.location(parent)) then
-      f.print({"nomad-hive.mission-aborted", name, config.loc_name(sites.location(parent))})
+      config.tell(f, {"nomad-hive.mission-aborted", name, config.loc_name(sites.location(parent))})
     end
   end
   if sites.on_abort and force then sites.on_abort(force, site.tier or 0, parent) end
@@ -786,7 +786,7 @@ local function cleanup_tick()
         if wipe_now(parent, site) then
           for _, f in pairs(target_forces()) do
             if f.is_space_location_unlocked(sites.location(parent)) then
-              f.print({"nomad-hive.slot-wiped", config.loc_name(sites.location(parent))})
+              config.tell(f, {"nomad-hive.slot-wiped", config.loc_name(sites.location(parent))})
             end
           end
         end
@@ -914,7 +914,7 @@ local function colonize_tick()
     if not (cs.platform and cs.platform.valid) then
       st.ships[index] = nil
       for _, f in pairs(forces()) do
-        if cs.told[f.index] then f.print({"nomad-hive.colony-ship-stopped", config.loc_name(sites.location(cs.parent))}) end
+        if cs.told[f.index] then config.tell(f, {"nomad-hive.colony-ship-stopped", config.loc_name(sites.location(cs.parent))}) end
       end
     elseif game.tick >= cs.land_at then
       st.ships[index] = nil
@@ -946,7 +946,7 @@ local function reveal_missions()
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.planet_of(m)) and not f.is_space_location_unlocked(location) then
           f.unlock_space_location(location)
-          f.print({"nomad-hive.colony-mission-opened", config.loc_name(location)})
+          config.tell(f, {"nomad-hive.colony-mission-opened", config.loc_name(location)})
           f.play_sound{path = "utility/new_objective"}
         end
       end
@@ -956,10 +956,10 @@ local function reveal_missions()
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.planet_of(m)) and not f.is_space_location_unlocked(location) then
           f.unlock_space_location(location)
-          f.print({"nomad-hive.mission-opened", config.loc_name(location)})
+          config.tell(f, {"nomad-hive.mission-opened", config.loc_name(location)})
           local def = site.base_kind and config.SHIPS[site.base_kind]
           if def and def.mission then
-            f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
+            config.tell(f, {"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
               {"nomad-hive-mission-text." .. site.base_kind}})
           end
           f.play_sound{path = "utility/new_objective"}
@@ -1051,17 +1051,17 @@ function sites.open_at(m, tier, chain, kind)
   for _, f in pairs(forces()) do
     if op and f.is_space_location_unlocked(sites.planet_of(m)) then
       f.unlock_space_location(sites.location(m))
-      f.print({"nomad-hive.outpost-opened", {"nomad-hive.outpost-diff-" .. op}, config.loc_name(sites.location(m)),
+      config.tell(f, {"nomad-hive.outpost-opened", {"nomad-hive.outpost-diff-" .. op}, config.loc_name(sites.location(m)),
         site.tier or 0})
       f.play_sound{path = "utility/new_objective"}
     elseif f.is_space_location_unlocked(sites.planet_of(m)) then
       f.unlock_space_location(sites.location(m))
-      f.print({"nomad-hive.mission-opened", config.loc_name(sites.location(m))})
+      config.tell(f, {"nomad-hive.mission-opened", config.loc_name(sites.location(m))})
       if def and def.mission then  -- Generator-Mission: Name und Lagebericht
-        f.print({"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
+        config.tell(f, {"nomad-hive.mission-briefing", {"nomad-hive-mission." .. site.base_kind},
           {"nomad-hive-mission-text." .. site.base_kind}})
       end
-      if chain then f.print({"nomad-hive.mission-chain-info", chain.leg, chain.legs}) end
+      if chain then config.tell(f, {"nomad-hive.mission-chain-info", chain.leg, chain.legs}) end
       f.play_sound{path = "utility/new_objective"}
     end
   end
@@ -1183,7 +1183,7 @@ local function scan_tick()
     for _, cs in pairs(st.ships) do
       if not cs.told[f.index] and spots(f, cs.parent) then
         cs.told[f.index] = true
-        f.print({"nomad-hive.colony-ship-spotted", config.loc_name(sites.location(cs.parent)),
+        config.tell(f, {"nomad-hive.colony-ship-spotted", config.loc_name(sites.location(cs.parent)),
           tostring(math.max(1, math.ceil((cs.land_at - game.tick) / 3600)))})
         f.play_sound{path = "utility/alert_destroyed"}
       end

@@ -240,9 +240,9 @@ local function deploy(force, location, quality)
   data()[key(force, location)] = s
   -- Sofort aufdecken (das Radar allein deckt nur fertig erzeugte Chunks und erst nach und nach auf).
   force.chart(surface, {{pos.x - 160, pos.y - 160}, {pos.x + 160, pos.y + 160}})
-  force.print({"nomad-hive.sat-arrived", loc_name(location)})
+  config.tell(force, {"nomad-hive.sat-arrived", loc_name(location)})
   if s.shoot_at then
-    force.print({"nomad-hive.sat-in-danger", loc_name(location), string.format("%.1f", (s.shoot_at - game.tick) / 3600)})
+    config.tell(force, {"nomad-hive.sat-in-danger", loc_name(location), string.format("%.1f", (s.shoot_at - game.tick) / 3600)})
   end
   return true
 end
@@ -268,7 +268,7 @@ local function launch(silo, target, with_bomb)
   pcall(silo.surface.create_entity, {name = "nh-fx-rocket", position = {p.x, p.y - 0.5}, target = {p.x, p.y - 80},
     speed = 0.6, force = force})
   silo.surface.play_sound{path = "utility/build_large", position = p}
-  force.print({bomb and "nomad-hive.sat-launched-bomb" or "nomad-hive.sat-launched", silo.surface.platform.name, loc_name(target), tostring(km),
+  config.tell(force, {bomb and "nomad-hive.sat-launched-bomb" or "nomad-hive.sat-launched", silo.surface.platform.name, loc_name(target), tostring(km),
     string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)})
   return true
 end
@@ -278,7 +278,7 @@ local function lose(k, s, message)
   if s.eye and s.eye.valid then s.eye.destroy() end
   local force = game.forces[s.force]
   if force and message then
-    force.print({message, loc_name(s.location)})
+    config.tell(force, {message, loc_name(s.location)})
     force.play_sound{path = "utility/alert_destroyed"}
   end
 end
@@ -384,12 +384,12 @@ function sats.move()
       local force = game.forces[fl.force]
       local sat = force and data()[key(force, fl.location)]
       if force and sat then
-        force.print({"nomad-hive.sat-lost-in-space", loc_name(fl.location)})  -- dort ist schon einer (sollte nicht vorkommen)
+        config.tell(force, {"nomad-hive.sat-lost-in-space", loc_name(fl.location)})  -- dort ist schon einer (sollte nicht vorkommen)
       elseif force then
         if game.planets[fl.location] and deploy(force, fl.location, fl.quality) then
           if fl.bomb then data()[key(force, fl.location)].bomb = true end
         else
-          force.print({"nomad-hive.sat-lost-in-space", loc_name(fl.location)})
+          config.tell(force, {"nomad-hive.sat-lost-in-space", loc_name(fl.location)})
         end
       end
     end
@@ -407,7 +407,7 @@ local function drop(force, s, pos)
   eye.surface.create_entity{name = "nh-sat-cluster-shell", position = {pos.x, pos.y - config.SAT_BOMB.fall},
     target = pos, speed = 1, force = force}
   s.bomb = nil
-  force.print({"nomad-hive.sat-bomb-dropped", loc_name(s.location),
+  config.tell(force, {"nomad-hive.sat-bomb-dropped", loc_name(s.location),
     string.format("[gps=%d,%d,%s]", math.floor(pos.x), math.floor(pos.y), eye.surface.name)})
   return true
 end
@@ -504,9 +504,9 @@ function sats.tick()
         if sites.reveal_planet(force, s.location) == 0 then
           local site = sites.get(s.location)
           if not (prototypes.space_location[sites.location(s.location)]) then
-            force.print({"nomad-hive.sat-no-hive", loc_name(s.location)})
+            config.tell(force, {"nomad-hive.sat-no-hive", loc_name(s.location)})
           elseif site and site.destroyed then
-            force.print({"nomad-hive.sat-hive-destroyed", loc_name(s.location)})
+            config.tell(force, {"nomad-hive.sat-hive-destroyed", loc_name(s.location)})
           end
         end
       end

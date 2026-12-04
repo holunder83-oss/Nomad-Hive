@@ -28,10 +28,13 @@ local function inventory_of(target)
 end
 
 -- Liste {name, count, quality} oder {{"name", n}, ...} vereinheitlichen, Unbekanntes weglassen.
+-- Hive-Kerne/-Daten einmal nach der Einstellung „Beute-Menge“ (config.loot_count); `scaled` merkt, dass es geschehen ist.
 function fly.normalize(list)
-  local out = {}
-  for _, it in pairs(list or {}) do
+  if list and list.scaled then return list end
+  local out = {scaled = true}
+  for _, it in ipairs(list or {}) do
     local name, count = it.name or it[1], it.count or it[2]
+    if name and count then count = config.loot_count(name, count) end
     local quality = it.quality or it[3]
     if quality and not prototypes.quality[quality] then quality = nil end
     if name and prototypes.item[name] and (count or 0) > 0 then
@@ -186,7 +189,7 @@ function fly.deliver(surface, from, location, planet, items, is_target_force, op
     return "waiting"
   end
   if surface and surface.valid then
-    for _, it in pairs(items) do
+    for _, it in ipairs(items) do
       surface.spill_item_stack{position = from, stack = it, enable_looted = true, allow_belts = false}
     end
   end
@@ -213,7 +216,7 @@ function fly.waiting_at(location)
   local out = {}
   for _, w in pairs(waiting()) do
     if w.location == location then
-      for _, it in pairs(w.items) do out[#out + 1] = it end
+      for _, it in ipairs(w.items) do out[#out + 1] = it end
     end
   end
   return out

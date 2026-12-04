@@ -10,6 +10,7 @@ local threat = require("scripts.threat")
 local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
 local slotbar = require("scripts.slot-bar")
+local skills = require("scripts.hive-skills")
 
 local windows = {}
 
@@ -428,6 +429,39 @@ local function fill_missions(body, player)
     colored(row, info, os_.running and C_WARN or C_DIM)
     local d = os_.done
     colored(ob, {"nomad-hive.win-outpost-count", os_.total, d.leicht or 0, d.mittel or 0, d.schwer or 0, d.boss or 0}, C_DIM)
+  end
+  -- Hive-Entwicklung (User, 2026-12-04: Mini-Fähigkeitsbaum der Hive)
+  do
+    local ov = skills.overview()
+    local sb = section(body, {"nomad-hive.win-skills"})
+    local grid = sb.add{type = "table", column_count = 4}
+    grid.style.horizontal_spacing = 16
+    grid.style.vertical_spacing = 4
+    for _, b in ipairs(ov.branches) do
+      local col = grid.add{type = "flow", direction = "vertical"}
+      col.style.vertical_spacing = 2
+      colored(col, {"nomad-hive-skill-branch." .. b.id}, nil, "default-bold")
+      for _, nd in ipairs(b.nodes) do
+        local row = col.add{type = "flow", direction = "horizontal"}
+        row.style.vertical_align = "center"
+        row.style.horizontal_spacing = 6
+        local n, lv = nd.node, nd.level
+        local tip = {"", {"nomad-hive-skill." .. n.id}, " ", lv, "/", skills.MAX}
+        if lv > 0 then tip = {"", tip, "\n", skills.effect_text(n, lv)} end
+        if lv < skills.MAX then
+          tip = {"", tip, "\n[color=0.6,0.6,0.6]→ ", skills.effect_text(n, lv + 1), "[/color]"}
+        end
+        if nd.locked then tip = {"", tip, "\n[color=1,0.4,0.3]", {"nomad-hive.win-skills-locked"}, "[/color]"} end
+        local btn = row.add{type = "sprite-button", sprite = n.icon, number = lv, style = "slot_button", tooltip = tip}
+        btn.style.size = 32
+        btn.enabled = lv > 0
+        colored(row, {"", {"nomad-hive-skill." .. n.id}, " ", lv, "/", skills.MAX},
+          lv >= skills.MAX and C_BAD or (lv > 0 and C_WARN or C_DIM))
+      end
+    end
+    local info = not ov.on and {"nomad-hive.win-skills-off"} or ov.done and {"nomad-hive.win-skills-done"}
+      or ov.next_in and {"nomad-hive.win-skills-next", minutes(ov.next_in)} or {"nomad-hive.win-skills-wait"}
+    colored(sb, info, C_DIM)
   end
   if #shown.mission == 0 then
     colored(mb, {"nomad-hive.win-no-missions"})

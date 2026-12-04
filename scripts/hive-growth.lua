@@ -5,6 +5,7 @@
 -- Das Lager füllt das Skript mit allem, was die Geister brauchen.
 
 local config = require("scripts.config")
+local skills = require("scripts.hive-skills")
 
 local growth = {}
 
@@ -159,9 +160,9 @@ local function wait_ticks(site)
   local e = config.GROWTH.endless
   if g.endless then
     local t = math.min(e.max_every, e.every * (1 + e.per_module * g.modules))
-    return math.floor(config.ticks(t) * (1 - 0.05 * g.bonus))
+    return math.floor(config.ticks(t) * (1 - 0.05 * g.bonus) * skills.growth_mult())
   end
-  return math.floor(config.ticks(config.GROWTH.every) * (1 - 0.1 * g.bonus))
+  return math.floor(config.ticks(config.GROWTH.every) * (1 - 0.1 * g.bonus) * skills.growth_mult())
 end
 
 -- Basis bekommt Roboport, Lager und Drohnen (beim Bau der Hive-Basis).

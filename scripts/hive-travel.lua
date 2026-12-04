@@ -51,7 +51,7 @@ function travel.start(platform, to)
   for _, t in pairs(travel.targets(platform)) do if t.to == to then ok = true end end
   if not ok then return end
   jumps()[platform.index] = {platform = platform, to = to, at = game.tick + config.JUMP_TICKS}
-  platform.force.print({"nomad-hive.jump-started", platform.name, loc_name(to), tostring(config.JUMP_TICKS / 60)})
+  config.tell(platform.force, {"nomad-hive.jump-started", platform.name, loc_name(to), tostring(config.JUMP_TICKS / 60)})
 end
 
 -- Alle 5 s (aus sites.tick): fällige Sprünge ausführen.
@@ -63,7 +63,7 @@ function travel.tick()
     elseif game.tick >= j.at then
       jumps()[index] = nil
       local ok = pcall(function() p.space_location = j.to end)
-      if ok then p.force.print({"nomad-hive.jump-done", p.name, loc_name(j.to)}) end
+      if ok then config.tell(p.force, {"nomad-hive.jump-done", p.name, loc_name(j.to)}) end
     end
   end
 end

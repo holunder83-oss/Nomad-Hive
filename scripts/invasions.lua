@@ -623,11 +623,15 @@ function inv.on_research_finished(event)
   at = math.max(at, (fs.last or -1e9) + config.ticks(cfg.min_gap * 3600))
   if at < fs.next_at then
     fs.next_at = at
-    force.print({"nomad-hive.raid-triggered", tech.localised_name})
+    config.tell(force, {"nomad-hive.raid-triggered", tech.localised_name})
   end
 end
 
 function inv.early_tick()
+  -- Schonfrist vorbei (Einstellung nh-grace-hours): einmal melden
+  local grace = config.in_grace()
+  if storage.nh_grace_on and not grace then config.tell(game, {"nomad-hive.grace-over"}) end
+  storage.nh_grace_on = grace
   local cfg = config.EARLY_RAID
   if not cfg then return end
   local st = early_state()
@@ -661,7 +665,7 @@ function inv.early_tick()
             drop_pods(surface, site, n, 0)
             fs.count = (fs.count or 0) + 1
             fs.last = game.tick
-            force.print({"nomad-hive.early-raid", {"nomad-hive.raid-theme-" .. theme.name}, tostring(n), gps(site, surface)})
+            config.tell(force, {"nomad-hive.early-raid", {"nomad-hive.raid-theme-" .. theme.name}, tostring(n), gps(site, surface)})
             force.play_sound{path = "utility/alert_destroyed"}
           end
         end
@@ -682,7 +686,7 @@ function inv.early_tick()
         local icons = {""}
         for _, it in pairs(loot) do icons[#icons + 1] = "[item=" .. it.name .. (it.quality and it.quality ~= "normal"
           and (",quality=" .. it.quality) or "") .. "]×" .. it.count .. " " end
-        force.print({"nomad-hive.early-raid-loot", gps(r.at, r.surface), icons})
+        config.tell(force, {"nomad-hive.early-raid-loot", gps(r.at, r.surface), icons})
         table.remove(st.raids, i)
       end
     end
@@ -703,7 +707,7 @@ function inv.start(force, t)
     if not site then return false, why end
     local count = cfg.pods + bonus * cfg.pods_per_tier
     drop_pods(surface, site, count, bonus)
-    force.print({"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
+    config.tell(force, {"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
     force.play_sound{path = "utility/alert_destroyed"}
     return true
   end
@@ -733,12 +737,12 @@ function inv.start(force, t)
     ships.remove(platform)
     -- Statt des Schiffs kommen Kapseln.
     drop_pods(surface, site, cfg.pods + bonus * cfg.pods_per_tier, bonus)
-    force.print({"nomad-hive.invasion-pods", name, tostring(cfg.pods), gps(site, surface)})
+    config.tell(force, {"nomad-hive.invasion-pods", name, tostring(cfg.pods), gps(site, surface)})
     return true
   end
   outposts()[#outposts() + 1] = {surface = surface, at = site, radius = radius, force = force.index, hive = t.hive,
     crash = t.invasion == "crash", land_at = game.tick + cfg.land_wait, landed = false}
-  force.print({t.invasion == "landing" and "nomad-hive.invasion-landing" or "nomad-hive.invasion-crash", name,
+  config.tell(force, {t.invasion == "landing" and "nomad-hive.invasion-landing" or "nomad-hive.invasion-crash", name,
     gps(site, surface)})
   force.play_sound{path = "utility/alert_destroyed"}
   return true
@@ -787,7 +791,7 @@ function inv.tick()
           -- Beute fliegt vom Vorposten zum nächsten Landeplatz (sonst Schiff im Orbit, Figur, Boden).
           lootfly.deliver(surface, o.at, surface.planet and surface.planet.name, nil,
             o.crash and cfg.crash_loot or cfg.landing_loot, ships.is_target_force, {force = force})
-          if force then force.print({"nomad-hive.invasion-cleared", gps(o.at, surface)}) end
+          if force then config.tell(force, {"nomad-hive.invasion-cleared", gps(o.at, surface)}) end
           table.remove(list, i)
         else
           for _, t in pairs(surface.find_entities_filtered{area = area, type = "ammo-turret", force = config.FORCE}) do

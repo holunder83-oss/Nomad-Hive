@@ -49,10 +49,21 @@ local function hive_force()
   return force
 end
 
+-- Schilde von Anfang an (Einstellung nh-shields-start): Schild-Forschung für alle Spieler-Forces erforscht.
+local function shields_start(force)
+  if not (settings.startup["nh-shields-start"] and settings.startup["nh-shields-start"].value) then return end
+  local t = force.technologies["nh-shield-generator"]
+  if t and not t.researched and force.name ~= config.FORCE and force.name ~= "enemy" and force.name ~= "neutral" then
+    t.researched = true
+  end
+end
+
 script.on_init(function()
   hive_force()
   start.on_init()
+  for _, f in pairs(game.forces) do shields_start(f) end
 end)
+script.on_event(defines.events.on_force_created, function(event) shields_start(event.force) end)
 script.on_event(defines.events.on_player_created, start.on_player_created)
 script.on_configuration_changed(function()
   hive_force()
@@ -64,6 +75,7 @@ script.on_configuration_changed(function()
   end
   sites.clear_all_demolishers()
   hiveweapons.rescan()
+  for _, f in pairs(game.forces) do shields_start(f) end
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
@@ -109,6 +121,7 @@ script.on_event(defines.events.on_tick, function(event)
   if storage.nh_prof and event.tick % 60 == 30 then timed("movers", movers.on_tick, event) else movers.on_tick(event) end
   lootfly.on_tick(event)
   combat.on_tick(event)
+  thudland.on_tick()
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
@@ -472,3 +485,8 @@ remote.add_interface("nomad-hive", {
     return units
   end
 })
+
+-- Landeplatz wählen wie Thud (scripts/thud-land.lua): Klick mit der Vorschau, Zeiger geleert, Fernansicht verlassen
+script.on_event(defines.events.on_pre_build, thudland.on_pre_build)
+script.on_event(defines.events.on_player_cursor_stack_changed, thudland.on_cursor_changed)
+script.on_event(defines.events.on_player_controller_changed, thudland.on_controller_changed)

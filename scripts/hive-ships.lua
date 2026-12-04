@@ -222,7 +222,7 @@ function ships.spawn(kind, location, target_force, opts)
   for _, f in pairs(game.forces) do
     if #f.players > 0 then f.chart_all(platform.surface) end
   end
-  if target_force then target_force.print({"nomad-hive.ship-arrived", platform.name, location}) end
+  if target_force then config.tell(target_force, {"nomad-hive.ship-arrived", platform.name, location}) end
   return platform
 end
 
@@ -263,7 +263,7 @@ function ships.on_platform_state(event)
   storage.discovered = storage.discovered or {}
   if storage.discovered[platform.force.index] then return end
   storage.discovered[platform.force.index] = true
-  platform.force.print({"nomad-hive.discovered", platform.name})
+  config.tell(platform.force, {"nomad-hive.discovered", platform.name})
 end
 
 -- Kleiner Kampf am Start: einmal pro Force, kurz nachdem ihr erstes bewaffnetes Schiff im Orbit steht.

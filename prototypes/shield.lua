@@ -117,6 +117,23 @@ data:extend{
     {"electric-energy-accumulators", "low-density-structure", "space-science-pack", "nh-hive-analysis"}, 500)
 }
 
+-- Schilde von Anfang an (Einstellung nh-shields-start): Rezepte ab Start, aus frühen Teilen, ohne Hive-Daten. Die
+-- Forschung bleibt als Voraussetzung der Upgrades, ohne eigene Voraussetzungen; das Skript erforscht sie (control.lua).
+if settings.startup["nh-shields-start"] and settings.startup["nh-shields-start"].value then
+  local function set(name, ingredients)
+    local r = data.raw.recipe[name]
+    r.enabled = true
+    r.ingredients = {}
+    for _, i in pairs(ingredients) do r.ingredients[#r.ingredients + 1] = {type = "item", name = i[1], amount = i[2]} end
+  end
+  set("nh-shield-generator", {{"radar", 1}, {"electronic-circuit", 10}, {"steel-plate", 10}, {"copper-cable", 20}})
+  set("nh-shield-battery", {{"steel-plate", 10}, {"electronic-circuit", 5}, {"copper-plate", 10}})
+  local t = data.raw.technology["nh-shield-generator"]
+  t.prerequisites = nil
+  t.unit = {count = 10, ingredients = {{"automation-science-pack", 1}}, time = 10}
+  t.hidden = true
+end
+
 -- Upgrades in Stufen (Wirkung im Skript: Anzahl erforschter Stufen).
 for level = 1, 3 do
   local prev = level > 1 and {"nh-shield-capacity-" .. (level - 1)} or {"nh-shield-generator"}

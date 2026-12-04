@@ -255,7 +255,9 @@ end
 local function special_offer(force, tier, cur, taken, cap)
   local cands = {}
   for _, sp in pairs(config.TRADER.specials) do
+    local hive_weapon = sp.name:find("^nh%-hive%-") and sp.name ~= "nh-hive-core" and sp.name ~= "nh-hive-data"
     if prototypes.item[sp.name] and not taken[sp.name] and tier >= (sp.min_tier or 0)
+      and not (hive_weapon and not config.opt("trader-hive-weapons"))
       and (sp.value or value(sp.name)) * sp.count[1] <= cap * config.TRADER.special_over then
       cands[#cands + 1] = {sp, sp.weight or 10}
     end
@@ -363,9 +365,9 @@ function trader.spawn(location, for_force)
   local minutes = math.ceil((st.leave_at - game.tick) / 3600)
   for _, f in pairs(target_forces()) do
     if not st.met then
-      f.print({"nomad-hive.trader-first", platform.name, loc_gps(location), minutes}, {sound_path = "utility/new_objective"})
+      config.tell(f, {"nomad-hive.trader-first", platform.name, loc_gps(location), minutes}, {sound_path = "utility/new_objective"})
     else
-      f.print({"nomad-hive.trader-arrived", platform.name, loc_gps(location), minutes}, {sound_path = "utility/new_objective"})
+      config.tell(f, {"nomad-hive.trader-arrived", platform.name, loc_gps(location), minutes}, {sound_path = "utility/new_objective"})
     end
   end
   st.met = true
@@ -376,7 +378,7 @@ end
 local function leave(st, message)
   local p = st.platform
   if p and p.valid then
-    for _, f in pairs(target_forces()) do f.print({message, p.name, loc_gps(st.location)}) end
+    for _, f in pairs(target_forces()) do config.tell(f, {message, p.name, loc_gps(st.location)}) end
     ships.remove(p)
   end
   st.platform = nil
@@ -423,7 +425,7 @@ function trader.on_won(force, entry)
   local st = state()
   st.dead = true
   st.platform = nil
-  for _, f in pairs(target_forces()) do f.print({"nomad-hive.trader-destroyed", force.name}) end
+  for _, f in pairs(target_forces()) do config.tell(f, {"nomad-hive.trader-destroyed", force.name}) end
 end
 
 -- Jede Sekunde (control.lua).
@@ -443,12 +445,12 @@ function trader.tick()
       local other = (f.a == p and f.b) or (f.b == p and f.a)
       if other and other.valid and not st.hostile[other.force.index] then
         st.hostile[other.force.index] = true
-        other.force.print({"nomad-hive.trader-attacked", p.name})
+        config.tell(other.force, {"nomad-hive.trader-attacked", p.name})
       end
     end
     if not st.warned and game.tick >= st.leave_at - config.TRADER.warn * 3600 then
       st.warned = true
-      for _, f in pairs(target_forces()) do f.print({"nomad-hive.trader-leaving", p.name, loc_gps(st.location),
+      for _, f in pairs(target_forces()) do config.tell(f, {"nomad-hive.trader-leaving", p.name, loc_gps(st.location),
         config.TRADER.warn}) end
     end
     if game.tick >= st.leave_at and not combat.in_fight(p) then leave(st, "nomad-hive.trader-left") end
@@ -472,7 +474,7 @@ function trader.tick()
       -- dort ist?“)
       ok = trader.spawn(call.location, here or target_forces()[1])
       if ok then
-        for _, f in pairs(target_forces()) do f.print({"nomad-hive.trader-called"}) end
+        for _, f in pairs(target_forces()) do config.tell(f, {"nomad-hive.trader-called"}) end
         return
       end
     end
@@ -673,7 +675,7 @@ function trader.buy(player, i)
   for _, c in pairs(o.costs) do inv.remove{name = c.name, count = c.count, quality = "normal"} end
   o.sold = true
   send_pod(own, {{name = o.item, count = o.count, quality = o.quality}})
-  player.force.print({"nomad-hive.trader-bought", player.name, icon(o.item, o.quality), o.count, own.name})
+  config.tell(player.force, {"nomad-hive.trader-bought", player.name, icon(o.item, o.quality), o.count, own.name})
   trader.build(player)
 end
 

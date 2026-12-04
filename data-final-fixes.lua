@@ -41,3 +41,17 @@ for _, kind in pairs{"projectile", "artillery-projectile", "beam", "stream", "ra
     end
   end
 end
+
+-- Einstellung „Hive-Wissenschaft nötig“ aus (User, 2026-12-04): das Hive-Paket aus allen Forschungen nehmen.
+if settings.startup["nh-hive-science"] and not settings.startup["nh-hive-science"].value then
+  for _, tech in pairs(data.raw.technology) do
+    local unit = tech.unit
+    if unit and unit.ingredients then
+      local list = {}
+      for _, i in pairs(unit.ingredients) do
+        if (i[1] or i.name) ~= "nh-hive-science-pack" then list[#list + 1] = i end
+      end
+      unit.ingredients = list
+    end
+  end
+end

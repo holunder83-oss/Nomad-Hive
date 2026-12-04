@@ -441,7 +441,7 @@ local function release(s, id, b)
     local item, q = gsplit(k)
     local unit = units[item]
     if unit then
-      while n > 0 and count_force(s, e.force) < c.per_force do
+      while n > 0 and count_force(s, e.force) < config.troop_limit() do
         if not spawn(s, id, b, unit, 25, q) then break end
         n = n - 1
       end
@@ -449,18 +449,18 @@ local function release(s, id, b)
     b.garrison[k] = n > 0 and n or nil
   end
   if landed and garrison_count(b) == 0 then
-    e.force.print({"nomad-hive.ally-landed", table_size(b.units),
+    config.tell(e.force, {"nomad-hive.ally-landed", table_size(b.units),
       string.format("[gps=%d,%d,%s]", e.position.x, e.position.y, e.surface.name)})
   end
   -- Höchstzahl erreicht: Besatzung bleibt an Bord – einmal melden, Status an der Kaserne (statt stumm nichts zu tun)
   local stuck = garrison_count(b)
-  if stuck > 0 and count_force(s, e.force) >= c.per_force then
+  if stuck > 0 and count_force(s, e.force) >= config.troop_limit() then
     if not b.limit_warned then
       b.limit_warned = true
-      e.force.print({"nomad-hive.ally-limit", stuck, c.per_force, string.format("[gps=%d,%d,%s]", e.position.x,
+      config.tell(e.force, {"nomad-hive.ally-limit", stuck, config.troop_limit(), string.format("[gps=%d,%d,%s]", e.position.x,
         e.position.y, e.surface.name)})
     end
-    e.custom_status = {diode = defines.entity_status_diode.red, label = {"nomad-hive.ally-limit-status", stuck, c.per_force}}
+    e.custom_status = {diode = defines.entity_status_diode.red, label = {"nomad-hive.ally-limit-status", stuck, config.troop_limit()}}
     return
   end
   b.limit_warned = nil
@@ -468,7 +468,7 @@ local function release(s, id, b)
     for _, it in pairs(out.get_contents()) do
       local unit = units[it.name]
       local have = unit and it.count or 0
-      while have > 0 and table_size(b.units) < cap and count_force(s, e.force) < c.per_force do
+      while have > 0 and table_size(b.units) < cap and count_force(s, e.force) < config.troop_limit() do
         if not spawn(s, id, b, unit, 10, it.quality) then break end
         out.remove{name = it.name, quality = it.quality, count = 1}
         have = have - 1
@@ -1019,8 +1019,8 @@ function allies.evacuate(surface)
   local name = config.loc_name(surface.name)
   for _, r in pairs(res) do
     if r.force.valid then
-      if r.saved > 0 then r.force.print({"nomad-hive.ally-evacuated", r.saved, name}) end
-      if r.lost > 0 then r.force.print({"nomad-hive.ally-lost", r.lost, name}) end
+      if r.saved > 0 then config.tell(r.force, {"nomad-hive.ally-evacuated", r.saved, name}) end
+      if r.lost > 0 then config.tell(r.force, {"nomad-hive.ally-lost", r.lost, name}) end
     end
   end
   return res
@@ -1029,7 +1029,7 @@ end
 -- Diagnose (remote ally_debug): Zustand aller Kasernen einer Force.
 function allies.debug(force)
   local s = state()
-  local out = {per_force = cfg().per_force, capacity = cfg().capacity, units_total = count_force(s, force), barracks = {}}
+  local out = {per_force = config.troop_limit(), capacity = cfg().capacity, units_total = count_force(s, force), barracks = {}}
   for id, b in pairs(s.barracks) do
     local e = b.entity
     if e.valid and e.force == force then
@@ -1048,7 +1048,7 @@ function allies.tick(tick)
   if s.reboarded then
     for index, r in pairs(s.reboarded) do
       local f = game.forces[index]
-      if f then f.print({"nomad-hive.ally-reboarded", r.n, config.loc_name(r.surface)}) end
+      if f then config.tell(f, {"nomad-hive.ally-reboarded", r.n, config.loc_name(r.surface)}) end
     end
     s.reboarded = nil
   end
@@ -1089,7 +1089,7 @@ function allies.adopt_droids(s)
     end
   end
   for index, n in pairs(adopted) do
-    game.forces[index].print({"nomad-hive.ally-adopted-droids", n})
+    config.tell(game.forces[index], {"nomad-hive.ally-adopted-droids", n})
   end
 end
 
@@ -1137,7 +1137,7 @@ function allies.on_built(event)
   if DROID[e.name] and not s.units[e.unit_number] then
     local adopted = {}
     allies.adopt_one(s, e, adopted)
-    for index, n in pairs(adopted) do game.forces[index].print({"nomad-hive.ally-adopted-droids", n}) end
+    for index, n in pairs(adopted) do config.tell(game.forces[index], {"nomad-hive.ally-adopted-droids", n}) end
   end
 end
 

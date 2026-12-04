@@ -511,8 +511,15 @@ local config = {
 
 -- Spielweise aus den Mod-Einstellungen (settings.lua): config.opt("invasions") usw.; fehlt die Einstellung
 -- (z. B. sehr alter Stand), gilt der Standard.
-local OPT_DEFAULT = {frequency = 1, strength = 0}
+local OPT_DEFAULT = {frequency = 1, strength = 0, ["grace-hours"] = 0, loot = 1, ["troop-limit"] = 300}
+-- Schonfrist (Einstellung nh-grace-hours): so lange ab Spielstart keine Schiffs-Angriffe, Invasionen, Überfälle.
+local GRACE_BLOCKS = {["ship-attacks"] = true, invasions = true, raids = true}
+function config.in_grace()
+  local s = settings.global["nh-grace-hours"]
+  return s ~= nil and game.tick < s.value * 216000
+end
 function config.opt(name)
+  if GRACE_BLOCKS[name] and config.in_grace() then return false end
   local s = settings.global["nh-" .. name]
   if s == nil then
     if OPT_DEFAULT[name] ~= nil then return OPT_DEFAULT[name] end
@@ -690,6 +697,70 @@ function config.random_hive_weapon()
     if r <= 0 then return w[1] end
   end
   return list[#list][1]
+end
+
+-- Truppen-Höchstzahl je Force (Einstellung nh-troop-limit, sonst ALLIES.per_force).
+function config.troop_limit()
+  local s = settings.global["nh-troop-limit"]
+  return s and s.value or config.ALLIES.per_force
+end
+
+-- Beute-Menge (Einstellung nh-loot): Hive-Kerne und Hive-Daten × Faktor, zufällig gerundet (loot-fly normalize).
+config.LOOT_SCALED = {["nh-hive-core"] = true, ["nh-hive-data"] = true}
+function config.loot_count(name, count)
+  if not config.LOOT_SCALED[name] then return count end
+  local x = count * config.opt("loot")
+  local n = math.floor(x)
+  if math.random() < x - n then n = n + 1 end
+  return n
+end
+
+-- Meldungen im Chat (Einstellung nh-messages je Spieler): "all", "important" (ohne INFO) oder "alarms" (nur ALARM).
+-- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
+local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
+  "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
+  "counter-strike", "sat-in-danger", "shield-failed"}
+local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
+  "jump-done", "trader-bought", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
+  "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
+  "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
+  "colony-ship-stopped"}
+local function msg_set(list)
+  local exact, prefix = {}, {}
+  for _, k in pairs(list) do
+    if k:sub(-1) == "-" then prefix[#prefix + 1] = "nomad-hive." .. k else exact["nomad-hive." .. k] = true end
+  end
+  return function(key)
+    if exact[key] then return true end
+    for _, p in pairs(prefix) do if key:sub(1, #p) == p then return true end end
+    return false
+  end
+end
+local is_alarm, is_info = msg_set(MSG_ALARM), msg_set(MSG_INFO)
+local level_cache = {}
+function config.msg_level(msg)
+  local key = type(msg) == "table" and type(msg[1]) == "string" and msg[1] or ""
+  local l = level_cache[key]
+  if not l then
+    l = is_alarm(key) and "alarm" or is_info(key) and "info" or "important"
+    level_cache[key] = l
+  end
+  return l
+end
+
+-- Statt force.print/game.print: druckt nur bei Spielern, die diese Art Meldung sehen wollen.
+-- `target` = LuaForce oder game; `opts` wie bei LuaPlayer.print.
+function config.tell(target, msg, opts)
+  if not target then return end
+  local players = (target == game) and game.connected_players or target.connected_players
+  local level = config.msg_level(msg)
+  for _, p in pairs(players) do
+    local s = p.mod_settings["nh-messages"]
+    local want = s and s.value or "all"
+    if level == "alarm" or want == "all" or (want == "important" and level == "important") then
+      if opts then p.print(msg, opts) else p.print(msg) end
+    end
+  end
 end
 
 return config

@@ -27,6 +27,25 @@ data:extend{
     setting_type = "startup",
     default_value = true,
     order = "b"
+  },
+  {
+    -- Schilde von Anfang an (User, 2026-12-04): Schildgenerator und Schild-Akku ab Spielstart baubar, günstiges
+    -- Rezept ohne Hive-Daten (prototypes/shield.lua); die Forschung erforscht das Skript (control.lua).
+    -- Upgrades und der große Kondensator bleiben Forschungen.
+    type = "bool-setting",
+    name = "nh-shields-start",
+    setting_type = "startup",
+    default_value = false,
+    order = "b2"
+  },
+  {
+    -- Hive-Wissenschaft nötig (User, 2026-12-04): aus = alle Nomad-Hive-Upgrades nur mit normaler Wissenschaft
+    -- (data-final-fixes.lua nimmt das Hive-Paket aus allen Forschungen).
+    type = "bool-setting",
+    name = "nh-hive-science",
+    setting_type = "startup",
+    default_value = true,
+    order = "b3"
   }
 }
 
@@ -48,8 +67,21 @@ data:extend{
   flag("manual-fire", "i"),
   flag("victory", "j"),
   flag("mothership-game-over", "k", false),
+  flag("hive-skills", "l"),
+  -- Einstellungen 2026-12-04 (User): Händler bietet Hive-Waffen an, Schonfrist, Beute-Menge, Truppen-Höchstzahl
+  flag("trader-hive-weapons", "m"),
+  {type = "double-setting", name = "nh-grace-hours", setting_type = "runtime-global", default_value = 0,
+    minimum_value = 0, maximum_value = 24, order = "d-c"},
+  {type = "double-setting", name = "nh-loot", setting_type = "runtime-global", default_value = 1,
+    minimum_value = 0.25, maximum_value = 5, order = "d-d"},
+  {type = "int-setting", name = "nh-troop-limit", setting_type = "runtime-global", default_value = 300,
+    minimum_value = 50, maximum_value = 1000, order = "d-e"},
   {type = "double-setting", name = "nh-frequency", setting_type = "runtime-global", default_value = 1,
     minimum_value = 0.25, maximum_value = 4, order = "d-a"},
   {type = "int-setting", name = "nh-strength", setting_type = "runtime-global", default_value = 0,
     minimum_value = -2, maximum_value = 3, order = "d-b"}
 }
+
+-- Meldungen im Chat je Spieler (User, 2026-12-04): alle, nur wichtige oder nur Alarme (config.tell).
+data:extend{{type = "string-setting", name = "nh-messages", setting_type = "runtime-per-user", default_value = "all",
+  allowed_values = {"all", "important", "alarms"}, order = "a"}}

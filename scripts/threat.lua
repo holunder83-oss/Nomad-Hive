@@ -94,7 +94,7 @@ local function schedule_invasion(force, invasion, hive, kind, prep, tech, idle, 
   prep = math.floor(prep * config.INVASION.prep_factor)
   add_threat(force, {kind = kind, shown = shown, hive = hive, invasion = invasion, planet = planet, tech = tech,
     idle = idle}, prep)
-  force.print({"nomad-hive.threat-invasion", hive_name(hive), config.loc_name(planet),
+  config.tell(force, {"nomad-hive.threat-invasion", hive_name(hive), config.loc_name(planet),
     {"nomad-hive.invasion-kind-" .. invasion}, minutes_text(prep)})
   force.play_sound{path = "utility/alert_destroyed"}
 end
@@ -125,7 +125,7 @@ local function schedule(force, tech)
   if not config.opt("ship-attacks") then return end
   local hive = producer(force)
   if not hive then
-    force.print({"nomad-hive.threat-no-hive", tech_name(tech)})
+    config.tell(force, {"nomad-hive.threat-no-hive", tech_name(tech)})
     return
   end
   local count = s.threat_count[force.index] or 0
@@ -139,7 +139,7 @@ local function schedule(force, tech)
   s.threat_count[force.index] = count + 1
   s.threats[#s.threats + 1] = {force = force.index, kind = kind, tech = tech, hive = hive, arrive = game.tick + prep,
     half = game.tick + math.floor(prep / 2), told_half = false, told_minute = prep <= 3600}
-  force.print({"nomad-hive.threat-started", tech_name(tech), ship_name(kind),
+  config.tell(force, {"nomad-hive.threat-started", tech_name(tech), ship_name(kind),
     minutes_text(prep), hive_name(hive)})
   force.play_sound{path = "utility/alert_destroyed"}
 end
@@ -228,7 +228,7 @@ local function idle_tick()
               add_threat(force, {kind = kind, idle = true, hive = parent, quiet = not force.is_space_location_unlocked(sites.location(parent))}, prep)
               -- Unbekannte Hives bauen leise (nur im Kampf-Fenster); bekannte melden sich.
               if force.is_space_location_unlocked(sites.location(parent)) then
-                force.print({"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
+                config.tell(force, {"nomad-hive.threat-idle-started", hive_name(parent), ship_name(kind), minutes_text(prep)})
                 force.play_sound{path = "utility/alert_destroyed"}
               end
             end
@@ -268,7 +268,7 @@ function threat.tick()
       table.remove(s.threats, i)
     elseif t.hive and not sites.alive(t.hive) then
       -- Hive zerstoert: was dort in Fertigung war, kommt nie.
-      force.print({"nomad-hive.threat-cancelled", ship_name(t.shown or t.kind), hive_name(t.hive)})
+      config.tell(force, {"nomad-hive.threat-cancelled", ship_name(t.shown or t.kind), hive_name(t.hive)})
       table.remove(s.threats, i)
     elseif t.invasion and game.tick >= t.arrive then
       if inv.start(force, t) then
@@ -287,16 +287,16 @@ function threat.tick()
         if t.idle then idle_done(t) end
       elseif not t.told_waiting then
         t.told_waiting = true
-        force.print({"nomad-hive.threat-waiting", ship_name(t.shown or t.kind)})
+        config.tell(force, {"nomad-hive.threat-waiting", ship_name(t.shown or t.kind)})
       end
     else
       if not t.told_half and game.tick >= t.half then
         t.told_half = true
-        if not t.quiet then force.print({"nomad-hive.threat-reminder", ship_name(t.shown or t.kind), minutes_text(t.arrive - game.tick)}) end
+        if not t.quiet then config.tell(force, {"nomad-hive.threat-reminder", ship_name(t.shown or t.kind), minutes_text(t.arrive - game.tick)}) end
       end
       if not t.told_minute and t.arrive - game.tick <= 3600 then
         t.told_minute = true
-        force.print({"nomad-hive.threat-minute", ship_name(t.shown or t.kind)})
+        config.tell(force, {"nomad-hive.threat-minute", ship_name(t.shown or t.kind)})
       end
     end
   end
@@ -332,7 +332,7 @@ function threat.revenge(force, mission_tier, parent)
   if not kind then return end
   local prep = config.ticks(cfg.prep * 3600)
   add_threat(force, {kind = kind, hive = hive, near = parent}, prep)
-  force.print({"nomad-hive.mission-revenge", ship_name(kind), minutes_text(prep)})
+  config.tell(force, {"nomad-hive.mission-revenge", ship_name(kind), minutes_text(prep)})
   force.play_sound{path = "utility/alert_destroyed"}
 end
 sites.on_abort = threat.revenge

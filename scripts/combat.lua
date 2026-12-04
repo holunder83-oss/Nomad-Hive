@@ -872,7 +872,7 @@ local function announce(f)
   for _, p in pairs{f.a, f.b} do
     if p.valid and p.force.name ~= config.FORCE then
       local side = f.side and f.side[p.index] or "north"
-      p.force.print({"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name, {"nomad-hive.dir-" .. side}})
+      config.tell(p.force, {"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name, {"nomad-hive.dir-" .. side}})
     end
   end
 end
@@ -1102,7 +1102,7 @@ function combat.engage(a, b, delay)
   for _, p in pairs{a, b} do
     local enemy = p == a and b or a
     if p.force.name ~= config.FORCE and enemy.hub and delay and delay > 0 then
-      p.force.print({"nomad-hive.fight-warning", enemy.name, p.name, math.floor(delay / 60)})
+      config.tell(p.force, {"nomad-hive.fight-warning", enemy.name, p.name, math.floor(delay / 60)})
     end
   end
   combat.alerts(f)
@@ -1204,7 +1204,7 @@ local function end_fight(k, f, message)
     -- Hive-Stationen: Abklingzeiten im nächsten Kampf neu versetzt
     if p.valid and p.force.name == config.FORCE and storage.nh_fire then storage.nh_fire[p.index] = nil end
     if p.valid and p.force.name ~= config.FORCE then
-      if message then p.force.print({message, p.name}) end
+      if message then config.tell(p.force, {message, p.name}) end
       local enemy = p == f.a and f.b or f.a
       if enemy.valid and enemy.hub then
         for _, player in pairs(p.force.players) do player.remove_alert{entity = enemy.hub} end
@@ -1253,7 +1253,7 @@ local function plunder(k, f, hive_side, other, entry)
     entry.spare[other.force.name] = game.tick + config.PLUNDER_SPARE
   end
   end_fight(k, f, nil)
-  other.force.print({entry.station and "nomad-hive.fight-plundered-station"
+  config.tell(other.force, {entry.station and "nomad-hive.fight-plundered-station"
     or entry.trader and "nomad-hive.trader-plundered" or "nomad-hive.fight-plundered",
     other.name, hive_side.name, list})
   if not entry.station then ships.remove(hive_side) end
@@ -1422,8 +1422,8 @@ shields.on_hive_fail = function(surface, position, overload)
   for _, f in pairs(fights()) do
     local other = (f.a == platform and f.b) or (f.b == platform and f.a)
     if other and other.valid then
-      if overload then other.force.print({"nomad-hive.hive-shield-overloaded", platform.name, overload, gps})
-      else other.force.print({"nomad-hive.hive-shield-failed", platform.name, gps}) end
+      if overload then config.tell(other.force, {"nomad-hive.hive-shield-overloaded", platform.name, overload, gps})
+      else config.tell(other.force, {"nomad-hive.hive-shield-failed", platform.name, gps}) end
     end
   end
 end
