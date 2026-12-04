@@ -11,6 +11,43 @@ local fly = {}
 -- "nh-faction-building" → gesperrte Gebäude, scripts/erm-missions.lua): expanders[name](force, count) → Liste.
 fly.expanders = {}
 
+-- Bergungsgut "nh-ship-salvage" (User, 2026-12-05): je Stück eine zufällige Ware aus Rezepten, die die Force schon
+-- freigeschaltet hat (Zwischenprodukte, Munition, Module, Gebäude …), Qualität nach Fortschritt wie bei Hive-Waffen.
+-- Gebäude 1–3 Stück, sonst 10–40 % eines Stapels.
+local progress = require("scripts.progress")
+local function salvage_pool(force)
+  local pool, seen = {}, {}
+  for name, recipe in pairs(force.recipes) do
+    if recipe.enabled and not recipe.prototype.hidden and not name:find("recycling", 1, true)
+      and not name:find("barrel", 1, true) and not name:find("recombine", 1, true) then
+      for _, p in pairs(recipe.products) do
+        local item = p.type == "item" and prototypes.item[p.name]
+        if item and not seen[p.name] and not item.hidden and not (item.flags and item.flags.spawnable)
+          and item.type ~= "space-platform-starter-pack" and not p.name:find("^nh%-")
+          and not p.name:find("^enemy_erm_") and not p.name:find("^erm") then
+          seen[p.name] = true
+          pool[#pool + 1] = item
+        end
+      end
+    end
+  end
+  table.sort(pool, function(a, b) return a.name < b.name end)
+  return pool
+end
+fly.expanders["nh-ship-salvage"] = function(force, count)
+  local pool = salvage_pool(force)
+  if #pool == 0 then return {{name = "iron-plate", count = 50 * count}} end
+  local tier = progress.tier(force) or 0
+  local out = {}
+  for _ = 1, count do
+    local item = pool[math.random(#pool)]
+    local n = item.place_result and math.random(1, 3)
+      or math.max(1, math.floor(item.stack_size * (0.1 + math.random() * 0.3)))
+    out[#out + 1] = {name = item.name, count = math.min(n, item.stack_size), quality = config.hive_weapon_quality(tier)}
+  end
+  return out
+end
+
 local DURATION = 100       -- Ticks je Flug
 local STAGGER = 8          -- Ticks zwischen zwei Bildern
 local DISTANCE = 45        -- Startabstand vom Hub

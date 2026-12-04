@@ -120,6 +120,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Rezepte zählen nicht).
   Protoss-Kristalle: einmal je Besuch 20 einsetzen → alle Waren −20 %. Organe: Händler kauft sie gegen eine je Besuch
   zufällige Zahlungsware. Kristalle/Organe verderben nicht mehr (data-final-fixes).
+  Schiffe: statt Gebäude „Bergungsgut“ `nh-ship-salvage` (lootfly.expanders): je Stück zufällige Ware aus schon
+  freigeschalteten Rezepten in zufälliger Qualität.
 - Satellit: Silo (Kiste) auf Plattformen, zu jedem freigeschalteten Ort schickbar (Treibstoff/Reisezeit nach
   Entfernung, Logik-Anschluss), Live-Sicht + Sektor-Scan, von Hand steuerbar, keine Lebensdauer, über Hive-Orten
   abschießbar, Upgrades (Optik, Antrieb, Scan, Signal, Treibstoff, Clusterbombe einmal je Satellit).

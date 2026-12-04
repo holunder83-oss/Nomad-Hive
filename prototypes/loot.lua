@@ -75,3 +75,20 @@ data:extend{{
   stack_size = 10,
   weight = 100 * 1000
 }}
+
+-- Bergungsgut (User, 2026-12-05: „Schiffe nicht den Gebäude-Loot, aber ein bisschen mehr random Zeug, das man
+-- vielleicht gebrauchen kann“): Platzhalter, beim Zustellen je Stück eine zufällige Ware aus schon freigeschalteten
+-- Rezepten in zufälliger Qualität (scripts/loot-fly.lua salvage_items).
+data:extend{{
+  type = "item",
+  name = "nh-ship-salvage",
+  icons = {
+    {icon = "__base__/graphics/icons/wooden-chest.png", icon_size = 64},
+    {icon = "__base__/graphics/icons/iron-gear-wheel.png", icon_size = 64, scale = 0.28, shift = {-7, 7}},
+    {icon = "__base__/graphics/icons/electronic-circuit.png", icon_size = 64, scale = 0.28, shift = {7, 7}}
+  },
+  subgroup = "intermediate-product",
+  order = "z[nomad-hive]-d[ship-salvage]",
+  stack_size = 50,
+  weight = 20 * 1000
+}}
