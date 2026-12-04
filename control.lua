@@ -238,12 +238,14 @@ end
 script.on_event(defines.events.on_player_selected_area, function(event)
   if thudland.on_selected(event, false) then return end
   if battlebar.on_selected(event, false) then return end
+  if allybar.on_selected(event, false) then return end
   if sats.on_selected(event) then return end
   on_aim(event, false)
 end)
 script.on_event(defines.events.on_player_alt_selected_area, function(event)
   if thudland.on_selected(event, true) then return end
   if battlebar.on_selected(event, true) then return end
+  if allybar.on_selected(event, true) then return end
   on_aim(event, true)
 end)
 
@@ -445,9 +447,10 @@ remote.add_interface("nomad-hive", {
   power_of = function(turret) return combat.power_of(turret) end,
   weapon_stats = function() return combat.weapon_stats() end,  -- Test: wie oft jede Waffen-Rolle auslöste  -- Test: Stärke eines Turms im Schiffskampf
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
-  ally_order = function(force, surface, kind, pos, queue, sel)
+  ally_order = function(force, surface, kind, pos, queue, sel, targets)
     if type(surface) == "string" then surface = game.surfaces[surface] end
-    return allies.order({force = game.forces[force], surface = surface, index = 0}, sel or {all = true}, kind, pos, queue)
+    return allies.order({force = game.forces[force], surface = surface, index = 0}, sel or {all = true}, kind, pos, queue,
+      targets)
   end,
   sat_status = function(force) return sats.status(game.forces[force]) end,
   sat_launch = function(force, target, bomb) return sats.launch_from(game.forces[force], target, bomb) end,

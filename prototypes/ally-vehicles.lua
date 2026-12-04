@@ -30,6 +30,26 @@ local function item_for(car_name)
   end
 end
 
+-- Original-Rezept eines Items (gleichnamig oder einziges Ergebnis), nur wenn alle Zutaten Items sind (der Flughafen
+-- hat keine Rohranschlüsse). Recycling-Rezepte zählen nicht.
+local function original_recipe(item_name)
+  local function ok(r)
+    if not (r and r.ingredients and #r.ingredients > 0) or (r.categories and r.categories[1] == "recycling")
+      or r.category == "recycling" then return false end
+    for _, ing in pairs(r.ingredients) do
+      if ing.type ~= "item" then return false end
+    end
+    for _, res in pairs(r.results or {}) do
+      if res.name == item_name then return true end
+    end
+    return false
+  end
+  if ok(data.raw.recipe[item_name]) then return data.raw.recipe[item_name] end
+  for _, r in pairs(data.raw.recipe) do
+    if ok(r) then return r end
+  end
+end
+
 -- Munition fürs Kaserne-Rezept (User, 2026-12-03: „das normale Auto sollte rote Munition verwenden“): feste Wahl je
 -- Kategorie, sonst die erste nach Namen (vorher zufällig nach pairs-Reihenfolge, z. B. Uran-Munition fürs Auto).
 local PREFERRED_AMMO = {
@@ -123,13 +143,26 @@ for car_name, car in pairs(data.raw.car) do
     local cat = u.attack_parameters.ammo_category or (u.attack_parameters.ammo_type and u.attack_parameters.ammo_type.category)
     local ammo = ammo_of(cat)
     local ingredients = {{type = "item", name = item.name, amount = 1}, {type = "item", name = "steel-plate", amount = 10}}
-    if ammo then ingredients[#ingredients + 1] = {type = "item", name = ammo, amount = 20} end
+    -- Flugzeuge (User, 2026-12-04: „komisch, dass man schon ein Flugzeug braucht – nimm die Originalteile“): die Zutaten
+    -- des Original-Rezepts statt eines fertigen Flugzeugs (Rückfall: Flugzeug + Stahl, wenn kein reines Item-Rezept da ist).
+    local src = air and original_recipe(item.name)
+    if src then
+      ingredients = {}
+      for _, ing in pairs(src.ingredients) do
+        ingredients[#ingredients + 1] = {type = "item", name = ing.name, amount = ing.amount}
+      end
+    end
+    local function add(n, amount)
+      for _, ing in pairs(ingredients) do
+        if ing.name == n then ing.amount = ing.amount + amount return end
+      end
+      ingredients[#ingredients + 1] = {type = "item", name = n, amount = amount}
+    end
+    if ammo then add(ammo, 20) end
     -- Flugzeuge: auch die Munition der Zweitwaffe (Raketen, Napalm, Granaten). Der Eingang des Flughafens ist zugleich
     -- der Nachlade-Vorrat (scripts/air-weapons.lua) – nur Rezept-Zutaten lassen sich einfüllen.
     local second = air and NH_AIR_WEAPONS and NH_AIR_WEAPONS["nh-v-" .. car_name]
-    if second and data.raw.ammo[second.ammo] and second.ammo ~= ammo then
-      ingredients[#ingredients + 1] = {type = "item", name = second.ammo, amount = 10}
-    end
+    if second and data.raw.ammo[second.ammo] and second.ammo ~= ammo then add(second.ammo, 10) end
     protos[#protos + 1] = {
       type = "recipe",
       name = name,
@@ -137,7 +170,7 @@ for car_name, car in pairs(data.raw.car) do
       icons = icons,
       categories = {air and "nh-ally-airfield" or "nh-ally-training"},
       enabled = false,
-      energy_required = air and 60 or 40,
+      energy_required = air and math.max(60, (src and src.energy_required or 0) + 30) or 40,
       ingredients = ingredients,
       results = {{type = "item", name = name, amount = 1}},
       allow_productivity = false,

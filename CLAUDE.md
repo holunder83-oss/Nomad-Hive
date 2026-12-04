@@ -1364,8 +1364,9 @@
    nimmt sie automatisch (opts.square = false = Original). Kaserne 4x4, Silo 3x3 bleiben. Vorschau per Pillow geprüft,
    im Spiel ansehen. Erster Versuch (ganzen Inhalt quadratisch stauchen) verworfen: Silo-Platte wurde flacher.
 6. ~~Satellit findet Mission „wieder direkt“~~ → User 2026-12-04: kein Problem, gestrichen. Vulkanus-Balance (Zerstörer früh) ebenfalls gestrichen.
-7. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
-   Tresor-Text/Knopf, Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler.
+7. ~~Im Spiel prüfen~~ → User 2026-12-04 „das ist ok“: Kasernen-Upgrades/Umrüsten, Hive-Waffen, Tresor-Text/Knopf,
+   Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler, Flughafen/Flugzeuge, Truppen-
+   Leiste (Halten/Stopp), Kaserne/Silo quadratisch, Landen-Leiste/Landeplatz/Schild-Netz, Zielmarkierung, Flugzeug-Rezepte.
 8. Veröffentlichung: Zip ohne test-ships/ und tools/, Beschreibung, Bild, Portal-Seite, Namensnennung CMA Graphics.
 
 ## Hive-Labore + Bodenbeute beim Löschen (User, 2026-12-04, nicht committet)
@@ -1421,3 +1422,19 @@
 - Headless: Beute ×2, Schonfrist blockiert Forschungs-Angriff, Höchstzahl 77, Hive-Paket aus 0 Forschungen, Schilde ab Start.
 - Landeplatz-Knopf am Hub wie Thuds „Choose site“ (thud-land.lua: Vorschau-Blaupause nh-landing-preview-blueprint mit
   Thuds Vorschau-Teilen, blueprint_anchor nachgebaut, on_pre_build → thud.set_landing_site). Headless geprüft, Maus im Spiel.
+
+## Angriff mit Zielmarkierung (User, 2026-12-04: „Angreifen wie im Weltraum – Gebäude markieren“, nicht committet)
+- Truppen-Leiste „Angriff“ legt das Werkzeug nh-troop-attack (selection-tool, mode enemy, prototypes/allies.lua) in die
+  Hand. bar.on_selected (ally-bar.lua, aus on_player_selected_area/alt in control.lua): Klick = Ziel unter der Maus
+  (sonst nächstes in 2 Feldern), Rahmen = alle feindlichen Ziele darin (Gebäude vor Einheiten, max. 30), roter Kreis je
+  Ziel; ins Leere = Gebiet angreifen wie bisher. Umschalt (alt) = anhängen, Werkzeug bleibt; Rechtsklick/Q = fertig.
+- allies.order(..., targets): Wegpunkte {x, y, target}, jede Einheit beginnt bei einem anderen Ziel (Verteilung) und
+  arbeitet die übrigen ab; Befehl attack mit distraction by_damage (nur zurückschießen). Nach dem letzten Ziel „Stopp“.
+  Remote ally_order(force, surface, kind, pos, queue, sel, targets).
+- Headless (Scratchpad at, Port 34230): 50 Soldaten zerstören markierte A+B, C/D 50 Felder daneben bleiben; angehängt
+  C → fällt, D bleibt. Werkzeug/Rahmen/Karte nur im Spiel prüfbar.
+- Flugzeug-Rezepte im Flughafen (User, 2026-12-04: „komisch, dass man schon ein Flugzeug braucht“): Zutaten des
+  Original-Rezepts des Flugzeugs (ally-vehicles.lua original_recipe, nur reine Item-Rezepte, kein Recycling) statt
+  Flugzeug + 10 Stahl, dazu MG- und Zweitwaffen-Munition; Zeit max(60, Original + 30) s. Rückfall ohne Rezept: wie
+  bisher. Headless: alle 6 nh-aa-* (z. B. Gunship 64 E-Motoren, 200 Stahl, 400 Eisen, 40 Chips, 5 MPs, 5 Raketenwerfer
+  + 20 Magazine + 10 Raketen). Fahrzeuge der Kaserne brauchen weiter das fertige Fahrzeug.

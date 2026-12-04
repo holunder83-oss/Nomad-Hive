@@ -14,6 +14,9 @@ local NAME = "nh_ally_bar"
 -- Halten mit Zielpunkt (User, 2026-12-04: „diese Stellung halten“)
 local CLICK_KINDS = {attack = true, patrol = true, hold = true}
 local COMMANDS = {"attack", "patrol", "hold", "stop", "follow", "guard", "board", "unboard"}
+-- Angriff mit Werkzeug in der Hand (prototypes/allies.lua): Gebäude markieren wie im Schiffskampf
+local TOOL = "nh-troop-attack"
+local MAX_TARGETS = 30
 
 local function pstate(index)
   storage.nh_bar = storage.nh_bar or {}
@@ -142,13 +145,16 @@ function bar.tick()
     for k in pairs(ps.sel) do
       if not valid_sel(k) then ps.sel = {all = true} break end
     end
+    -- Angriffs-Werkzeug weggelegt (Q) → Angriff nicht mehr scharf
+    if ps.armed == "attack" and not holds_tool(player) then ps.armed, ps.last = nil, nil end
     local surface = player.surface
     local groups, barracks, boarded = {}, 0, false
     if not surface.platform then groups, barracks, boarded = allies.groups(player.force, surface) end
     local frame = player.gui.screen[NAME]
     if #groups == 0 and barracks == 0 then
       if frame then frame.destroy() end
-      ps.sig, ps.armed = nil, nil
+      if ps.armed then disarm(player, ps) end
+      ps.sig = nil
     else
       local parts = {sel_key(ps.sel), tostring(ps.armed), tostring(barracks), tostring(boarded)}
       for _, g in ipairs(groups) do parts[#parts + 1] = g.type .. ":" .. g.units .. ":" .. g.garrison end
@@ -159,6 +165,16 @@ function bar.tick()
       end
     end
   end
+end
+
+local function holds_tool(player)
+  local cs = player.cursor_stack
+  return cs and cs.valid_for_read and cs.name == TOOL
+end
+
+local function disarm(player, ps)
+  ps.armed, ps.last = nil, nil
+  if holds_tool(player) then player.clear_cursor() end
 end
 
 local function refresh(player)
@@ -186,11 +202,23 @@ function bar.on_click(event)
   else
     local kind = name:match("^nh_ab_c_(.+)$")
     if CLICK_KINDS[kind] then
-      ps.armed = (ps.armed ~= kind) and kind or nil
-      ps.armed_tick = event.tick
-      if ps.armed then player.create_local_flying_text{text = {"nomad-hive.bar-armed"}, create_at_cursor = true} end
+      local was = ps.armed
+      disarm(player, ps)
+      if was ~= kind then
+        ps.armed = kind
+        ps.armed_tick = event.tick
+        -- Angriff: Werkzeug in die Hand (Klick = Ziel markieren, Rahmen = mehrere)
+        if kind == "attack" and not (player.clear_cursor() and player.cursor_stack
+          and player.cursor_stack.set_stack{name = TOOL}) then
+          ps.armed = nil
+        end
+      end
+      if ps.armed then
+        player.create_local_flying_text{text = {"nomad-hive.bar-armed" .. (kind == "attack" and "-attack" or "")},
+          create_at_cursor = true}
+      end
     elseif kind then
-      ps.armed = nil
+      disarm(player, ps)
       local n = allies.order(player, ps.sel, kind)
       player.create_local_flying_text{text = {"nomad-hive.bar-done-" .. kind, n}, create_at_cursor = true}
     end
@@ -216,10 +244,11 @@ function bar.on_input(event)
   local ps = pstate(player.index)
   if not ps.armed then return end
   if event.input_name == "nh-troops-cancel" then
-    ps.armed, ps.last = nil, nil
+    disarm(player, ps)
     refresh(player)
     return
   end
+  if ps.armed == "attack" then return end  -- Angriff läuft über das Werkzeug (bar.on_selected)
   if event.in_gui or event.tick == ps.armed_tick then return end
   local pos = event.cursor_position
   local queue = event.input_name == "nh-troops-queue" and ps.armed ~= "hold"
@@ -232,6 +261,78 @@ function bar.on_input(event)
     ps.armed, ps.last = nil, nil
   end
   refresh(player)
+end
+
+local function target_marker(player, e)
+  rendering.draw_circle{color = {r = 1, g = 0.25, b = 0.1, a = 0.9}, radius = 1.2 + math.min(3, e.get_radius()),
+    width = 3, filled = false, target = e, surface = e.surface, players = {player}, time_to_live = 240}
+end
+
+-- Angriffs-Werkzeug (User, 2026-12-04: „Angreifen wie im Weltraum – Gebäude markieren“): Klick = genau das Ziel
+-- unter der Maus (daneben: nächstes in 2 Feldern), Rahmen = jedes Ziel darin (Gebäude zuerst, höchstens MAX_TARGETS),
+-- die Truppen verteilen sich darauf und arbeiten die Liste ab. Ins Leere = Gebiet angreifen wie bisher.
+-- Umschalt (alt) = anhängen, Werkzeug bleibt in der Hand.
+function bar.on_selected(event, alt)
+  if event.item ~= TOOL then return false end
+  local player = game.get_player(event.player_index)
+  if not player then return true end
+  local ps = pstate(player.index)
+  if ps.armed ~= "attack" then
+    player.clear_cursor()
+    return true
+  end
+  local a = event.area
+  local cx, cy = (a.left_top.x + a.right_bottom.x) / 2, (a.left_top.y + a.right_bottom.y) / 2
+  local dragged = (a.right_bottom.x - a.left_top.x) > 1 or (a.right_bottom.y - a.left_top.y) > 1
+  local force = player.force
+  local function ok(e)
+    return e.valid and e.is_entity_with_health and e.force ~= force and force.is_enemy(e.force)
+  end
+  local targets = {}
+  if dragged then
+    local units = {}
+    for _, e in pairs(event.entities) do
+      if ok(e) then
+        if e.type == "unit" then units[#units + 1] = e
+        elseif #targets < MAX_TARGETS then targets[#targets + 1] = e end
+      end
+    end
+    for _, e in ipairs(units) do
+      if #targets >= MAX_TARGETS then break end
+      targets[#targets + 1] = e
+    end
+  else
+    local best, bd
+    local function consider(list)
+      for _, e in pairs(list) do
+        if ok(e) then
+          local d = (e.position.x - cx) ^ 2 + (e.position.y - cy) ^ 2
+          if not bd or d < bd then best, bd = e, d end
+        end
+      end
+    end
+    consider(event.entities)
+    if not best then consider(event.surface.find_entities_filtered{position = {cx, cy}, radius = 2}) end
+    targets[1] = best
+  end
+  local pos = {x = cx, y = cy}
+  local n
+  if #targets > 0 then
+    n = allies.order(player, ps.sel, "attack", pos, alt, targets)
+    for _, e in ipairs(targets) do target_marker(player, e) end
+    player.create_local_flying_text{text = {"nomad-hive.bar-done-attack-targets", n, #targets}, position = pos}
+  else
+    n = allies.order(player, ps.sel, "attack", pos, alt)
+    marker(player, pos, alt and ps.last or nil)
+    player.create_local_flying_text{text = {"nomad-hive.bar-done-attack", n}, position = pos}
+  end
+  if alt then
+    ps.last = pos
+  else
+    disarm(player, ps)
+  end
+  refresh(player)
+  return true
 end
 
 function bar.on_moved(event)

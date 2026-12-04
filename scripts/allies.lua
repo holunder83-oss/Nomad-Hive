@@ -725,15 +725,44 @@ local function may_retry(u)
 end
 
 
--- Befehl an die Auswahl. `queue` (Umschalt) haengt Wegpunkte an statt zu ersetzen. Gibt die Anzahl Einheiten.
-function allies.order(player, sel, kind, pos, queue)
+-- Angriffsziel genau ein Gebäude/eine Einheit (Wegpunkt mit target): nicht ablenken lassen, nur zurückschießen.
+local function strike_cmd(ent, target)
+  go(ent, {type = defines.command.attack, target = target, distraction = defines.distraction.by_damage})
+end
+
+-- Markierte Ziele (Angriffs-Werkzeug, User 2026-12-04: „wie im Weltraum Gebäude markieren“) als Wegpunkte für die
+-- i-te Einheit: jede beginnt bei einem anderen Ziel (Truppen verteilen sich) und nimmt danach die übrigen der Reihe nach.
+local function target_points(targets, i)
+  local pts, m = {}, #targets
+  for k = 0, m - 1 do
+    local e = targets[(i - 1 + k) % m + 1]
+    if e.valid then pts[#pts + 1] = {x = e.position.x, y = e.position.y, target = e} end
+  end
+  return pts
+end
+
+-- Befehl an die Auswahl. `queue` (Umschalt) haengt Wegpunkte an statt zu ersetzen. `targets` (nur Angriff): markierte
+-- Ziele statt eines Punkts. Gibt die Anzahl Einheiten.
+function allies.order(player, sel, kind, pos, queue, targets)
   local s = state()
   local list = allies.selected_units(player.force, player.surface, sel)
   local n = #list
+  if targets and #targets == 0 then targets = nil end
   for i, u in ipairs(list) do
     local ent = u.entity
     local o = u.order
-    if kind == "attack" or kind == "patrol" then
+    if kind == "attack" and targets then
+      local pts = target_points(targets, i)
+      if queue and o and o.kind == "attack" then
+        for _, p in ipairs(pts) do o.points[#o.points + 1] = p end
+      elseif queue and o and o.kind == "patrol" then
+        for _, p in ipairs(pts) do o.points[#o.points + 1] = {x = p.x, y = p.y} end
+      else
+        u.order = {kind = "attack", points = pts, idx = 1}
+        u.issued = 1
+        strike_cmd(ent, pts[1].target)
+      end
+    elseif kind == "attack" or kind == "patrol" then
       local p = spread(pos, i, n)
       if queue and o and (o.kind == "attack" or o.kind == "patrol") then
         o.points[#o.points + 1] = p
@@ -842,6 +871,16 @@ local function run_orders(s)
         local p = o.points[o.idx]
         if not p then
           u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}}
+        elseif p.target ~= nil then
+          -- markiertes Ziel: bis es fällt, dann das nächste (nach dem letzten stehen bleiben und sich wehren)
+          if not p.target.valid then
+            o.idx = o.idx + 1
+            u.issued = nil
+            if o.idx > #o.points then u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}} end
+          elseif u.issued ~= o.idx or (idle(cmd) and may_retry(u)) then
+            u.issued = o.idx
+            strike_cmd(ent, p.target)
+          end
         elseif near(ent.position, p, 6)
           and not ent.surface.find_nearest_enemy{position = ent.position, max_distance = 18, force = ent.force} then
           -- Am Punkt und kein Feind mehr in der Nähe: weiter (Gebiet angreifen endet nicht von selbst).

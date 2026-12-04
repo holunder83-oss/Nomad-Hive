@@ -175,6 +175,21 @@ data:extend{
   }
 }
 
+-- Angriffs-Werkzeug der Truppen-Leiste (User, 2026-12-04: „Angreifen wie im Weltraum – Gebäude markieren“):
+-- Klick = das Ziel unter der Maus, Rahmen = jedes Ziel darin, ins Leere = Gebiet angreifen; Umschalt = anhängen.
+data:extend{{
+  type = "selection-tool",
+  name = "nh-troop-attack",
+  icons = {{icon = "__base__/graphics/icons/submachine-gun.png", icon_size = 64, tint = {r = 0.55, g = 0.75, b = 1}}},
+  subgroup = "spawnables",
+  order = "z[nomad-hive]-b[troop-attack]",
+  stack_size = 1,
+  flags = {"only-in-cursor", "not-stackable", "spawnable"},
+  hidden = true,
+  select = {border_color = {r = 1, g = 0.25, b = 0.1}, cursor_box_type = "entity", mode = {"enemy"}},
+  alt_select = {border_color = {r = 1, g = 0.6, b = 0.1}, cursor_box_type = "entity", mode = {"enemy"}}
+}}
+
 -- Maus-Eingaben der Truppen-Leiste (scripts/ally-bar.lua): wirken nur, wenn dort Angriff/Patrouille gewählt ist,
 -- und blockieren sonst nichts.
 data:extend{
