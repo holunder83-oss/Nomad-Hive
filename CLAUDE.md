@@ -1294,7 +1294,7 @@
    Grundfläche (Masten/Antenne ragen nach oben); schreibt *-sq-hr-*.png + prototypes/cma-sprites/square.lua, cma.machine
    nimmt sie automatisch (opts.square = false = Original). Kaserne 4x4, Silo 3x3 bleiben. Vorschau per Pillow geprüft,
    im Spiel ansehen. Erster Versuch (ganzen Inhalt quadratisch stauchen) verworfen: Silo-Platte wurde flacher.
-6. Satellit hat eine Mission „wieder direkt gefunden“ – klären, ob gewollt.
+6. ~~Satellit findet Mission „wieder direkt“~~ → User 2026-12-04: kein Problem, gestrichen. Vulkanus-Balance (Zerstörer früh) ebenfalls gestrichen.
 7. Im Spiel prüfen: Kasernen-Upgrades/Umrüsten, neue Hive-Waffen (Aussehen, Glutspeier ohne Rohr, Sturmspule),
    Tresor-Text/Knopf, Platz-Icons, Raumanzug bei Thud „Step out“, angepinnte Mission, Außenposten-Zähler.
 8. Veröffentlichung: Zip ohne test-ships/ und tools/, Beschreibung, Bild, Portal-Seite, Namensnennung CMA Graphics.
