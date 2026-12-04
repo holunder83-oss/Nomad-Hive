@@ -454,6 +454,29 @@ function trader.tick()
     if game.tick >= st.leave_at and not combat.in_fight(p) then leave(st, "nomad-hive.trader-left") end
     return
   end
+  -- Ruf nach einem Sieg (Mission/Außenposten, scripts/missions.lua): immer an den Planeten des Sieges. Ist er schon da oder ausgeschaltet, verfällt der Ruf.
+  local call = storage.nh_trader_call
+  if call and game.tick >= call.tick + config.TRADER.call_delay * 60 then
+    storage.nh_trader_call = nil
+    if config.opt("trader") then
+      local here
+      for _, f in pairs(target_forces()) do
+        for _, pl in pairs(f.platforms) do
+          -- Schiff am Planeten oder noch am besiegten Platz (z. B. Vulkanus 2) → Händler kommt zum Planeten
+          local at = pl.valid and pl.hub and pl.space_location and pl.space_location.name
+          if at and (at == call.location or at == call.slot) then here = f end
+        end
+      end
+      local ok
+      -- auch ohne Schiff dort: er wartet am Planeten des Sieges (User: „kann er nicht zu Vulkanus fliegen, wenn niemand
+      -- dort ist?“)
+      ok = trader.spawn(call.location, here or target_forces()[1])
+      if ok then
+        for _, f in pairs(target_forces()) do f.print({"nomad-hive.trader-called"}) end
+        return
+      end
+    end
+  end
   if game.tick >= st.next_at and not config.opt("trader") then
     st.next_at = game.tick + config.ticks(10 * 3600)
   elseif game.tick >= st.next_at then

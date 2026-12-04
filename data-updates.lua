@@ -37,3 +37,11 @@ do
   end
 end
 
+
+-- Hubs: Leben ×5, dafür sind Spieler-Hubs im Schiffskampf abschießbar (User, 2026-12-04: „Leben ×5, dafür immer
+-- abschießbar“). Hive-Hubs nehmen im Kampf doppelten Schaden (combat.on_damaged, config.HIVE_HUB_DAMAGE).
+-- Wert hier und in config.HUB_HP_MULT gleich halten.
+local HUB_HP_MULT = 5
+for _, hub in pairs(data.raw["space-platform-hub"] or {}) do
+  hub.max_health = (hub.max_health or 10) * HUB_HP_MULT
+end

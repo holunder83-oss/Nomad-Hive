@@ -174,7 +174,7 @@ local config = {
   -- wieder ab SHIELD_RESTART seines Speichers.
   -- Schildblase: Geschosse ohne festes Ziel (Streufeuer, Fehlschüsse) kosten den Schild nur diesen Anteil
   SHIELD_LOOSE_SHARE = 0.35,
-  SHIELD_JOULES = 5000,
+  SHIELD_JOULES = 2500,  -- vorher 5000 (User, 2026-12-04: „Schilde fallen zu schnell“) → halten doppelt so viel aus
   SHIELD_CAP = 20000000,
   SHIELD_RADIUS = 12,
   SHIELD_RESTART = 0.25,
@@ -216,6 +216,10 @@ local config = {
   PLUNDER_SHARE = 0.2,
   PLUNDER_SPARE = 10 * 60 * 60,
   -- Zähigkeit der Hive-Hubs je Klasse: Schaden am Hub wird durch diesen Wert geteilt (Hub-Prototyp hat 5000 Leben).
+  -- Hub-Leben ×5 (data-updates.lua). Hive-Hubs bekommen im Kampf doppelten Schaden (User, 2026-12-04: „doppelt, nicht
+  -- 5x“) – sie halten also 2,5-mal so lange wie vor der Änderung.
+  HUB_HP_MULT = 5,
+  HIVE_HUB_DAMAGE = 2,
   HUB_TOUGHNESS = {scout = 1, corvette = 1.5, frigate = 2, destroyer = 3, cruiser = 4, mission = 3, station = 3},
   -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
   HIVE_SHIELD_REGEN = 1000000,
@@ -423,6 +427,15 @@ local config = {
   -- min_stay Ticks. Angebote: Gebäude aus freigeschalteten Rezepten (Rohwert ≥ min_value), Budget je Angebot
   -- budget × (1 + Fortschritt)^budget_exp Rohwert, Qualität {name, Gewicht, + je Fortschrittsstufe},
   -- Preis = Rohwert × qmult × markup, ab split_at in zwei Waren, gute Qualität zum Teil in Hive-Kernen/-Daten.
+  -- Kolonisator-Start (scripts/start.lua, in Arbeit): Flotte im Orbit von Nauvis. design = Entwurf aus config.SHIPS, sobald
+  -- es eigene Startschiffe gibt; bis dahin Platzhalter (Fundament w × h um den Hub). Plattform-Namen sind feste Texte.
+  START_FLEET = {
+    {kind = "mother", name = "Mutterschiff", mother = true, w = 40, h = 30},
+    {kind = "artillery", name = "Artillerieschiff", w = 24, h = 20},
+    {kind = "lander", name = "Landeschiff 1", w = 16, h = 16},
+    {kind = "lander", name = "Landeschiff 2", w = 16, h = 16},
+    {kind = "destroyer", name = "Zerstörer", w = 30, h = 24},
+  },
   TRADER = {
     title = "Händler",
     first = {90, 150}, every = {180, 240}, stay = 60, min_stay = 5 * 3600, warn = 5,
@@ -431,6 +444,8 @@ local config = {
     slots = {big = 3}, gear_count = {2, 8},
     -- „Händler fortschicken“: Rückkehr nach so vielen Minuten (User, 2026-12-03: „ungefähr 60 min“)
     recall = {55, 65},
+    -- Zusätzlich nach jeder Mission und jedem `outposts_per_visit`. Außenposten (User, 2026-12-04), nach `call_delay` s
+    outposts_per_visit = 2, call_delay = 30,
     -- Preisdeckel je Angebot = Budget × max_over (Rohwert), Sonderware darf × special_over darüber
     max_over = 4, special_over = 2,
     bulk_count = {bulk = {20, 50}, tiles = {100, 300}, ammo = {100, 400}},

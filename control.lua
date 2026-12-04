@@ -28,6 +28,7 @@ local thudland = require("scripts.thud-land")
 local progress_mod = require("scripts.progress")
 local shieldnet = require("scripts.shield-net")
 local trader = require("scripts.trader")
+local start = require("scripts.start")
 combat.on_won = function(force, entry)
   if entry and entry.trader then trader.on_won(force, entry) return end
   sites.on_won(force)
@@ -48,7 +49,11 @@ local function hive_force()
   return force
 end
 
-script.on_init(hive_force)
+script.on_init(function()
+  hive_force()
+  start.on_init()
+end)
+script.on_event(defines.events.on_player_created, start.on_player_created)
 script.on_configuration_changed(function()
   hive_force()
   -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
@@ -84,6 +89,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   thudland.tick()
   trader.tick()
   trader.gui_tick()
+  start.tick()
   -- Die 5-Sekunden-Aufgaben laufen in verschiedenen Ticks (Leistung, User 2026-12-02: vorher alle im selben Tick).
   local phase = event.tick % 300
   if phase == 0 then timed("regroup", invasions.regroup) else timed("dispatch", invasions.dispatch) end
@@ -154,7 +160,11 @@ end)
 script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
 local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
-script.on_event(defines.events.on_entity_died, power.on_died, died_filter)
+died_filter[#died_filter + 1] = {filter = "type", type = "space-platform-hub"}
+script.on_event(defines.events.on_entity_died, function(event)
+  if event.entity.valid and event.entity.type == "space-platform-hub" then start.on_hub_died(event) return end
+  power.on_died(event)
+end, died_filter)
 -- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden
 -- Planeten abzusuchen – Leistung, User 2026-12-02).
 local built_filter = {{filter = "type", type = "unit"}}
@@ -345,6 +355,8 @@ remote.add_interface("nomad-hive", {
   -- Händler (Tests): spawn an `location`, Zustand, Kauf eines Angebots für eine Force ohne Spieler
   trader_spawn = function(location, force) return trader.spawn(location, game.forces[force or "player"]) end,
   trader_status = function() return trader.status() end,
+  -- Ruf wie nach einer gewonnenen Mission (Test): Händler kommt nach TRADER.call_delay
+  trader_call = function(location) storage.nh_trader_call = {location = location, tick = game.tick} end,
   trader_dismiss = function(force) return trader.dismiss(game.forces[force or "player"]) end,
   trader_return_in = function() return trader.return_in() end,
   trader_sample = function(force) return trader.sample(game.forces[force or "player"]) end,

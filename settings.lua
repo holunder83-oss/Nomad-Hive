@@ -1,5 +1,15 @@
 data:extend{
   {
+    -- Spielstart (User, 2026-12-04): Nomad-Mutterschiff, normaler Factorio-Start oder Kolonisator-Flotte (in Arbeit).
+    -- scripts/start.lua, gilt nur für neue Spiele.
+    type = "string-setting",
+    name = "nh-start",
+    setting_type = "startup",
+    default_value = "nomad",
+    allowed_values = {"nomad", "vanilla", "colonizer"},
+    order = "a"
+  },
+  {
     -- Zeitraffer zum Testen: teilt alle Wartezeiten der Hive (Startkampf, Vorlauf, Verweildauer).
     type = "double-setting",
     name = "nh-time-scale",
@@ -37,6 +47,7 @@ data:extend{
   flag("biters-fight", "h"),
   flag("manual-fire", "i"),
   flag("victory", "j"),
+  flag("mothership-game-over", "k", false),
   {type = "double-setting", name = "nh-frequency", setting_type = "runtime-global", default_value = 1,
     minimum_value = 0.25, maximum_value = 4, order = "d-a"},
   {type = "int-setting", name = "nh-strength", setting_type = "runtime-global", default_value = 0,

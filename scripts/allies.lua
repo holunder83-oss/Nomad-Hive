@@ -744,10 +744,19 @@ function allies.order(player, sel, kind, pos, queue)
         attack_cmd(ent, p)
       end
     elseif kind == "hold" then
-      -- Position halten: nicht verfolgen, nur in Reichweite schießen (run_orders)
-      u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+      -- Stellung halten: mit Zielpunkt (Klick, User 2026-12-04: „diese Stellung halten“) dorthin, verteilt; ohne Punkt
+      -- genau hier. Nicht verfolgen, nur in Reichweite schießen (run_orders/hold_tick); unterwegs nur schießen, was in
+      -- Reichweite kommt.
       u.hold_target = nil
-      ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+      if pos then
+        local p = spread(pos, i, n)
+        u.order = {kind = "hold", pos = p}
+        go(ent, {type = defines.command.go_to_location, destination = p, radius = 0.5,
+          distraction = defines.distraction.none})
+      else
+        u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
+        ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+      end
     elseif kind == "stop" then
       -- Stopp: alles abbrechen, hier stehen bleiben; wehrt sich (verfolgt kurz) und kommt dann hierher zurück
       u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}}

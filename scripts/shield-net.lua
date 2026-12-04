@@ -86,26 +86,11 @@ end
 -- Version 3 (User, 2026-12-03: „bei offenem Schaltungsnetz zu weit weg vom Stromnetz-Knopf“): Leiste nicht mehr
 -- dehnbar – dann ist sie so breit wie das Hub-Fenster selbst (nicht unter den Seitenleisten), der Knopf steht über
 -- dessen rechtem Rand. Zusätzlich gibt es den Knopf in der eingeklappten Kampf-Leiste links am Hub.
-local ANCHOR_VERSION = 3
+-- Knopf oben entfernt (User, 2026-12-04: „Schild-Knopf doppelt, oben weg, links am Rand behalten“). Es bleibt der
+-- Knopf in der Kampf-Leiste links am Hub (scripts/gui.lua). Alte Leisten aus Spielständen werden hier entfernt.
 function net.refresh_anchor(player)
-  if not hub_open(player) then return end
-  local rel = player.gui.relative
-  local old = rel[ANCHOR]
-  if old and old.valid then
-    if old.tags and old.tags.v == ANCHOR_VERSION then return end
-    old.destroy()
-  end
-  local frame = rel.add{type = "flow", name = ANCHOR, direction = "horizontal", tags = {v = ANCHOR_VERSION},
-    anchor = {gui = defines.relative_gui_type.space_platform_hub_gui, position = defines.relative_gui_position.top}}
-  frame.style.horizontally_stretchable = false
-  frame.style.bottom_margin = -4
-  local push = frame.add{type = "empty-widget"}
-  push.style.horizontally_stretchable = true
-  local inner = frame.add{type = "frame", style = "slot_window_frame"}
-  inner.style.padding = 4
-  inner.style.right_margin = 8
-  inner.add{type = "sprite-button", sprite = "item/nh-shield-generator", style = "tool_button",
-    tooltip = {"nomad-hive.net-button-tooltip"}, tags = {nh = "snet_open"}}
+  local old = player.gui.relative[ANCHOR]
+  if old and old.valid then old.destroy() end
 end
 
 ------------------------------------------------------------------------------------------------- Aufbau

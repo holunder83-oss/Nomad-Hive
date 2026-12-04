@@ -11,7 +11,8 @@ local allies = require("scripts.allies")
 local bar = {}
 
 local NAME = "nh_ally_bar"
-local CLICK_KINDS = {attack = true, patrol = true}
+-- Halten mit Zielpunkt (User, 2026-12-04: „diese Stellung halten“)
+local CLICK_KINDS = {attack = true, patrol = true, hold = true}
 local COMMANDS = {"attack", "patrol", "hold", "stop", "follow", "guard", "board", "unboard"}
 
 local function pstate(index)
@@ -221,7 +222,7 @@ function bar.on_input(event)
   end
   if event.in_gui or event.tick == ps.armed_tick then return end
   local pos = event.cursor_position
-  local queue = event.input_name == "nh-troops-queue"
+  local queue = event.input_name == "nh-troops-queue" and ps.armed ~= "hold"
   local n = allies.order(player, ps.sel, ps.armed, pos, queue)
   marker(player, pos, queue and ps.last or nil)
   player.create_local_flying_text{text = {"nomad-hive.bar-done-" .. ps.armed, n}, position = pos}

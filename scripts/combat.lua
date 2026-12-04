@@ -106,7 +106,7 @@ local function targets(f, platform)
     local y = b.top + math.random() * (b.bottom - b.top)
     for _, e in pairs(surface.find_entities_filtered{position = {x, y}, radius = 4, force = force, limit = 4}) do
       if e.valid and e.is_entity_with_health and e.type ~= "unit"
-        and (e.type ~= "space-platform-hub" or list.hive) then
+        and true --[[ Hubs aller Seiten (User 2026-12-04) ]] then
         list.pool[#list.pool + 1] = e
         break
       end
@@ -119,7 +119,7 @@ end
 
 local function targetable(e, list)
   return e.valid and e.is_entity_with_health and e.type ~= "unit"
-    and (e.type ~= "space-platform-hub" or list.hive)
+    and true --[[ Hubs aller Seiten (User 2026-12-04) ]]
 end
 
 -- Meist ein Geschütz oder Hangar (MILITARY_CHANCE), sonst irgendein Gebäude an einer zufälligen Stelle des Schiffs.
@@ -207,7 +207,7 @@ local function rail_shot(f, shooter, target, list, forced)
   local area = {{math.min(sx, ex) - 0.8, math.min(sy, ey) - 0.8}, {math.max(sx, ex) + 0.8, math.max(sy, ey) + 0.8}}
   for _, e in pairs(surface.find_entities_filtered{area = area, force = target.force}) do
     if e.valid and e.is_entity_with_health and e.type ~= "unit"
-      and (e.type ~= "space-platform-hub" or e.force.name == config.FORCE) then
+      and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]] then
       -- Railgun durchschlägt Schilde (Waffen-Rollen, User 2026-12-03): kein absorb_at
       shields.direct_damage(e, config.RAIL_DAMAGE, shooter.force, "physical")
     end
@@ -526,7 +526,7 @@ local function tesla_chain(f, shooter, target, victim, miss)
     local best, bd
     for _, e in pairs(surface.find_entities_filtered{position = last, radius = cfg.jump, force = target.force}) do
       if e.valid and e.is_entity_with_health and e.type ~= "unit" and not seen[e.unit_number or 0]
-        and (e.type ~= "space-platform-hub" or e.force.name == config.FORCE) then
+        and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]] then
         local d = (e.position.x - last.x) ^ 2 + (e.position.y - last.y) ^ 2 + math.random() * 4
         if not bd or d < bd then best, bd = e, d end
       end
@@ -604,7 +604,7 @@ local function special_hit(s)
       s.pos.y + math.random() * 2 - 1}, force = s.force})
     for _, e in pairs(surface.find_entities_filtered{position = s.pos, radius = W.burn_radius, force = target.force}) do
       if e.valid and e.is_entity_with_health and e.type ~= "unit"
-        and (e.type ~= "space-platform-hub" or e.force.name == config.FORCE) then
+        and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]] then
         hit(e, W.burn_damage, s.force, "fire")
       end
     end
@@ -683,7 +683,7 @@ function combat.on_tick(event)
         for _, e in pairs(s.surface.find_entities_filtered{position = {px, py}, radius = W.pierce_reach,
           force = s.victim_force}) do
           if e.valid and e.is_entity_with_health and e.type ~= "unit" and e ~= s.first
-            and (e.type ~= "space-platform-hub" or e.force.name == config.FORCE) then
+            and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]] then
             local d = (e.position.x - px) ^ 2 + (e.position.y - py) ^ 2
             if not bd or d < bd then best, bd = e, d end
           end
@@ -1259,8 +1259,8 @@ local function plunder(k, f, hive_side, other, entry)
   if not entry.station then ships.remove(hive_side) end
 end
 
--- Spieler-Hubs nehmen keinen Schaden durch Schiffskampf-Beschuss (Geschosse ohne Verursacher), sonst ginge mit
--- einem Treffer das ganze Schiff verloren (in Nomad das Mutterschiff). Enterer (mit Verursacher) schon.
+-- Spieler-Hubs nehmen Schiffskampf-Schaden (User, 2026-12-04: „Leben ×5, dafür immer abschießbar“); eigene Schilde
+-- fangen Treffer am Hub ab wie an jedem Gebäude. Fällt der Hub, ist das Schiff verloren.
 -- Hive-Hubs nehmen Schaden: fällt der Hub, ist das Hive-Schiff besiegt (Wunsch des Users).
 function combat.on_damaged(event)
   -- Läuft bei jedem Schaden im ganzen Spiel: ohne laufenden Kampf gibt es hier nichts zu tun.
@@ -1295,7 +1295,7 @@ function combat.on_damaged(event)
     if not (event.cause or storage.nh_direct) and event.force and event.force ~= hub.force then
       dmg = shields.absorb_at(hub, dmg)
     end
-    local after = before - dmg / combat.toughness(ships.get(platform))
+    local after = before - dmg * config.HIVE_HUB_DAMAGE / combat.toughness(ships.get(platform))
     if after <= 0 then
       after = 1
       storage.nh_hub_down = storage.nh_hub_down or {}
@@ -1305,10 +1305,8 @@ function combat.on_damaged(event)
     storage.nh_hub_hp[id] = after
     return
   end
-  if event.cause then return end
-  if event.force and event.force ~= hub.force and combat.in_fight(platform) then
-    hub.health = hub.health + event.final_damage_amount
-  end
+  -- Spieler-Hub: wie jedes andere Gebäude (Schilde fangen ab)
+  shields.on_damaged(event, combat.in_fight)
 end
 
 -- Alle FIRE_TICKS: Angreifer suchen sich Gegner, Salven, Enterer, Sieg/Ende.

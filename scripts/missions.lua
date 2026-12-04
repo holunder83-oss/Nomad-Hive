@@ -632,6 +632,21 @@ local function finish(parent, site)
   elseif m.type == "kolonie" then
     tell({"nomad-hive.colony-mission-done", config.loc_name(location(parent))}, "utility/game_won")
   end
+  -- Händler kommt nach jeder Mission und jedem 2. Außenposten (User, 2026-12-04); scripts/trader.lua holt den Ruf ab
+  if not more then
+    local op = missions.TYPES[m.type] and missions.TYPES[m.type].outpost
+    local call = not op
+    if op then
+      storage.nh_outpost_req = storage.nh_outpost_req or {n = 0}
+      local req = storage.nh_outpost_req
+      req.trader = (req.trader or 0) + 1
+      call = req.trader % config.TRADER.outposts_per_visit == 0
+    end
+    -- an den echten Planeten (User: „Vulkanus 2 besiegt → Händler nach Vulkanus“), nicht an den Platz
+    local planet = missions.sites and missions.sites.planet_of(parent)
+    if planet and not prototypes.space_location[planet] then planet = nil end
+    if call then storage.nh_trader_call = {location = planet or location(parent), slot = location(parent), tick = game.tick} end
+  end
   site.lock_pending = true
   site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
   if m.type == "kolonie" or more then return end

@@ -58,6 +58,13 @@ local function build_collapsed(player, platform)
     col.add{type = "sprite-button", sprite = "item/nh-recon-satellite", style = "tool_button",
       tooltip = {"nomad-hive.win-open-sat", #sats.report(player.force)}, tags = {nh = "win_sat"}}
   end
+  -- Händler am selben Ort (User, 2026-12-04: „eigener Knopf wie Satelliten und Schild“)
+  local tp = trader.platform()
+  if tp and tp.space_location and platform.space_location and tp.space_location.name == platform.space_location.name
+    and not combat.fight_of(platform, tp) then
+    col.add{type = "sprite-button", sprite = "item/coin", style = "tool_button",
+      tooltip = {"nomad-hive.gui-trade-tooltip", tp.name}, tags = {nh = "trade", platform = tp.index}}
+  end
 end
 
 function gui.build(player)

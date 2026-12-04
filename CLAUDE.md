@@ -1285,6 +1285,60 @@
 - Flugzeuge: Lager leer, Magazin aber mindestens halb voll → wieder los (vorher ewig gewartet).
 - B1 (Gebäude „einen Block höher“) braucht weiter einen Screenshot.
 
+## Satelliten-Knopf oben (User, 2026-12-04, nicht committet, GUI im Spiel prüfen)
+- „Satelliten-Knopf nicht im Missionsmenü, sondern oben neben dem Hive-Knopf“: windows.lua ohne Reiter, zwei Fenster
+  (WINDOWS: missions = nh_main, satellites = nh_sat_win), Knopf nh_top_sat (Satelliten-Icon, tags v2) rechts neben
+  nh_top_main, nur wenn nh-recon-satellite erforscht ist oder Satelliten fliegen. Knopf oben = an/aus, Knöpfe im
+  Kampf-Fenster öffnen. Altes Reiter-Fenster wird beim ersten Takt geschlossen. windows.open(player, 2) = Satelliten.
+- Texte: „schleifen“ → „zerstören“ (User verstand es nicht), Tipps nennen die Knöpfe oben links.
+
+## Hive-Reparatur gebremst, Depot-Panzerung, Halten mit Zielpunkt (User, 2026-12-04)
+- „Der Hive repariert extrem schnell“ (committet): Lager der Hive-Drohnen bekommt nur noch, was die Geister gerade
+  brauchen (Überschuss wird entfernt). Wiederaufbau zerstörter Gebäude erst nach config.GROWTH.rebuild.delay (2 min),
+  je Basis höchstens eines alle rebuild.every (20 s); Bauteil-Geister des wachsenden Moduls sofort. assist setzt
+  Todes-Geister nicht mehr selbst. Reparaturtürme: Start 10 Pakete, im Gefecht +2 je Minute bis 10 (GROWTH.repair,
+  vorher 20 alle 5 s). Headless: vorher alles nach 10 s wieder da, jetzt erstes Gebäude nach ~2 min, dann alle 20 s.
+- „Fahrzeugdepot geht mit 150 Soldaten kaum kaputt“ (committet): flache Panzerung physical decrease 10 schluckte
+  Soldaten-Kugeln (4 Schaden) fast ganz → decrease 1 (Depot), Hive-Kaserne/Späher-Träger 5/3 → 1.
+  Headless: 50 Soldaten zerstören das Depot (3000 Leben) in < 10 s.
+- „Halten mit Standort“ (nicht committet): Halten ist jetzt ein Klick-Befehl wie Angriff – Punkt anklicken, Truppen
+  gehen verteilt hin (ohne Ablenkung) und halten dort (hold_tick). Headless: 50 Soldaten am Punkt, laufen einem
+  Feind 45 Felder weiter nicht nach.
+
+## Händler nach Siegen + Knopf am Hub (User, 2026-12-04, nicht committet)
+- Händler kommt zusätzlich nach jeder abgeschlossenen Mission (auch Kolonie, Kette erst am Ende) und jedem 2. Außenposten
+  (config.TRADER.outposts_per_visit, Zähler storage.nh_outpost_req.trader): missions.finish setzt storage.nh_trader_call,
+  trader.tick holt ihn nach call_delay (30 s) ab – an den Ort des Sieges, wenn dort ein Spielerschiff steht, sonst zu
+  einem beliebigen Schiff; ist er schon da/aus/zerstört, verfällt der Ruf. Meldung trader-called. Remote trader_call(ort).
+  Ziel = echter Planet des Platzes (Vulkanus 2 → Vulkanus, User), Schiff dort oder noch am Platz zählt als „vor Ort“.
+  Headless nicht prüfbar (Händler nur für Forces mit Spielern) – im Spiel prüfen.
+- Kampf-Leiste am Hub (eingeklappt): Münz-Knopf „Handeln mit …“, wenn der Händler am selben Ort ist (nicht im Kampf).
+- Schild-Knopf oben am Hub entfernt (User: doppelt) – nur noch links in der Kampf-Leiste; refresh_anchor räumt alte weg.
+- Erster Besuch sonst 90–150 min nach Spielstart, braucht ein Schiff mit Hub an einem normalen Ort (Tipp ergänzt).
+
+## Spielstart-Einstellung (User, 2026-12-04, nicht committet)
+- Startup-Einstellung nh-start (settings.lua, Auswahl): nomad (Standard, Nomad-Mutterschiff; ohne Nomad normaler Start
+  + Hinweis start-no-nomad), vanilla (normaler Absturz-Start; mit Nomad remote disable_auto_player_setup + Absturzstelle
+  wieder an – Nomads Regeln bleiben), colonizer (IN ARBEIT: Flotte config.START_FLEET im Orbit von Nauvis: Mutterschiff,
+  Artillerieschiff, 2 Landeschiffe, Zerstörer). scripts/start.lua, nur bei neuem Spiel (on_init bei Tick 0).
+- Kolonisator: Mutterschiff mit Nomad = Nomads Schiff (create_mothership), sonst Platzhalter; übrige 4 Schiffe sind
+  Platzhalter (Fundament w × h + Hub, Starterpaket). Ohne Nomad setzt start.tick Spieler 1 s nach Erstellen aufs
+  Mutterschiff. TODO: echte Entwürfe (Feld design in START_FLEET, ships.build braucht dann einen force-Parameter).
+- Einstellung nh-mothership-game-over (runtime-global, Standard aus): Hub des Mutterschiffs stirbt (on_entity_died, Typ
+  space-platform-hub) → Meldung mothership-lost + set_game_state verloren; bei mehreren Teams nur dieses Team (Zuschauer).
+  Mutterschiff = Kolonisator-Flotte[1] bzw. Nomads Schiff (remote create_mothership nur, wenn die Force Schiffe hat),
+  gemerkt mit Name (T.H.U.D-Abheben = neue Plattform). Achtung: Spieler-Hubs nehmen keinen Schiffskampf-Schaden – sterben
+  nur durch Enterer/Asteroiden. Headless: Landeschiff zerstört → nichts, Mutterschiff → Spiel beendet (Server: weiterspielen).
+- **Hubs abschießbar** (User, 2026-12-04: „Leben ×5, dafür immer abschießbar“): data-updates.lua max_health aller
+  space-platform-hub ×5 (5000 → 25 000), config.HIVE_HUB_DAMAGE 2: Hive-Hubs nehmen im Kampf doppelten Schaden (User: „doppelt, nicht 5x“ –
+  halten 2,5-mal so lange wie früher). Spieler-Hubs nicht mehr geschützt (Salven, Railgun, Mörser, Zielliste), eigene Schilde fangen am Hub ab.
+  Wehrlos (keine Geschütze) bleibt Plündern + Abzug. Headless: Hub fällt → Kampf endet ohne Fehler, Hive bleibt.
+- Schilde halten doppelt so viel (User: „Schilde fallen zu schnell“): SHIELD_JOULES 5000 → 2500 J je Schadenspunkt
+  (gilt für Spieler- und Hive-Schilde; Generator 20 MJ = 8000 statt 4000 Schaden, Überlast ab 4800 statt 2400 auf einmal).
+- Händler nach Siegen fliegt jetzt immer zum Planeten des Sieges, auch ohne Spielerschiff dort.
+- Headless: Kolonisator ohne Nomad 5 Schiffe (Fundament 1200/480/256/256/720), mit Nomad Mutterschiff = Nomad-Schiff.
+  Spieler-Teil (aufs Schiff setzen, Vanilla-Start mit Nomad) nur im Spiel prüfbar.
+
 ## >>> OFFEN (Stand 2026-12-04, vom User zum Merken) <<<
 1. ~~Kollision der eigenen Truppen~~ → behoben 2026-12-04 (Ausgang am Schiffsrand, kleinere Fahrzeug-Box, siehe
    „Truppen: Höchstzahl …“). Im Spiel prüfen, ob es auch bei eigenen Gebäuden am Boden (ohne Schiff) reicht.

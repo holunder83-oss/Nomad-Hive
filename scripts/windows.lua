@@ -1,6 +1,6 @@
--- Hive-Fenster (Wunsch des Users): ein Fenster mit Reitern „Missionen“, „Satelliten“, geöffnet über den
--- Knopf oben links (player.gui.top). Das Fenster bleibt stehen; jede Sekunde wird nur der Inhalt des gewählten
--- Reiters neu aufgebaut.
+-- Hive-Fenster (Wunsch des Users): Knöpfe oben links (player.gui.top) – Hive-Kern = Missionen, Satellit =
+-- Satelliten (User, 2026-12-04: „Satelliten-Knopf nicht im Missionsmenü, sondern oben neben dem Hive-Knopf“).
+-- Zwei eigene Fenster ohne Reiter; der Inhalt wird alle 5 s neu aufgebaut.
 
 local config = require("scripts.config")
 local shieldnet = require("scripts.shield-net")
@@ -14,9 +14,12 @@ local slotbar = require("scripts.slot-bar")
 local windows = {}
 
 local TOP = "nh_top_main"
+local TOP_SAT = "nh_top_sat"
 local MAIN = "nh_main"
 -- Schilde haben ein eigenes Fenster je Schiff (scripts/shield-net.lua, Knopf am Hub).
-local TABS = {"missions", "satellites"}
+-- Je Fenster: Name im Bildschirm, Titel, Inhalt (FILL weiter unten)
+local WINDOWS = {missions = {name = MAIN, title = {"nomad-hive.win-main-title"}},
+  satellites = {name = "nh_sat_win", title = {"nomad-hive.win-tab-satellites"}}}
 
 local C_CHARGE = {r = 0.30, g = 0.60, b = 1.00}
 local C_OK = {r = 0.45, g = 0.90, b = 0.45}
@@ -33,12 +36,30 @@ end
 local function minutes(ticks) return tostring(math.max(1, math.ceil(ticks / 3600))) end
 local function loc_name(parent) return config.loc_name(sites.location(parent)) end
 
+-- Satelliten-Knopf erst, wenn die Force Satelliten erforscht hat (oder schon welche fliegen).
+local function sat_unlocked(force)
+  local t = force.technologies["nh-recon-satellite"]
+  return (t and t.researched) or #sats.report(force) > 0
+end
+
 local function ensure_button(player)
   local top = player.gui.top
-  for _, old in pairs{"nh_top_shield", "nh_top_sat"} do if top[old] then top[old].destroy() end end
+  if top["nh_top_shield"] then top["nh_top_shield"].destroy() end
+  -- Alte Spielstände: früherer Satelliten-Knopf ohne Tags
+  if top[TOP_SAT] and not (top[TOP_SAT].tags and top[TOP_SAT].tags.v2) then top[TOP_SAT].destroy() end
   if not top[TOP] then
     top.add{type = "sprite-button", name = TOP, sprite = "item/nh-hive-core", style = "slot_button",
       tooltip = {"nomad-hive.win-main-tooltip"}, tags = {nh = "win_main"}}
+  end
+  local want = sat_unlocked(player.force)
+  if want and not top[TOP_SAT] then
+    top.add{type = "sprite-button", name = TOP_SAT, sprite = "item/nh-recon-satellite", style = "slot_button",
+      tooltip = {"nomad-hive.win-sat-tooltip"}, tags = {nh = "win_sat", v2 = true}}
+    -- direkt rechts neben den Hive-Knopf
+    local idx = top[TOP].get_index_in_parent()
+    pcall(top.swap_children, idx + 1, top[TOP_SAT].get_index_in_parent())
+  elseif not want and top[TOP_SAT] then
+    top[TOP_SAT].destroy()
   end
 end
 
@@ -511,42 +532,34 @@ end
 
 local FILL = {missions = fill_missions, satellites = fill_satellites}
 
-local function build(player)
-  local old = player.gui.screen[MAIN]
+local function build(player, key)
+  local w = WINDOWS[key]
+  local old = player.gui.screen[w.name]
   if old then old.destroy() end
-  local f = player.gui.screen.add{type = "frame", name = MAIN, direction = "vertical"}
+  local f = player.gui.screen.add{type = "frame", name = w.name, direction = "vertical", tags = {nh_win = key}}
   local bar = f.add{type = "flow", direction = "horizontal"}
   bar.drag_target = f
-  bar.add{type = "label", caption = {"nomad-hive.win-main-title"}, style = "frame_title"}.drag_target = f
+  bar.add{type = "label", caption = w.title, style = "frame_title"}.drag_target = f
   local drag = bar.add{type = "empty-widget", style = "draggable_space_header"}
   drag.style.horizontally_stretchable = true
   drag.style.height = 24
   drag.drag_target = f
-  bar.add{type = "sprite-button", sprite = "utility/close", style = "frame_action_button", tags = {nh = "win_close"}}
+  bar.add{type = "sprite-button", sprite = "utility/close", style = "frame_action_button",
+    tags = {nh = "win_close", win = key}}
   local inner = f.add{type = "frame", style = "inside_deep_frame", direction = "vertical"}
-  local pane = inner.add{type = "tabbed-pane", name = "pane"}
-  for _, key in ipairs(TABS) do
-    local tab = pane.add{type = "tab", caption = {"nomad-hive.win-tab-" .. key}}
-    local scroll = pane.add{type = "scroll-pane", name = key, direction = "vertical"}
-    scroll.style.maximal_height = 720
-    scroll.style.minimal_width = 820
-    pane.add_tab(tab, scroll)
-  end
-  if not TABS[state(player).tab] then state(player).tab = 1 end
-  pane.selected_tab_index = state(player).tab
+  local scroll = inner.add{type = "scroll-pane", name = "body", direction = "vertical"}
+  scroll.style.maximal_height = 720
+  scroll.style.minimal_width = key == "missions" and 820 or 560
+  scroll.style.padding = 8
   f.auto_center = true
   return f
 end
 
-local function refresh(player)
-  local f = player.gui.screen[MAIN]
+local function refresh(player, key)
+  local w = WINDOWS[key]
+  local f = player.gui.screen[w.name]
   if not f then return end
-  local pane = f.children[2] and f.children[2].pane
-  if not pane then return end
-  local idx = pane.selected_tab_index or 1
-  state(player).tab = idx
-  local key = TABS[idx]
-  local scroll = pane[key]
+  local scroll = f.children[2] and f.children[2].body
   if not scroll then return end
   scroll.clear()
   -- Fehler im Fenster nicht zum Absturz werden lassen: als Text anzeigen (und ins Log).
@@ -557,16 +570,28 @@ local function refresh(player)
   end
 end
 
-function windows.open(player, tab)
-  if tab then state(player).tab = tab end
-  local ok, err = pcall(build, player)
+local function refresh_all(player)
+  for key in pairs(WINDOWS) do refresh(player, key) end
+end
+
+-- `key`: "missions" (Standard) oder "satellites"; alte Aufrufe mit Reiter-Nummer 2 = Satelliten.
+function windows.open(player, key)
+  if key == 2 then key = "satellites" end
+  key = WINDOWS[key] and key or "missions"
+  local ok, err = pcall(build, player, key)
   if not ok then
     log("[nomad-hive] Fenster-Fehler: " .. tostring(err))
     player.print("Nomad Hive: Fenster-Fehler – " .. tostring(err))
-    if player.gui.screen[MAIN] then player.gui.screen[MAIN].destroy() end
+    local f = player.gui.screen[WINDOWS[key].name]
+    if f then f.destroy() end
     return
   end
-  refresh(player)
+  refresh(player, key)
+end
+
+local function toggle(player, key)
+  local f = player.gui.screen[WINDOWS[key].name]
+  if f then f.destroy() else windows.open(player, key) end
 end
 
 function windows.tick()
@@ -574,24 +599,15 @@ function windows.tick()
   shieldnet.tick()
   for _, player in pairs(game.connected_players) do
     ensure_button(player)
+    -- Altes Fenster mit Reitern (Spielstand vor 2026-12-04) schließen
     local f = player.gui.screen[MAIN]
-    if f then
-      -- Reiter gewechselt (Rückfall, falls das Ereignis fehlt): sofort füllen statt bis zu 5 s zu warten
-      local pane = f.children[2] and f.children[2].pane
-      local switched = pane and pane.selected_tab_index ~= state(player).tab
-      if switched or game.tick % 300 < 60 then refresh(player) end
-    end
+    if f and not (f.tags and f.tags.nh_win) then f.destroy() end
+    if game.tick % 300 < 60 then refresh_all(player) end
   end
 end
 
--- Reiter gewechselt (User, 2026-12-03: „wenn man auf Missionen oder Satelliten drückt, wartet man manchmal 5 s“):
--- der neue Reiter wurde erst beim nächsten 5-s-Takt gefüllt. Jetzt sofort.
-function windows.on_tab_changed(event)
-  local el = event.element
-  if not (el and el.valid and el.name == "pane") then return end
-  local player = game.get_player(event.player_index)
-  if player and player.gui.screen[MAIN] then refresh(player) end
-end
+-- Früher Reiterwechsel; Fenster haben keine Reiter mehr (Aufruf aus control.lua bleibt harmlos).
+function windows.on_tab_changed(event) end
 
 function windows.on_click(event)
   local pel = event.element
@@ -599,7 +615,7 @@ function windows.on_click(event)
     local player = game.get_player(event.player_index)
     if player then
       slotbar.toggle_pin(player, pel.tags.parent)
-      if player.gui.screen[MAIN] then refresh(player) end
+      refresh(player, "missions")
     end
     return true
   end
@@ -609,7 +625,7 @@ function windows.on_click(event)
     if site and site.surface and site.surface.valid then
       local v = site.surface.find_entities_filtered{name = "nh-hive-vault", force = player.force, limit = 1}[1]
       if v then missions.vault_send(player, v) end
-      if player.gui.screen[MAIN] then refresh(player) end
+      refresh(player, "missions")
     end
     return true
   end
@@ -621,13 +637,15 @@ function windows.on_click(event)
   local player = game.get_player(event.player_index)
   if not player then return false end
   if tags.nh == "win_main" then
-    if player.gui.screen[MAIN] then player.gui.screen[MAIN].destroy() else windows.open(player) end
+    toggle(player, "missions")
   elseif tags.nh == "win_shield" then
     shieldnet.open(player, shieldnet.ship_of(player))
   elseif tags.nh == "win_sat" then
-    windows.open(player, 2)
+    -- Knopf oben: an/aus; Knöpfe im Kampf-Fenster öffnen immer
+    if el.name == TOP_SAT then toggle(player, "satellites") else windows.open(player, "satellites") end
   elseif tags.nh == "win_close" then
-    if player.gui.screen[MAIN] then player.gui.screen[MAIN].destroy() end
+    local f = player.gui.screen[WINDOWS[tags.win or "missions"].name]
+    if f then f.destroy() end
   elseif tags.nh == "win_view" then
     local surface = game.surfaces[tags.surface]
     if surface then
@@ -642,7 +660,7 @@ function windows.on_click(event)
     prefer = prefer and sites.planet_of(prefer:gsub("^nh%-hive%-", ""))
     local m, why = sites.open_outpost(player.force, tags.diff, prefer)
     if not m then player.print({"nomad-hive.outpost-fail-" .. why}) end
-    refresh(player)
+    refresh(player, "missions")
   elseif tags.nh == "win_course" then
     -- Vorübergehender Halt im Flugplan des Schiffs (Spieler steht darauf, sonst das größte), sofort losfliegen.
     local p = course_platform(player)

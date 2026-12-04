@@ -25,7 +25,7 @@ function mortar.on_trigger(event)
   if not attacker then return end
   for _, e in pairs(surface.find_entities_filtered{position = pos, radius = config.MORTAR_RADIUS}) do
     -- Hubs der Spieler nie, Hive-Hubs schon (sie fallen im Schiffskampf, wie bei der Railgun).
-    if e.valid and e.is_entity_with_health and (e.type ~= "space-platform-hub" or e.force.name == config.FORCE)
+    if e.valid and e.is_entity_with_health and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]]
       and e.force ~= attacker
       and attacker.is_enemy(e.force) then
       local amount = WALLS[e.type] and config.MORTAR_WALL_DAMAGE or config.MORTAR_OTHER_DAMAGE
