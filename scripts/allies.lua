@@ -135,8 +135,6 @@ function allies.sync_vehicle_recipes(force)
   end
 end
 
-local upgraded  -- weiter unten (Kaserne-Upgrades)
-
 local function garrison_count(b)
   local n = 0
   for _, c in pairs(b.garrison or {}) do n = n + c end
@@ -175,7 +173,7 @@ local function release(s, id, b)
         if units[it.name] and n > 0 then
           n = out.remove{name = it.name, quality = it.quality, count = n}
           for _ = 1, n do
-            local k = gkey(it.name, upgraded(b, e.force, it.quality))
+            local k = gkey(it.name, it.quality)
             b.garrison[k] = (b.garrison[k] or 0) + 1
           end
         end
@@ -208,11 +206,7 @@ local function release(s, id, b)
       local unit = units[it.name]
       local have = unit and it.count or 0
       while have > 0 and table_size(b.units) < c.capacity and count_force(s, e.force) < c.per_force do
-        local q = upgraded(b, e.force, it.quality)
-        if not spawn(s, id, b, unit, 10, q) then
-          if q ~= it.quality then b.q_up = (b.q_up or 0) + 1 end
-          break
-        end
+        if not spawn(s, id, b, unit, 10, it.quality) then break end
         out.remove{name = it.name, quality = it.quality, count = 1}
         have = have - 1
       end
@@ -239,6 +233,7 @@ function allies.on_cloned(event)
     entry.no = s.next_no
   end
   s.barracks[dst.unit_number] = entry
+  if allies.apply_effects then allies.apply_effects(dst) end
 end
 
 local function dist2(a, b)
@@ -543,62 +538,21 @@ function allies.sync_barracks(force, only)
         end
       end
     end
+    allies.apply_effects(b.entity)
   end
 end
 
--- Tempo und Qualitäts-Chance (Forschung nh-ally-speed-n / nh-ally-quality-n), jede Sekunde je Kaserne:
--- Tempo: Fortschritt der laufenden Ausbildung um Bonus × (Tempo / Rezeptzeit) nachschieben.
--- Qualität: je fertig ausgebildetem Stück (products_finished) Chance, dass die nächste Truppe eine Seltenheit höher
--- aussteigt bzw. an Bord geht (nur bis zur freigeschalteten Qualität der Force, höchstens 5 vorgemerkt).
+-- Tempo und Qualität (Forschung nh-ally-speed-n / nh-ally-quality-n, User 2026-12-04: „echter Effekt, der unten im
+-- Gebäude-Info steht“): LuaEntity.local_effect der Kaserne (Prototyp uses_local_effects), je Stufe +25 % Tempo bzw.
+-- +5 % Qualität (Qualitätsmodul 1 = 0,01). Das Spiel rechnet Bonusproduktion, Qualität und Anzeige selbst.
 local SPEED_PER_LEVEL, QUALITY_PER_LEVEL = 0.25, 0.05
-local function boost(b)
-  local e = b.entity
-  local force = e.force
-  local sp = level(force, "speed", 4)
-  if sp > 0 and e.status == defines.entity_status.working then
-    local recipe, rq = e.get_recipe()
-    if recipe and recipe.energy > 0 then
-      local add = sp * SPEED_PER_LEVEL * e.crafting_speed / recipe.energy
-      e.crafting_progress = math.min(0.999, e.crafting_progress + add)
-      -- Bonusproduktion (User: „nicht vergessen“): Der Bonus-Balken wächst sonst nur mit dem echten Fortschritt →
-      -- im selben Verhältnis nachschieben (Produktivität aus Modulen + Forschung); voll = ein Stück extra.
-      local prod = (e.productivity_bonus or 0) + (recipe.productivity_bonus or 0)
-      if prod > 0 then
-        local bonus = e.bonus_progress + add * prod
-        if bonus >= 1 then
-          local main = recipe.prototype.main_product or recipe.products[1]
-          local out = e.get_output_inventory()
-          if main and main.type == "item" and out
-            and out.insert{name = main.name, quality = rq and rq.name or "normal", count = 1} > 0 then
-            bonus = bonus - 1
-          else
-            bonus = 0.999
-          end
-        end
-        e.bonus_progress = math.min(0.999, bonus)
-      end
-    end
-  end
-  local done = e.products_finished
-  local last = b.finished or done
-  b.finished = done
-  local new = done - last
-  local ql = level(force, "quality", 5)
-  if new <= 0 or ql == 0 then return end
-  -- Der Ausgang hat nur einen Platz je Ergebnis → Aufwertung vormerken, release() wendet sie beim Ausbilden an.
-  for _ = 1, math.min(new, 10) do
-    if math.random() < ql * QUALITY_PER_LEVEL then b.q_up = math.min(5, (b.q_up or 0) + 1) end
-  end
-end
-
--- Vorgemerkte Aufwertung einlösen: Qualität eine Stufe höher (wenn freigeschaltet), sonst unverändert.
-function upgraded(b, force, quality)
-  if not (b.q_up and b.q_up > 0) then return quality end
-  local q = prototypes.quality[quality or "normal"]
-  local nxt = q and q.next
-  if not (nxt and force.is_quality_unlocked(nxt)) then return quality end
-  b.q_up = b.q_up - 1
-  return nxt.name
+function allies.apply_effects(e)
+  if not (e and e.valid) then return end
+  local sp, ql = level(e.force, "speed", 4), level(e.force, "quality", 5)
+  local want = {}
+  if sp > 0 then want.speed = sp * SPEED_PER_LEVEL end
+  if ql > 0 then want.quality = ql * QUALITY_PER_LEVEL end
+  pcall(function() e.local_effect = want end)
 end
 
 function allies.tick(tick)
@@ -610,7 +564,6 @@ function allies.tick(tick)
   if tick % 36000 == 240 then allies.adopt_droids(s) end
   for id, b in pairs(s.barracks) do
     if b.entity.valid then
-      boost(b)
       release(s, id, b)
       if tick % 300 == 240 then guard(s, b) end
     end

@@ -1,10 +1,10 @@
 -- Kaserne-Upgrades (User, 2026-12-03: „Tempo, Modulplätze 1–4, Produktivität und später bis 25 % Chance auf eine
 -- höhere Seltenheit der Einheit“). In data-final-fixes, nach allen Truppen-Rezepten (auch Fahrzeuge/Droiden).
---   Tempo:          nh-ally-speed-1..4, je +25 % (Skript schiebt den Fortschritt nach, scripts/allies.lua)
+--   Tempo:          nh-ally-speed-1..4, je +25 % (local_effect der Kaserne, scripts/allies.lua apply_effects)
 --   Modulplätze:    nh-ally-modules-1..4 – Factorio kann einzelne Plätze nicht sperren, deshalb Kasernen-Stufen
 --                   nh-ally-barracks-m1..m4 (gleiches Item, Skript tauscht alle Kasernen der Force aus)
 --   Produktivität:  nh-ally-productivity-1..5, je +10 % auf alle Ausbildungs-Rezepte (change-recipe-productivity)
---   Qualität:       nh-ally-quality-1..5, je +5 % Chance, dass die Einheit eine Seltenheit höher wird (Skript)
+--   Qualität:       nh-ally-quality-1..5, je +5 % Qualität (local_effect, wie ein Qualitätsmodul)
 -- Alle brauchen Hive-Wissenschaft (Entscheidung des Users: alle Nomad-Hive-Upgrades).
 
 local T = require("prototypes.tech-icons")
@@ -30,6 +30,9 @@ table.sort(training)
 base.module_slots = 0
 base.fast_replaceable_group = "nh-ally-barracks"
 base.allowed_effects = {"speed", "productivity", "consumption", "pollution", "quality"}
+-- Tempo/Qualität aus der Forschung setzt das Skript als local_effect (wird im Gebäude-Info angezeigt)
+base.effect_receiver = base.effect_receiver or {}
+base.effect_receiver.uses_local_effects = true
 local variants = {}
 for i = 1, 4 do
   local v = table.deepcopy(base)

@@ -141,7 +141,7 @@ script.on_event(defines.events.on_research_finished, function(event)
   sites.on_research_finished(event)
   invasions.on_research_finished(event)
   allies.sync_vehicle_recipes(event.research.force)
-  if event.research.name:find("^nh%-ally%-modules%-") then allies.sync_barracks(event.research.force) end
+  if event.research.name:find("^nh%-ally%-") then allies.sync_barracks(event.research.force) end
 end)
 script.on_event(defines.events.on_research_reversed, function(event)
   allies.sync_vehicle_recipes(event.research.force)

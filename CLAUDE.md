@@ -1147,8 +1147,7 @@
   allies.BARRACKS_NAMES/IS_BARRACKS für alle Namen (Bau-/Klon-Filter in control.lua).
 - Headless: Kaserne nach Modul-Forschung 2 → -m2 mit 2 Plätzen, Rezept und Magazine bleiben; Tempo 4: 3 → 6 Soldaten
   je Minute; Seltenheit 5: 4 von 24 „ungewöhnlich“.
-- Bonusproduktion: Tempo-Upgrade schiebt auch bonus_progress nach (Produktivität Module + Forschung), voll → ein Stück
-  extra in den Ausgang. Headless (Tempo 4, Ersatz jede Sekunde): ohne Produktivität 22, mit +50 % 32 Soldaten in 2 min.
+- Bonusproduktion: (überholt, Tempo ist jetzt local_effect – das Spiel füllt den Bonus-Balken selbst). Headless (Tempo 4, Ersatz jede Sekunde): ohne Produktivität 22, mit +50 % 32 Soldaten in 2 min.
 - Plätze (Nauvis 1 … Aquilo 3) jetzt in der Originalfarbe des Planeten (User: „derselbe Planet“) mit Nummer unten rechts
   (signal_n), auch im Verbindungs-Icon; Sternenkarte ungetönt. Per qol-Export im Spiel gerendert geprüft.
 
@@ -1186,13 +1185,10 @@
    Einheiten, Kollisionsmaske ohne eigene Gebäude-Ebenen prüfen, Aussteigen nicht in/zwischen Gebäude
    (find_non_colliding_position mit größerem Radius, Rand des Landeplatzes), festhängende Truppen erkennen
    (keine Bewegung trotz Befehl) und freiteleportieren, Wegfindung (pathfind flags, radius).
-2. **Kasernen-Seltenheit wirkt im Spiel nicht** (User, 2026-12-04): Qualitäts-Forschung nh-ally-quality-n scheint
-   keine höheren Truppen zu liefern, und das Info-Feld unten im Kasernen-Fenster zeigt keinen Qualitäts-Bonus.
-   Vermutungen: Bonus ist reines Skript (b.q_up in allies.lua, wirkt erst beim Aussteigen/Einsteigen) → das Spiel
-   zeigt ihn nie an; force.is_quality_unlocked(next) verlangt freigeschaltete Qualität (ohne Qualitätsmodul-Forschung
-   nichts); headless kamen 4/24 „ungewöhnlich“. Lösung prüfen: echter Qualitäts-Effekt über die Kaserne (z. B.
-   effect_receiver.base_effect.quality je Stufe per Kasernen-Variante wie bei den Modulplätzen) → wirkt und wird
-   angezeigt; im Spiel nachmessen.
+2. ~~Kasernen-Seltenheit wirkt nicht / nicht angezeigt~~ → behoben 2026-12-04: Tempo und Qualität sind jetzt echte
+   Effekte (LuaEntity.local_effect, Prototyp uses_local_effects; allies.apply_effects: +0,25 Tempo bzw. +0,05 Qualität
+   je Stufe, Qualitätsmodul 1 = 0,01). Steht im Gebäude-Info, Spiel rechnet Bonusproduktion/Qualität selbst; Skript-
+   Umweg (crafting_progress, b.q_up) entfernt. Headless: effects {quality 0,25, speed 1}, 8 von 28 „ungewöhnlich“.
 3. Lufttruppen: passende Mods suchen (Vulkanus-Gelände), dann einbauen.
 4. Truppen-Leiste: Knopf je einzelner Truppenart; „Halten“ = Position halten; neuer Befehl „Stopp“.
 5. Screenshots nötig: Gebäude „einen Block höher als die Textur“, Silo wirkt 4x4 statt 3x3.
