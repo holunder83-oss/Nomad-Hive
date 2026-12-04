@@ -1501,3 +1501,9 @@
   zeigt jetzt „hält X-mal so viel aus“. Headless im Kampf: Späher und Kreuzer verlieren je 1000 Schaden 2000 Leben.
 - Bugtest 2026-12-04 mit der echten Mod-Liste (44 Mods): keine Skriptfehler; Fraktions-Überfälle kommen an (je 4
   Einheiten, von Geschützen und Kasernen-Truppen sofort besiegt), Missionen öffnen, Händler 8 Waren + 1 Sale.
+- **OFFEN – ERM-Fraktionsbeute nützlich machen oder entfernen** (User, 2026-12-04: „das Zeug nützlich machen oder
+  entfernen“). Befund: Larven-Ei/Kristall/Organ nutzen erst ab Biokammer bzw. EM-Anlage (Vermehren, Nährstoffe,
+  Beißer-Ei, Militär/Uran +10 %, Promethium +20 %); Produktivität 1–5 nur über ERM-Bosse. Ei und Kristall verderben
+  nach 30 min und lassen feindliche Einheiten schlüpfen (Organ → Verderbnis) – Missions-/Überfallbeute (z. B. 40–70
+  Eier) schlüpft sonst in Basis/Hub. Ideen: Verderben entschärfen (data-final-fixes, harmlos oder länger), Umtausch
+  beim Händler gegen Hive-Kerne/-Daten, frühe Missionen weniger Fraktionsbeute und mehr spielbare Einheiten.
