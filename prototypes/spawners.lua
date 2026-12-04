@@ -26,7 +26,7 @@ data:extend{
     max_health = 2000,
     healing_per_tick = 0.05,
     resistances = {
-      {type = "physical", decrease = 5, percent = 20},
+      {type = "physical", decrease = 1, percent = 20},  -- vorher 5: Soldaten (4 Schaden) machten fast nichts
       {type = "explosion", decrease = 5, percent = 20},
       {type = "fire", percent = 50}
     },
@@ -72,7 +72,7 @@ local function carrier(name, health, owned, cooldown)
     max_health = health,
     healing_per_tick = 0,
     resistances = {
-      {type = "physical", decrease = 3, percent = 10},
+      {type = "physical", decrease = 1, percent = 10},
       {type = "explosion", percent = 10}
     },
     collision_box = {{-8.5, -3.2}, {6.8, 4.4}},

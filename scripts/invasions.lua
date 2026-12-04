@@ -801,7 +801,12 @@ function inv.tick()
           end
           if prototypes.entity["repair-turret"] then
             for _, r in pairs(surface.find_entities_filtered{area = area, name = "repair-turret", force = config.FORCE}) do
-              if r.get_item_count("repair-pack") < 20 then pcall(r.insert, {name = "repair-pack", count = 20}) end
+              -- langsam (config.GROWTH.repair): sonst reparierte die Hive im Gefecht fast sofort alles
+          local rp = config.GROWTH.repair
+          local have = r.get_item_count("repair-pack")
+          if game.tick % rp.every < 300 and have < rp.max then
+            pcall(r.insert, {name = "repair-pack", count = math.min(rp.refill, rp.max - have)})
+          end
             end
           end
           local bonus_d = (config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0

@@ -283,6 +283,15 @@ local function around(site)
   return {{at.x - r, at.y - r}, {at.x + r, at.y + r}}
 end
 
+-- Gehört ein Geist zum Bauteil, das gerade wächst? (Die werden gleich gebaut; Wiederaufbau zerstörter Gebäude dagegen
+-- verzögert und gedrosselt, config.GROWTH.rebuild.)
+local function in_module(g, pos)
+  local c = g and g.current
+  if not (c and c.pos) then return false end
+  local r = (c.size or 6) + 2
+  return math.abs(pos.x - c.pos.x) <= r and math.abs(pos.y - c.pos.y) <= r
+end
+
 local function assist(surface, site)
   storage.nh_ghost_seen = storage.nh_ghost_seen or {}
   local seen = storage.nh_ghost_seen
@@ -297,6 +306,8 @@ local function assist(surface, site)
       surface.set_tiles({{name = name, position = pos}}, true, false, true, false)
       id = nil
     end
+    -- Wiederaufbau (Todes-Geister außerhalb des wachsenden Bauteils) nicht per Skript beschleunigen
+    if id and gh.type == "entity-ghost" and not in_module(site.growth, gh.position) then id = nil end
     if id then
       if not seen[id] then
         seen[id] = game.tick
@@ -332,13 +343,42 @@ function growth.tick(surface, site)
   -- Lager: was Geister (auch wiederaufzubauende) brauchen, nachfüllen – alle 5 s (OFFEN B3, 2026-12-04: vorher nur
   -- alle 30 s, bis dahin standen die Drohnen ohne Material da; das sah aus wie „bauen nicht“).
   do
-    local need = {}
+    -- Bauteil-Geister: sofort Material. Wiederaufbau zerstörter Gebäude: erst nach rebuild.delay, je Basis höchstens
+    -- ein Gebäude alle rebuild.every (User, 2026-12-04: „der Hive repariert extrem schnell“ – vorher ~10 s).
+    local rb = config.GROWTH.rebuild
+    g.ghost_seen = g.ghost_seen or {}
+    local seen, alive = g.ghost_seen, {}
+    local need, ready = {}, nil
     for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE,
       area = around(site)}) do
       local it = item_for(gh.ghost_prototype)
-      if it then need[it] = (need[it] or 0) + 1 end
+      if it then
+        if gh.type == "tile-ghost" or in_module(g, gh.position) then
+          need[it] = (need[it] or 0) + 1
+        elseif gh.unit_number then
+          local id = gh.unit_number
+          alive[id] = true
+          seen[id] = seen[id] or game.tick
+          if game.tick - seen[id] >= rb.delay and (not ready or seen[id] < ready.t) then ready = {t = seen[id], item = it} end
+        end
+      end
     end
-    for it, n in pairs(need) do stock(site, it, math.min(n + 2, 200)) end
+    for id in pairs(seen) do if not alive[id] then seen[id] = nil end end
+    if ready and game.tick >= (g.rebuild_at or 0) then
+      g.rebuild_at = game.tick + rb.every
+      need[ready.item] = (need[ready.item] or 0) + 1
+    end
+    -- Lager genau auf den Bedarf bringen: Überschuss (z. B. aus älteren Spielständen) würde den Drohnen erlauben,
+    -- sofort alles wieder aufzubauen.
+    local chest = g.storage
+    if chest and chest.valid then
+      local inv = chest.get_inventory(defines.inventory.chest)
+      for _, c in pairs(inv.get_contents()) do
+        local want = need[c.name] or 0
+        if c.count > want then inv.remove{name = c.name, quality = c.quality, count = c.count - want} end
+      end
+    end
+    for it, n in pairs(need) do stock(site, it, math.min(n, 200)) end
   end
   local c = g.current
   if c then

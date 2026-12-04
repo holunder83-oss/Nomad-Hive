@@ -29,7 +29,7 @@ data:extend{
     flags = {"placeable-player", "placeable-enemy", "player-creation"},
     minable = {mining_time = 1, result = "nh-vehicle-depot"},
     max_health = 3000,
-    resistances = {{type = "physical", decrease = 10, percent = 30}, {type = "explosion", percent = 30}},
+    resistances = {{type = "physical", decrease = 1, percent = 30}, {type = "explosion", percent = 30}},  -- vorher decrease 10: Soldaten (4 Schaden) machten fast nichts
     collision_box = {{-2.9, -2.9}, {2.9, 2.9}},
     selection_box = {{-3, -3}, {3, 3}},
     corpse = "roboport-remnants",

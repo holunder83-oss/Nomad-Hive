@@ -171,7 +171,7 @@ function ships.build(surface, def, offset)
     if e.valid then
       pcall(script.raise_script_built, {entity = e})
       if e.valid and e.type == "roboport" and prototypes.item["repair-pack"] then
-        pcall(e.insert, {name = "repair-pack", count = 50})
+        pcall(e.insert, {name = "repair-pack", count = config.GROWTH.repair.start})
       end
     end
   end

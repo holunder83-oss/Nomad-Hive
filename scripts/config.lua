@@ -295,6 +295,11 @@ local config = {
   -- außen, wenn kein Platz; Bauteil nach `give_up` Ticks aufgeben; Drohnen im ersten Roboport.
   GROWTH = {first = 3 * 3600, every = 6 * 3600, max = 4, max_per_tier = 3, step = 8, give_up = 10 * 3600, bots = 20,
     assist = 90 * 60,
+    -- Wiederaufbau zerstörter Gebäude (User, 2026-12-04: „der Hive repariert extrem schnell“): erst `delay` nach der
+    -- Zerstörung, dann je Basis höchstens ein Gebäude alle `every` (Ticks, ohne Zeitraffer).
+    rebuild = {delay = 120 * 60, every = 20 * 60},
+    -- Reparaturtürme (Repair Turret) der Hive: Start-Pakete, im Gefecht alle `every` Ticks `refill` dazu, höchstens `max`.
+    repair = {start = 10, refill = 2, every = 60 * 60, max = 10},
     -- Mütter/Kolonien wachsen ohne Ende (User, 2026-12-03): Abstand every × (1 + per_module × Bauteile), höchstens
     -- max_every (Ticks, Zeitraffer gilt), je Stärke-Stufe 5 % schneller.
     endless = {every = 10 * 3600, per_module = 0.06, max_every = 40 * 3600}},
