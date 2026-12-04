@@ -364,13 +364,33 @@ local function threat_near(surface, force, pos, radius)
   return best
 end
 
+-- Tore (User 2026-12-04: „Truppen sollen nicht durch Mauern glitchen, Pathfinding muss durchs Tor“): Factorio
+-- öffnet Tore nur für Spieler, Fahrzeuge mit Fahrer und Züge; für die Wegsuche von Einheiten ist ein geschlossenes
+-- Tor eine Mauer. Bekommt eine eigene Truppe einen Laufbefehl, öffnen sich die Tore ihrer Force im Umkreis
+-- GATE_RADIUS für GATE_TICKS (scheitert der erste Weg, weil sie noch aufgehen, plant der nächste Versuch mit offenen
+-- Toren). Unterwegs halten Truppen Tore in GATE_NEAR offen (allies.tick). Offene Tore lassen auch Feinde durch.
+local GATE_RADIUS, GATE_TICKS, GATE_NEAR = 30, 420, 6
+local function open_gates(ent, radius, ticks)
+  local force = ent.force
+  for _, g in pairs(ent.surface.find_entities_filtered{type = "gate", position = ent.position, radius = radius,
+    force = force}) do
+    g.request_to_open(force, ticks)
+  end
+end
+
+-- Laufbefehl geben (vorher Tore in der Nähe öffnen).
+local function go(ent, command)
+  if not ent.surface.platform then open_gates(ent, GATE_RADIUS, GATE_TICKS) end
+  ent.commandable.set_command(command)
+end
+
 -- Angriff auf einen Punkt: erst hinlaufen (unterwegs kämpfen), dann dort den Bereich angreifen.
 local function attack_cmd(ent, p, radius)
-  ent.commandable.set_command{type = defines.command.compound, structure_type = defines.compound_command.return_last,
+  go(ent, {type = defines.command.compound, structure_type = defines.compound_command.return_last,
     distraction = defines.distraction.by_enemy, commands = {
       {type = defines.command.go_to_location, destination = p, radius = 4, distraction = defines.distraction.by_enemy},
       {type = defines.command.attack_area, destination = p, radius = radius or 12, distraction = defines.distraction.by_enemy},
-    }}
+    }})
 end
 
 -- Hat die Einheit nur noch „wandern“ (Standard ohne Befehl bzw. nach einem gescheiterten)? Dann gilt sie als ohne
@@ -398,8 +418,8 @@ local function guard(s, b)
       else
         u.target = nil
         if dist2(ent.position, {x = u.home[1], y = u.home[2]}) > c.home_radius ^ 2 and idle(cmd) then
-          cmd.set_command{type = defines.command.go_to_location, destination = u.home, radius = 4,
-            distraction = defines.distraction.by_enemy}
+          go(ent, {type = defines.command.go_to_location, destination = u.home, radius = 4,
+            distraction = defines.distraction.by_enemy})
         end
       end
     end
@@ -507,8 +527,8 @@ function allies.order(player, sel, kind, pos, queue)
     elseif kind == "guard" then
       u.order = nil
       u.target = nil
-      ent.commandable.set_command{type = defines.command.go_to_location, destination = u.home, radius = 4,
-        distraction = defines.distraction.by_enemy}
+      go(ent, {type = defines.command.go_to_location, destination = u.home, radius = 4,
+        distraction = defines.distraction.by_enemy})
     elseif kind == "board" then
       local b = u.barracks and s.barracks[u.barracks]
       if b and b.entity.valid then
@@ -561,8 +581,8 @@ local function run_orders(s)
         end
       elseif o.kind == "hold" then
         if idle(cmd) and not near(ent.position, o.pos, 6) and may_retry(u) then
-          cmd.set_command{type = defines.command.go_to_location, destination = o.pos, radius = 2,
-            distraction = defines.distraction.by_enemy}
+          go(ent, {type = defines.command.go_to_location, destination = o.pos, radius = 2,
+            distraction = defines.distraction.by_enemy})
         end
       elseif o.kind == "follow" then
         local pl = game.get_player(o.player)
@@ -571,8 +591,8 @@ local function run_orders(s)
           u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
         elseif not near(ent.position, ch.position, 8) and (idle(cmd) or (u.issued or 0) + 180 < game.tick) then
           u.issued = game.tick
-          cmd.set_command{type = defines.command.go_to_location, destination = spread(ch.position, o.slot, o.n),
-            radius = 2, distraction = defines.distraction.by_enemy}
+          go(ent, {type = defines.command.go_to_location, destination = spread(ch.position, o.slot, o.n),
+            radius = 2, distraction = defines.distraction.by_enemy})
         end
       elseif o.kind == "board" then
         local b = u.barracks and s.barracks[u.barracks]
@@ -595,9 +615,9 @@ local function run_orders(s)
           -- Auf einem gelandeten Schiff zum Ausgang (Rampe).
           local bp = b.entity.position
           local exit = barracks_exit(b)
-          cmd.set_command{type = defines.command.go_to_location,
+          go(ent, {type = defines.command.go_to_location,
             destination = exit or {x = bp.x, y = bp.y + 4 + unit_reach(ent)},
-            radius = 3 + unit_reach(ent), distraction = defines.distraction.none}
+            radius = 3 + unit_reach(ent), distraction = defines.distraction.none})
         end
       end
     end
@@ -766,6 +786,11 @@ function allies.tick(tick)
     s.reboarded = nil
   end
   run_orders(s)
+  -- Unterwegs: Tore in der Nähe laufender Truppen offen halten (Truppen ohne Befehl lassen sie zugehen).
+  for _, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and not ent.surface.platform and not idle(ent.commandable) then open_gates(ent, GATE_NEAR, 150) end
+  end
   -- versetzt zu den anderen 5-Sekunden-Aufgaben (control.lua: 0 regroup, 120 sites, 180 invasions)
   if tick % 300 == 240 then rescan(s) end
   -- Rückfall für Droiden ohne Bau-Ereignis (z. B. Editor): selten, weil es jeden Planeten absucht.

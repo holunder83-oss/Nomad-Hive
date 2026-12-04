@@ -1194,6 +1194,12 @@
   mit Befehl „wander“ gelten als untätig (idle) und bekommen ihren Auftrag neu; Angriff = compound go_to + attack_area.
   Remote ally_order nimmt auch Oberflächen-Namen. Headless: Schiff mit geschlossenem Mauerring und Assembler-Reihen
   gelandet → je 25 Soldaten/Droiden/Autos/Panzer 180 Felder weit am Ziel (vorher Panzer 0/25), Einsteigen 100/100.
+- **Tore** (User 2026-12-04: „Truppen sollen nicht durch Mauern/Rohre glitchen, Pathfinding muss durchs Tor“): Factorio
+  öffnet Tore nicht für Einheiten, die Wegsuche sieht sie als Mauer. allies.go: vor jedem Laufbefehl öffnen sich Tore
+  der Force in 30 Feldern für 7 s (request_to_open; scheitert der erste Weg, plant der nächste mit offenen Toren),
+  allies.tick hält Tore in 6 Feldern um laufende Truppen offen. Headless: durch Mauern und Rohre kommt keine Truppe
+  (auch Panzer mit 1 x 1 nicht – Mauer-/Rohrbox 0,58); Mauerring mit Tor (beide Ausrichtungen) 50/50 raus und mit
+  „Wache“ 50/50 wieder rein, Ring ohne Tor 0/50.
 - Remote ally_debug(force). Headless (Scratchpad et, Port 34227): Landen 25 → Abheben 0 unten/25 an Bord; bei 300
   bleibt die Besatzung an Bord; Platz mit 50 Truppen gelöscht → 25 in die Orbit-Kaserne, 25 verloren.
 
