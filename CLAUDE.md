@@ -1188,8 +1188,12 @@
   von Bodenkasernen in Kasernen eigener Schiffe im Orbit dieses Ortes, der Rest geht verloren (ally-evacuated/ally-lost).
   sites.occupied zählt Einheiten (type unit) nicht mehr → zurückgelassene Truppen halten Plätze nicht fest.
 - **Festhängen am gelandeten Schiff** (OFFEN Punkt 1): Kaserne auf T.H.U.D-Boden (Kollisionsebene thud_platform_floor)
-  → allies.barracks_exit: nächster begehbarer Punkt 3 Felder außerhalb des Schiffsbodens (kein Wasser). Dort steigen
-  Truppen aus, das ist ihre Heimat (Wache/Rückkehr) und dort steigen sie wieder ein. Fahrzeug-Truppen nh-av-* haben
+  → Rampe (ramp_point: nächster begehbarer Punkt 3 Felder außerhalb des Schiffsbodens, kein Wasser). User: „Rampe nur
+  ohne Tor“ – exit_decided prüft einmal je Kaserne per surface.request_path (1 x 1 Feld, can_open_gates) einen Weg von
+  der Kaserne zur Rampe (Ergebnis über on_script_path_request_finished → allies.on_path; bis dahin Status „Sucht einen
+  Ausgang“, Besatzung bleibt an Bord). Weg da → aussteigen/sammeln/einsteigen neben der Kaserne, durch Tor/Lücke;
+  kein Weg → an der Rampe (allies.barracks_exit; Aussteigen nie zurück auf den Schiffsboden). Headless: Schiff mit Tor
+  50 innen ausgestiegen, 50/50 durchs Tor am Ziel und wieder eingestiegen; Schiff ohne Tor 50 an der Rampe, 50/50. Fahrzeug-Truppen nh-av-* haben
   höchstens 1 x 1 Feld Kollision (Einheiten drehen ihre Box nicht; Panzer 1,8 x 2,6 kam durch keinen Gang). Einheiten
   mit Befehl „wander“ gelten als untätig (idle) und bekommen ihren Auftrag neu; Angriff = compound go_to + attack_area.
   Remote ally_order nimmt auch Oberflächen-Namen. Headless: Schiff mit geschlossenem Mauerring und Assembler-Reihen

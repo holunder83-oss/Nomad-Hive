@@ -184,6 +184,9 @@ script.on_event({defines.events.on_player_display_resolution_changed, defines.ev
 local cloned_filter = {}
 for _, n in pairs(allies.BARRACKS_NAMES) do cloned_filter[#cloned_filter + 1] = {filter = "name", name = n} end
 for _, n in pairs(hiveweapons.NAMES) do cloned_filter[#cloned_filter + 1] = {filter = "name", name = n} end
+-- Wegsuche der Kasernen auf gelandeten Schiffen (Ausgang durchs Tor oder Rampe, scripts/allies.lua)
+script.on_event(defines.events.on_script_path_request_finished, function(event) allies.on_path(event) end)
+
 script.on_event(defines.events.on_entity_cloned, function(event)
   allies.on_cloned(event)
   hiveweapons.on_built(event)

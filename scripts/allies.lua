@@ -159,19 +159,17 @@ local function is_floor(tile)
   return v
 end
 
--- Ausgang einer Kaserne, die auf einem gelandeten Schiff steht (User 2026-12-04: „Truppen bleiben am Schiff stecken“):
--- nächster begehbarer Punkt außerhalb des Schiffsbodens, 3 Felder vom Rand. Dort steigen Truppen aus, dort sammeln
--- sie sich (Heimat) und dort steigen sie wieder ein – im Schiff (oft ganz ummauert) fänden sie keinen Weg. Gemerkt
--- je Kaserne; false = Kaserne steht nicht auf einem Schiffsboden.
-local function barracks_exit(b)
-  if b.exit ~= nil then return b.exit end
+-- Rampe einer Kaserne, die auf einem gelandeten Schiff steht (User 2026-12-04: „Truppen bleiben am Schiff stecken“):
+-- nächster begehbarer Punkt außerhalb des Schiffsbodens, 3 Felder vom Rand. Gemerkt je Kaserne; false = Kaserne steht
+-- nicht auf einem Schiffsboden.
+local function ramp_point(b)
+  if b.ramp ~= nil then return b.ramp end
   local e = b.entity
   local surface, c = e.surface, e.position
-  b.exit = false
+  b.ramp = false
   if surface.platform or not is_floor(surface.get_tile(c.x, c.y)) then return false end
   local DIRS = 24
   for r = 4, 200, 2 do
-    local best
     for i = 0, DIRS - 1 do
       local a = i * 2 * math.pi / DIRS
       local x, y = c.x + math.cos(a) * r, c.y + math.sin(a) * r
@@ -179,12 +177,61 @@ local function barracks_exit(b)
       if tile.valid and tile.name ~= "out-of-map" and not is_floor(tile) and not tile.collides_with("water_tile") then
         local x2, y2 = c.x + math.cos(a) * (r + 3), c.y + math.sin(a) * (r + 3)
         local t2 = surface.get_tile(x2, y2)
-        if t2.valid and not is_floor(t2) and not t2.collides_with("water_tile") then best = {x = x2, y = y2} break end
+        if t2.valid and not is_floor(t2) and not t2.collides_with("water_tile") then
+          b.ramp = {x = x2, y = y2}
+          return b.ramp
+        end
       end
     end
-    if best then b.exit = best return best end
   end
   return false
+end
+
+-- Rampe nur ohne Weg (User 2026-12-04: „Rampe nur ohne Tor“): Hat das gelandete Schiff einen Weg nach draußen (Tor
+-- oder Lücke), steigen die Truppen neben der Kaserne aus und gehen hindurch. Nur ohne Weg steigen sie an der Rampe aus,
+-- sammeln sich dort und steigen dort wieder ein. Geprüft einmal je Kaserne per Wegsuche (1 x 1 Feld, damit auch
+-- Fahrzeug-Truppen passen; Tore zählen als offen). Bis zur Antwort bleibt die Besatzung an Bord.
+local PATH_BOX = {{-0.5, -0.5}, {0.5, 0.5}}
+local function exit_decided(s, id, b)
+  if b.exit_mode then return true end
+  local ramp = ramp_point(b)
+  if not ramp then b.exit_mode = "none" return true end
+  local e = b.entity
+  local req = b.exit_req
+  if req and req.id then
+    if game.tick < req.until_tick then return false end
+    b.exit_mode = "ramp"  -- keine Antwort: lieber Rampe als eingesperrt
+    return true
+  end
+  local proto = prototypes.entity["nh-ally-soldier"]
+  local start = e.surface.find_non_colliding_position("nh-ally-soldier", {e.position.x, e.position.y + 3}, 10, 0.5)
+    or {x = e.position.x, y = e.position.y + 3}
+  local ok, rid = pcall(e.surface.request_path, {bounding_box = PATH_BOX, collision_mask = proto.collision_mask,
+    start = start, goal = ramp, force = e.force, radius = 4, can_open_gates = true,
+    pathfind_flags = {cache = false, prefer_straight_paths = false}})
+  if not ok then b.exit_mode = "ramp" return true end
+  s.path_req = s.path_req or {}
+  s.path_req[rid] = id
+  b.exit_req = {id = rid, until_tick = game.tick + 600}
+  return false
+end
+
+-- Ergebnis der Wegsuche (control.lua: on_script_path_request_finished).
+function allies.on_path(event)
+  local s = state()
+  local id = s.path_req and s.path_req[event.id]
+  if not id then return end
+  s.path_req[event.id] = nil
+  local b = s.barracks[id]
+  if not b then return end
+  if event.try_again_later then b.exit_req = nil return end
+  b.exit_mode = event.path and "inside" or "ramp"
+end
+
+-- Ausgang für Aussteigen, Sammeln und Einsteigen: die Rampe, wenn das Schiff keinen Weg nach draußen hat, sonst false
+-- (neben der Kaserne).
+local function barracks_exit(b)
+  return b.exit_mode == "ramp" and ramp_point(b) or false
 end
 allies.barracks_exit = barracks_exit
 
@@ -194,9 +241,21 @@ local function spawn(s, id, b, unit, radius, quality)
   local e = b.entity
   local exit = barracks_exit(b)
   local home = exit and {exit.x, exit.y} or {e.position.x, e.position.y + 3}
-  local pos = e.surface.find_non_colliding_position(unit, home, radius, 0.5)
+  local surface = e.surface
+  local pos = surface.find_non_colliding_position(unit, home, radius, 0.5)
+  -- An der Rampe nie zurück aufs Schiff (sonst eingesperrt): bei Gedränge weiter vom Schiff weg suchen.
+  if exit and pos and is_floor(surface.get_tile(pos.x, pos.y)) then
+    pos = nil
+    local dx, dy = exit.x - e.position.x, exit.y - e.position.y
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len > 0 then dx, dy = dx / len, dy / len end
+    for k = 3, 30, 3 do
+      local p = surface.find_non_colliding_position(unit, {exit.x + dx * k, exit.y + dy * k}, 4, 0.5)
+      if p and not is_floor(surface.get_tile(p.x, p.y)) then pos = p break end
+    end
+  end
   if not pos then return false end
-  local ent = e.surface.create_entity{name = unit, position = pos, force = e.force,
+  local ent = surface.create_entity{name = unit, position = pos, force = e.force,
     quality = quality and prototypes.quality[quality] and quality or nil}
   if not ent then return false end
   s.units[ent.unit_number] = {entity = ent, home = home, barracks = id}
@@ -231,6 +290,11 @@ local function release(s, id, b)
     local n = garrison_count(b)
     e.custom_status = {diode = n >= c.capacity and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
       label = {"nomad-hive.ally-garrison", n, c.capacity}}
+    return
+  end
+  -- Gelandetes Schiff: erst klären, ob es einen Weg nach draußen gibt (Rampe oder nicht)
+  if not exit_decided(s, id, b) then
+    e.custom_status = {diode = defines.entity_status_diode.yellow, label = {"nomad-hive.ally-finding-exit"}}
     return
   end
   local landed = garrison_count(b) > 0
