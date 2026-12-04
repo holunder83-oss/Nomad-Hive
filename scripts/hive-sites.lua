@@ -14,7 +14,10 @@ local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local allies = require("scripts.allies")
+local skills = require("scripts.hive-skills")
 local labs = require("scripts.hive-labs")
+local erm = require("scripts.erm-missions")
+skills.ships = ships
 
 local sites = {}
 
@@ -95,6 +98,7 @@ end
 
 local function build_station(parent, site)
   if site.station_spawned then return end  -- besiegt ist besiegt, nicht neu bauen
+  if site.foe_race then return end  -- Fraktions-Mission (ERM): keine Hive-Wachstation
   local kind
   local bdef = sites.is_mission(parent) and config.SHIPS[base_kind_of(parent, site) or ""]
   if bdef and bdef.station and config.SHIPS[bdef.station] then kind = bdef.station end  -- eigene Wachstation
@@ -168,6 +172,12 @@ local function build_base(parent, site)
     local range = config.BASE_DISTANCE[role]
     local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
     at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
+  end
+  if site.foe_race then
+    -- Fraktions-Mission (ERM): Lager der Rasse statt Hive-Basis (keine Kasernen, Labore, Fahrzeuge, Wachstum)
+    erm.build(surface, site, at)
+    site.base_kind = kind
+    return
   end
   local clear = ships.extent(def) + 10
   sites.lay_base(surface, def, at)
@@ -278,8 +288,13 @@ local function check_destroyed(parent, site)
   if site.destroyed or not site.base_built then return end
   local surface = site.surface
   if not (surface and surface.valid) then return end
-  local left = surface.count_entities_filtered{type = DEFENDER_TYPES, force = config.FORCE}
-    + surface.count_entities_filtered{name = {"nh-barracks", "nh-hangar", "nh-vehicle-depot"}, force = config.FORCE}
+  local left
+  if site.foe then
+    left = erm.left(site)  -- Fraktions-Mission: Gebäude der Rasse
+  else
+    left = surface.count_entities_filtered{type = DEFENDER_TYPES, force = config.FORCE}
+      + surface.count_entities_filtered{name = {"nh-barracks", "nh-hangar", "nh-vehicle-depot"}, force = config.FORCE}
+  end
   if left > 0 then return end
   site.destroyed = true
   site.lock_pending = true
@@ -289,10 +304,11 @@ local function check_destroyed(parent, site)
   local location = sites.location(parent)
   -- Beute fliegt aus der Basis in den gelandeten Hub (sonst Schiff im Orbit, Figur, wartet im Orbit).
   local loot = {}
-  for _, item in pairs(config.BASE_LOOT) do loot[#loot + 1] = item end
+  for _, item in pairs(site.foe and erm.base_loot(site) or config.BASE_LOOT) do loot[#loot + 1] = item end
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      config.tell(force, {"nomad-hive.hive-destroyed", config.loc_name(location)})
+      config.tell(force, site.foe and {"nomad-hive.erm-destroyed", {"nomad-hive.erm-race-" .. site.foe_race},
+        config.loc_name(location)} or {"nomad-hive.hive-destroyed", config.loc_name(location)})
       force.play_sound{path = "utility/game_won"}
     end
   end
@@ -394,6 +410,7 @@ local function defend(parent, site)
   end
   if troop then target, best = troop, tbest end
   if not target then site.alerted = nil return end
+  if site.foe_race then return erm.defend(parent, site, target, best) end  -- Fraktions-Mission: Wellen der Rasse
   if not site.alerted then
     site.alerted = true
     config.tell(target.force, {"nomad-hive.hive-defends", config.loc_name(sites.location(parent))})
@@ -401,10 +418,10 @@ local function defend(parent, site)
   end
   if site.next_wave and game.tick < site.next_wave then return end
   local bonus = def_of(parent).tier_bonus or 0
-  site.next_wave = game.tick + math.floor(cfg.every * (1 - 0.1 * bonus))
+  site.next_wave = game.tick + math.floor(cfg.every * (1 - 0.1 * bonus) * skills.wave_every_mult())
   -- Neue Einheiten aus den Kasernen.
   local close = math.sqrt(best) < (site.no_land or 60) + cfg.close
-  local extra = math.floor((cfg.wave + cfg.per_tier * bonus) * (close and 1.5 or 1))
+  local extra = math.floor((cfg.wave + cfg.per_tier * bonus + skills.wave_add()) * (close and 1.5 or 1))
   local barracks = surface.find_entities_filtered{name = "nh-barracks", force = config.FORCE}
   local alive = surface.count_entities_filtered{type = "unit", force = config.FORCE}
   extra = math.max(0, math.min(extra, cfg.max_units - alive))
@@ -521,6 +538,7 @@ end
 -- fallen: Munition dann nicht auffüllen, „zerstört?“ nur alle 30 s prüfen, Depots nur im Gebiet der Basis suchen.
 function sites.tick()
   travel.tick()
+  skills.tick()
   migrate()
   sites.colony_tick()
   lootfly.pending_tick(ships.is_target_force)
@@ -814,11 +832,15 @@ local function cleanup_tick()
   end
 end
 
-local function found(parent, mother, role, tier)
+local function found(parent, mother, role, tier, erm_kind)
   storage.nh_sites = storage.nh_sites or {}
   storage.nh_sites[parent] = storage.nh_sites[parent] or {}
   storage.nh_sites[parent].role = role or "colony"
   storage.nh_sites[parent].tier = tier  -- Missionen: Stufe nach Fortschritt (missions.scale)
+  if erm_kind then  -- Fraktions-Mission (ERM): Basis-Art und Rasse vor dem Aufbau festlegen
+    storage.nh_sites[parent].base_pick = erm_kind
+    storage.nh_sites[parent].foe_race = config.SHIPS[erm_kind].foe
+  end
   local site = sites.ensure(parent)
   if site then site.mother = mother end
   -- Kolonie = Mission „Kolonie zerstören“ (User, 2026-12-03): sichtbar für alle mit dem Planeten (reveal_missions)
@@ -1057,7 +1079,12 @@ function sites.open_at(m, tier, chain, kind)
     if planet and planet.surface then delete_site_surface(m, planet.surface) end
     data()[m] = nil
   end
-  local site = found(m, nil, "mission", tier)
+  -- Fraktions-Mission (ERM): per Befehl gewünscht oder zufällig (erm.CHANCE), nicht für Außenposten
+  if not kind and not storage.nh_base_role then
+    local want = storage.nh_mission_want
+    if want and erm.is_kind(want) then kind = want elseif not want then kind = erm.roll() end
+  end
+  local site = found(m, nil, "mission", tier, kind and erm.is_kind(kind) and kind or nil)
   if not site then return end
   site.chain = chain
   local op = kind and missions.TYPES[kind] and missions.TYPES[kind].outpost
@@ -1268,7 +1295,7 @@ function sites.status(parent)
   return {
     station = site.station and site.station.valid or false,
     base = site.surface and site.surface.valid and
-      site.surface.count_entities_filtered{force = config.FORCE} or 0,
+      (site.foe and erm.left(site) or site.surface.count_entities_filtered{force = config.FORCE}) or 0,
     base_kind = site.base_kind,
     mission = site.base_kind and config.SHIPS[site.base_kind] and config.SHIPS[site.base_kind].mission
       and site.base_kind or nil,
@@ -1380,7 +1407,7 @@ function sites.debug_finish_phase(parent)
   for _, o in ipairs(m.state[m.phase] or {}) do o.done = true end
   for _, obj in ipairs(missions.TYPES[m.type][m.phase] or {}) do
     if obj.k == "base" and site.surface and site.surface.valid then
-      for _, e in pairs(site.surface.find_entities_filtered{force = config.FORCE}) do
+      for _, e in pairs(site.surface.find_entities_filtered{force = site.foe or config.FORCE}) do
         if e.valid and e.type ~= "unit" then e.destroy() end
       end
     end

@@ -584,10 +584,52 @@ local function open_gates(ent, radius, ticks)
   end
 end
 
+-- erm_unit_control (kommt mit ERM, steuert jede Einheit; User 2026-12-04: „Nomad-Leiste versteckt, solange ERM
+-- installiert ist“). Dann weicht Nomad Hive aus: Hat eine Truppe einen Befehl, den nicht wir gegeben haben, gehört sie
+-- dem Spieler (u.uc) – kein Bewachen, kein Heimholen, keine Leisten-Befehle mehr. Neue Truppen bewachen ihre Kaserne,
+-- bis der Spieler sie übernimmt. Erkennung über eine Kennung des zuletzt von uns gegebenen Befehls (u.sig).
+local function uc_active() return script.active_mods["erm_unit_control"] ~= nil end
+allies.uc_active = uc_active
+
+local function pos_sig(p)
+  if not p then return "" end
+  return string.format("%.1f,%.1f", p.x or p[1] or 0, p.y or p[2] or 0)
+end
+local function cmd_sig(c)
+  if not c then return "" end
+  local t = c.target
+  local s = tostring(c.type) .. "|" .. pos_sig(c.destination) .. "|" .. tostring(t and t.valid and t.unit_number or "")
+  if c.commands and c.commands[1] then s = s .. "[" .. cmd_sig(c.commands[1]) .. "]" end
+  return s
+end
+
+local function remember(ent, command)
+  local u = storage.nh_allies and storage.nh_allies.units and storage.nh_allies.units[ent.unit_number]
+  if u then u.sig = cmd_sig(command) end
+end
+air.remember = remember  -- Nachladeflüge (scripts/air-weapons.lua) sind auch unsere Befehle
+
+-- Hat der Spieler die Truppe mit erm_unit_control übernommen? (merkt es sich in u.uc)
+local function taken_over(u, cmd)
+  if u.uc then return true end
+  if not uc_active() then return false end
+  local c = cmd.has_command and cmd.command
+  if not c or c.type == defines.command.wander then return false end
+  if cmd_sig(c) ~= (u.sig or "") then u.uc = true end
+  return u.uc == true
+end
+allies.taken_over = taken_over
+
 -- Laufbefehl geben (vorher Tore in der Nähe öffnen).
+-- Befehl ohne Tore (Stopp, Ziel in Reichweite angreifen), als eigener gemerkt.
+local function order(ent, command)
+  ent.commandable.set_command(command)
+  remember(ent, command)
+end
+
 local function go(ent, command)
   if not ent.surface.platform then open_gates(ent, GATE_RADIUS, GATE_TICKS) end
-  ent.commandable.set_command(command)
+  order(ent, command)
 end
 
 -- Angriff auf einen Punkt: erst hinlaufen (unterwegs kämpfen), dann dort den Bereich angreifen.
@@ -614,7 +656,7 @@ local function guard(s, b)
   for id in pairs(b.units) do
     local u = s.units[id]
     local ent = u and u.entity
-    if ent and ent.valid and not u.order and not u.rearm then
+    if ent and ent.valid and not u.order and not u.rearm and not taken_over(u, ent.commandable) then
       local cmd = ent.commandable
       if target then
         if u.target ~= target or idle(cmd) then
@@ -784,12 +826,12 @@ function allies.order(player, sel, kind, pos, queue, targets)
           distraction = defines.distraction.none})
       else
         u.order = {kind = "hold", pos = {x = ent.position.x, y = ent.position.y}}
-        ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+        order(ent, {type = defines.command.stop, distraction = defines.distraction.none})
       end
     elseif kind == "stop" then
       -- Stopp: alles abbrechen, hier stehen bleiben; wehrt sich (verfolgt kurz) und kommt dann hierher zurück
       u.order = {kind = "stop", pos = {x = ent.position.x, y = ent.position.y}}
-      ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.by_enemy}
+      order(ent, {type = defines.command.stop, distraction = defines.distraction.by_enemy})
     elseif kind == "follow" then
       u.order = {kind = "follow", player = player.index, slot = i, n = n}
       u.issued = nil
@@ -845,13 +887,13 @@ local function hold_tick(u, ent, cmd, o)
   if enemy then
     if u.hold_target ~= enemy or idle(cmd) then
       u.hold_target = enemy
-      cmd.set_command{type = defines.command.attack, target = enemy, distraction = defines.distraction.none}
+      order(ent, {type = defines.command.attack, target = enemy, distraction = defines.distraction.none})
     end
     return
   end
   if u.hold_target then
     u.hold_target = nil
-    cmd.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+    order(ent, {type = defines.command.stop, distraction = defines.distraction.none})
   end
   if not near(ent.position, o.pos, 1.5) and (idle(cmd) or (cmd.command and cmd.command.type == defines.command.stop))
     and may_retry(u) then
@@ -993,7 +1035,7 @@ end
 -- Besatzung von Kasernen am Boden – steigen in Kasernen eigener Schiffe im Orbit dieses Ortes, soweit Platz ist.
 -- Der Rest geht verloren. Je Force eine Meldung. Gibt {[force_index] = {saved, lost}} zurück.
 local function ship_force_ok(force)
-  return force.valid and force.name ~= config.FORCE and force.name ~= "enemy" and force.name ~= "neutral"
+  return force.valid and force.name ~= config.FORCE and force.name ~= "neutral" and not force.name:find("^enemy")
 end
 
 function allies.evacuate(surface)
@@ -1136,7 +1178,7 @@ end
 function allies.adopt_one(s, d, adopted)
   if not (d.valid and not s.units[d.unit_number]) then return end
   local surface, force = d.surface, d.force
-  if force.name == config.FORCE or force.name == "enemy" or force.name == "neutral" then return end
+  if force.name == config.FORCE or force.name == "neutral" or force.name:find("^enemy") then return end
   if prototypes.entity["droid-assembling-machine"]
     and surface.count_entities_filtered{name = "droid-assembling-machine", force = force, limit = 1} > 0 then
     return

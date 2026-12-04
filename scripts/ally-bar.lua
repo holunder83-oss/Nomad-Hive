@@ -137,8 +137,22 @@ local function build(player, ps, groups, barracks, boarded)
   end
 end
 
+local holds_tool, disarm  -- unten definiert, hier schon gebraucht (sonst wären es nil-Globale)
+
 -- Jede Sekunde: Leiste zeigen/aktualisieren (nur bei Änderung neu bauen).
 function bar.tick()
+  -- Mit ERM (erm_unit_control) steuert dessen Einheitensteuerung alle Truppen; die Leiste bleibt versteckt
+  -- (User, 2026-12-04). Nomad Hive weicht dort aus (allies.taken_over).
+  if allies.uc_active() then
+    for _, player in pairs(game.connected_players) do
+      local frame = player.gui.screen[NAME]
+      if frame and frame.valid then frame.destroy() end
+      local ps = pstate(player.index)
+      if ps.armed then disarm(player, ps) end
+      ps.sig = nil
+    end
+    return
+  end
   for _, player in pairs(game.connected_players) do
     local ps = pstate(player.index)
     -- Auswahl aus der Kasernen-Zeit (Nummern) verwerfen
@@ -167,12 +181,12 @@ function bar.tick()
   end
 end
 
-local function holds_tool(player)
+holds_tool = function(player)
   local cs = player.cursor_stack
   return cs and cs.valid_for_read and cs.name == TOOL
 end
 
-local function disarm(player, ps)
+disarm = function(player, ps)
   ps.armed, ps.last = nil, nil
   if holds_tool(player) then player.clear_cursor() end
 end

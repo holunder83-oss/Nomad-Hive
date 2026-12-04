@@ -19,6 +19,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local lootfly = require("scripts.loot-fly")
+local erm = require("scripts.erm-missions")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -148,6 +149,11 @@ missions.TYPES = {
       loot = {{"low-density-structure", 30}, {"nh-hive-core", 12}, {"nh-hive-railgun", 1}}},
   },
 }
+-- Fraktions-Missionen (ERM, scripts/erm-missions.lua), nur wenn die Rasse aktiv ist.
+for k, v in pairs(erm.TYPES) do missions.TYPES[k] = v end
+
+-- Gegner-Force eines Platzes: Fraktions-Missionen die der Rasse, sonst die Hive.
+local function foe(site) return site.foe or config.FORCE end
 
 local function location(parent) return "nh-hive-" .. parent end
 
@@ -199,7 +205,7 @@ function missions.scaled_loot(site, list)
   local out = {}
   for _, it in pairs(list or {}) do
     local name, count = it.name or it[1], it.count or it[2]
-    if HIVE_LOOT[name] then count = math.max(1, math.floor(count * sc.reward + 0.5)) end
+    if HIVE_LOOT[name] or erm.is_loot(name) then count = math.max(1, math.floor(count * sc.reward + 0.5)) end
     out[#out + 1] = {name = name, count = count, quality = it.quality or it[3]}
   end
   return out
@@ -252,6 +258,10 @@ function missions.bonus(site)
       out[#out + 1] = {name = name, count = math.random(count[1], count[2]), quality = quality}
     end
   end
+  -- Fraktions-Mission (ERM): spielbare Einheiten/Gebäude der Rasse dazu
+  if site.foe_race then
+    for _, it in pairs(erm.extra_loot(site)) do out[#out + 1] = it end
+  end
   m.bonus = out
   return out
 end
@@ -291,9 +301,10 @@ local function count_in_base(site, names)
   if not (s and s.valid and site.base_at) then return 0 end
   local r = (site.no_land or 60)
   local present = {}
+  if site.foe then names = erm.expand(names) end  -- ERM-Gebäude gibt es je Stufe (…--1 bis …--5)
   for _, n in pairs(names) do if prototypes.entity[n] then present[#present + 1] = n end end
   if #present == 0 then return 0 end
-  return s.count_entities_filtered{name = present, force = config.FORCE,
+  return s.count_entities_filtered{name = present, force = foe(site),
     area = {{site.base_at.x - r, site.base_at.y - r}, {site.base_at.x + r, site.base_at.y + r}}}
 end
 
@@ -302,6 +313,9 @@ local function camp_alive(site, camp)
   if not (s and s.valid) then return false end
   local r = camp.r
   local area = {{camp.x - r, camp.y - r}, {camp.x + r, camp.y + r}}
+  if site.foe then
+    return s.count_entities_filtered{type = {"unit-spawner", "turret"}, force = site.foe, area = area} > 0
+  end
   return s.count_entities_filtered{type = DEFENDERS, force = config.FORCE, area = area}
     + s.count_entities_filtered{name = SPAWNERS, force = config.FORCE, area = area} > 0
 end
@@ -321,6 +335,27 @@ end
 
 -- Außenposten bauen: kleine Kolonie-Basen des Geländes im Ring um die Basis.
 local function build_camps(parent, site, n)
+  site.mission.camps = site.mission.camps or {}
+  if site.foe then
+    -- Fraktions-Mission: kleine Lager der Rasse im Ring um das Hauptlager
+    local a0 = math.random() * 2 * math.pi
+    for i = 1, n do
+      local a = a0 + (i - 1) / n * 2 * math.pi
+      local d = (site.no_land or 60) + 50
+      local at = {x = math.floor(site.base_at.x + math.cos(a) * d), y = math.floor(site.base_at.y + math.sin(a) * d)}
+      local r = erm.build_camp(site, at)
+      if r then
+        table.insert(site.mission.camps, {x = at.x, y = at.y, r = r, kind = site.base_kind})
+        for _, f in pairs(forces()) do
+          if f.is_space_location_unlocked(location(parent)) then
+            pcall(f.add_chart_tag, site.surface, {position = at, icon = {type = "virtual", name = "signal-red"},
+              text = "!"})
+          end
+        end
+      end
+    end
+    return
+  end
   local look = config.LOOK[parent] or missions.sites.planet_of(parent)
   local pool = {}
   for name, def in pairs(config.SHIPS) do
@@ -412,7 +447,7 @@ local function seize_step(site, o)
     vault_label(o, {"nomad-hive.vault-label-idle", math.ceil(left / 60), SEIZE.near}, {r = 0.85, g = 0.85, b = 0.85})
     return false
   end
-  local foes = s.count_entities_filtered{position = p, radius = SEIZE.clear, force = config.FORCE,
+  local foes = s.count_entities_filtered{position = p, radius = SEIZE.clear, force = foe(site),
     type = {"unit", "ammo-turret", "electric-turret", "fluid-turret", "car", "spider-vehicle"}, limit = 1}
   if foes > 0 then
     o.contested = true
@@ -468,6 +503,7 @@ end
 -- bauen sie also nicht nach). Kasernen, Hangars und Depots bleiben – sie zählen fürs „Basis zerstört“.
 local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
 local function thin_defences(site)
+  if site.foe then return end  -- Fraktions-Lager wachsen schon mit der Stufe (erm.build)
   local sc = missions.scale(site)
   -- Außenposten: leichte/mittlere noch weniger Geschütze (gemütlicher Anfang)
   local keep = sc and sc.keep * (site.outpost and config.OUTPOST.keep[site.outpost] or 1)
@@ -597,7 +633,10 @@ local function finish(parent, site)
     end
   end
   if not more and m.type ~= "kolonie" then
-    for _, it in pairs(chain_loot(site, config.MISSION.loot)) do list[#list + 1] = it end
+    -- Fraktions-Missionen: keine Hive-Grundbeute, nur die der Fraktion (def.loot) und die Bonus-Gebäude
+    if not site.foe then
+      for _, it in pairs(chain_loot(site, config.MISSION.loot)) do list[#list + 1] = it end
+    end
     for _, it in pairs(chain_loot(site, def.loot or {})) do list[#list + 1] = it end
     for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
     local op = missions.TYPES[m.type].outpost

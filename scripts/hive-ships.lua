@@ -24,8 +24,10 @@ end
 ships.TURRET_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
 
 -- Gegner der Hive: jede Force ausser Hive, Beissern und neutral (auch ohne Spieler, z. B. Team-Mods).
+-- Gegner-Mods (ERM: enemy_erm_zerg …) heißen enemy…: sie sind keine Spieler (sonst bekämen sie Überfälle, und
+-- Fraktions-Trupps suchten einander als Ziel).
 function ships.is_target_force(force)
-  return force.valid and force.name ~= config.FORCE and force.name ~= "enemy" and force.name ~= "neutral"
+  return force.valid and force.name ~= config.FORCE and force.name ~= "neutral" and not force.name:find("^enemy")
 end
 
 -- Blaupause selbst lesen (helpers.decode_string + json_to_table) statt ueber ein Blaupausen-Item: Gebaeude und

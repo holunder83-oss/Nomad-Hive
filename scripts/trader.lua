@@ -97,7 +97,10 @@ local function pools(force)
       for _, pr in pairs(recipe.products) do
         local item = pr.type == "item" and prototypes.item[pr.name]
         if item and not seen[pr.name] and not item.hidden and item.type ~= "space-platform-starter-pack"
-          and not (item.flags and item.flags.spawnable) and not pr.name:find("^nh%-") then
+          and not (item.flags and item.flags.spawnable) and not pr.name:find("^nh%-")
+          -- ERM-Einheiten/-Gebäude nur als Sonderware (sonst fluteten ihre Rezepte das Angebot)
+          and not pr.name:find("^enemy_erm_") and not pr.name:find("^erm_")
+          and not pr.name:find("--controllable--", 1, true) then
           seen[pr.name] = true
           local list
           if item.place_result then
@@ -209,7 +212,11 @@ local function make_offer(force, tier, item, cur, opts)
   if opts.hive then share = math.max(share, opts.hive + math.random() * 0.2) end
   if share > 0 then
     local hv = price * share
-    if math.random() < 0.5 then
+    local pv = opts.pay and prototypes.item[opts.pay] and c.pay_value and c.pay_value[opts.pay]
+    if pv then
+      -- ERM-Sonderware: Anteil in Fraktions-Items (Larven-Eier, Kristalle …) statt Hive-Beute
+      costs[#costs + 1] = {name = opts.pay, count = math.max(1, math.min(c.max_hive * 5, math.ceil(hv / pv)))}
+    elseif math.random() < 0.5 then
       costs[#costs + 1] = {name = "nh-hive-core", count = math.max(1, math.min(c.max_hive, math.ceil(hv / c.core_value)))}
     else
       costs[#costs + 1] = {name = "nh-hive-data", count = math.max(1, math.min(c.max_hive, math.ceil(hv / c.data_value)))}
@@ -266,7 +273,8 @@ local function special_offer(force, tier, cur, taken, cap)
   local sp = pick_weighted(cands)
   taken[sp.name] = true
   return make_offer(force, tier, prototypes.item[sp.name], cur,
-    {count = sp.count, value = sp.value, hive = sp.hive or 0.4, normal = sp.normal, cap = cap * config.TRADER.special_over})
+    {count = sp.count, value = sp.value, hive = sp.hive or 0.4, normal = sp.normal, pay = sp.pay,
+      cap = cap * config.TRADER.special_over})
 end
 
 local function make_offers(force)
@@ -286,9 +294,9 @@ local function make_offers(force)
       if o then return o end
     end
   end
-  -- 3 große Gebäude, 1 Sonderware, 1 Ausrüstung, 1 Massenware (fehlt eine Art: Gebäude)
+  -- 4 große Gebäude, 2 Sonderware, 1 Ausrüstung, 1 Massenware (fehlt eine Art: Gebäude)
   for _ = 1, c.slots.big do add(building()) end
-  add(special_offer(force, tier, cur, taken, cap) or building())
+  for _ = 1, c.slots.special or 1 do add(special_offer(force, tier, cur, taken, cap) or building()) end
   local g = pick_item(p.gear, used_sub, taken, cap)
   add(g and make_offer(force, tier, g, cur, {count = g.stack_size > 1 and c.gear_count or nil, cap = cap}) or building())
   local kinds = {}
@@ -299,6 +307,34 @@ local function make_offers(force)
   -- Massenware nur aus Günstigem: Stückwert so, dass die Mindestmenge in den Deckel passt
   local m = k and pick_item(p[k], used_sub, taken, cap / c.bulk_count[k][1])
   add(m and make_offer(force, tier, m, cur, {count = c.bulk_count[k], cap = cap}) or building())
+  -- Immer volle Auswahl (früh fehlen große Gebäude): mit Sonderware, Ausrüstung, Massenware auffüllen
+  local want = c.slots.big + (c.slots.special or 1) + 2
+  for _ = 1, 3 * want do
+    if #list >= want then break end
+    local r = math.random(3)
+    local o
+    if r == 1 then o = special_offer(force, tier, cur, taken, cap)
+    elseif r == 2 then
+      local gi = pick_item(p.gear, used_sub, taken, cap)
+      o = gi and make_offer(force, tier, gi, cur, {count = gi.stack_size > 1 and c.gear_count or nil, cap = cap})
+    else
+      local kk = #kinds > 0 and kinds[math.random(#kinds)]
+      local mi = kk and pick_item(p[kk], {}, taken, cap / c.bulk_count[kk][1])
+      o = mi and make_offer(force, tier, mi, cur, {count = c.bulk_count[kk], cap = cap})
+    end
+    add(o)
+  end
+  -- Sonderangebot: ein zufälliges Angebot mit Rabatt auf alle Kosten (alter Preis bleibt für die Anzeige)
+  if #list > 0 and c.sale then
+    local o = list[math.random(#list)]
+    local off = c.sale[1] + math.random() * (c.sale[2] - c.sale[1])
+    o.sale = math.floor(off * 100 + 0.5)
+    o.was = {}
+    for _, cost in pairs(o.costs) do
+      o.was[#o.was + 1] = {name = cost.name, count = cost.count}
+      cost.count = math.max(1, math.floor(cost.count * (1 - o.sale / 100) + 0.5))
+    end
+  end
   return list
 end
 
@@ -633,9 +669,17 @@ function trader.build(player)
   for i, o in pairs(offers_for(st, player.force)) do
     local item = prototypes.item[o.item]
     local quality = prototypes.quality[o.quality]
-    table_.add{type = "label", caption = {"", icon(o.item, o.quality), " ", o.count, " × ",
+    local goods = table_.add{type = "label", caption = {"", icon(o.item, o.quality), " ", o.count, " × ",
       item and item.localised_name or o.item, quality and {"", " (", quality.localised_name, ")"} or ""}}
     local cost = table_.add{type = "flow", direction = "horizontal"}
+    if o.sale then
+      -- Sonderangebot (User, 2026-12-04): goldene Ware, Rabatt vor dem Preis, alter Preis im Tooltip
+      goods.style.font_color = {r = 1, g = 0.8, b = 0.2}
+      local was = {""}
+      for _, w in pairs(o.was or {}) do was[#was + 1] = icon(w.name) .. " " .. w.count .. "  " end
+      cost.add{type = "label", caption = {"nomad-hive.trader-sale", o.sale}, tooltip = {"nomad-hive.trader-sale-was", was},
+        style = "bold_label"}.style.font_color = {r = 1, g = 0.8, b = 0.2}
+    end
     local ok = own ~= nil and not o.sold
     for _, c in pairs(o.costs) do
       local enough = have(inv, c.name) >= c.count

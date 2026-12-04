@@ -10,6 +10,7 @@ local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
+local erm = require("scripts.erm-missions")
 
 local inv = {}
 
@@ -627,6 +628,14 @@ function inv.on_research_finished(event)
   end
 end
 
+-- Test (remote raid_now): Überfall sofort, `race` = Rasse, "hive" oder nil (würfeln).
+function inv.raid_now(force, race)
+  local st = early_state()
+  st.forces[force.index] = st.forces[force.index] or {}
+  st.forces[force.index].next_at = game.tick
+  storage.nh_raid_race_test = race
+end
+
 function inv.early_tick()
   -- Schonfrist vorbei (Einstellung nh-grace-hours): einmal melden
   local grace = config.in_grace()
@@ -651,8 +660,25 @@ function inv.early_tick()
         local surface = planet and game.surfaces[planet]
         if surface and inv.ground_count(force, planet) >= cfg.min_buildings then
           local site = landing_site(force, surface, 12, config.INVASION.pod_distance)
-          if site then
-            local tier = progress.tier(force)
+          local tier = progress.tier(force)
+          local forced = storage.nh_raid_race_test
+          storage.nh_raid_race_test = nil
+          local race = site and (forced ~= nil and (forced ~= "hive" and forced or nil) or (forced == nil and erm.raid_race()))
+          if race and not erm.active(race) then race = nil end
+          if race then
+            -- Fraktions-Überfall (ERM): Trupp der Rasse statt Hive-Kapseln
+            st.next_id = st.next_id + 1
+            local n = erm.RAID.units + erm.RAID.per_tier * tier + 2 * config.opt("strength")
+            local units = erm.raid_spawn(surface, race, tier, site, n)
+            local target = nearest_target(surface, site)
+            st.raids[#st.raids + 1] = {id = st.next_id, force = force.index, surface = surface, at = site,
+              units = units, pods = 1, landed = 1, since = game.tick, race = race, tier = tier,
+              target = erm.send(surface, race, units, target), loot_group = "combat"}
+            fs.count = (fs.count or 0) + 1
+            fs.last = game.tick
+            config.tell(force, {"nomad-hive.erm-raid-" .. race, tostring(#units), gps(site, surface)})
+            force.play_sound{path = "utility/alert_destroyed"}
+          elseif site then
             local theme = pick_theme(tier)
             st.next_id = st.next_id + 1
             local n = math.max(1, math.random(cfg.pods[1], cfg.pods[2]) + math.floor(tier * cfg.pods_per_tier)
@@ -680,8 +706,24 @@ function inv.early_tick()
     elseif r.landed >= r.pods or game.tick > r.since + 2 * 3600 then
       local alive = false
       for _, u in pairs(r.units) do if u.valid then alive = true break end end
+      -- Fraktions-Trupp: Ziel weg → alle aufs nächste; einzelne ohne Befehl (Ziel erreicht, zerstreut) dazu
+      if alive and r.race then
+        local live, idle = {}, {}
+        for _, u in pairs(r.units) do
+          if u.valid then
+            live[#live + 1] = u
+            if not u.commandable.has_command then idle[#idle + 1] = u end
+          end
+        end
+        if not (r.target and r.target.valid) then
+          r.target = erm.send(r.surface, r.race, live, nearest_target(r.surface, live[1].position))
+        elseif #idle > 0 then
+          erm.send(r.surface, r.race, idle, r.target)
+        end
+      end
       if not alive then
         local loot = early_loot(force, r.loot_group)
+        if r.race then for _, it in pairs(erm.raid_loot(r.race, r.tier)) do loot[#loot + 1] = it end end
         lootfly.deliver(r.surface, r.at, nil, nil, loot, ships.is_target_force, {force = force})
         local icons = {""}
         for _, it in pairs(loot) do icons[#icons + 1] = "[item=" .. it.name .. (it.quality and it.quality ~= "normal"

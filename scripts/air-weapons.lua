@@ -217,7 +217,9 @@ local function rearm(s, id, u, a, tick)
     -- Kein Flughafen: stehen bleiben ohne zu kämpfen (keine Munition)
     if not a.parked then
       a.parked = true
-      ent.commandable.set_command{type = defines.command.stop, distraction = defines.distraction.none}
+      local c = {type = defines.command.stop, distraction = defines.distraction.none}
+      ent.commandable.set_command(c)
+      if air.remember then air.remember(ent, c) end  -- eigener Befehl (allies: erm_unit_control-Erkennung)
     end
     return true
   end
@@ -227,8 +229,10 @@ local function rearm(s, id, u, a, tick)
   if dx * dx + dy * dy > A.dock * A.dock then
     if a.flying ~= ap.unit_number or not ent.commandable.has_command then
       a.flying = ap.unit_number
-      ent.commandable.set_command{type = defines.command.go_to_location, destination = ap.position, radius = A.dock - 3,
+      local c = {type = defines.command.go_to_location, destination = ap.position, radius = A.dock - 3,
         distraction = defines.distraction.none}
+      ent.commandable.set_command(c)
+      if air.remember then air.remember(ent, c) end
     end
     return true
   end

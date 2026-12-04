@@ -223,6 +223,9 @@ local config = {
   HUB_TOUGHNESS = {scout = 1, corvette = 1.5, frigate = 2, destroyer = 3, cruiser = 4, mission = 3, station = 3},
   -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
   HIVE_SHIELD_REGEN = 1000000,
+  -- Hive-Entwicklung (scripts/hive-skills.lua): erste Stufe nach `first`, dann alle `every` Minuten (Häufigkeit und
+  -- Zeitraffer gelten); jedes verlorene Hive-Schiff bringt die nächste `defeat` Minuten näher. 27 Stufen ≈ 30 h.
+  HIVE_SKILLS = {first = {45, 75}, every = {55, 85}, defeat = 8},
   -- Zielwerkzeug: Raketen/Kanonen nehmen markierte Ziele immer zuerst, Streufeuer zu diesem Anteil.
   AIM_SPRAY = 0.3,
 
@@ -453,8 +456,9 @@ local config = {
     title = "Händler",
     first = {90, 150}, every = {180, 240}, stay = 60, min_stay = 5 * 3600, warn = 5,
     offers = 6, min_value = 4, max_count = 10, budget = 400, budget_exp = 1.5, markup = 1.6, split_at = 1500,
-    -- Aufbau je Besuch: slots.big große Gebäude + 1 Sonderware + 1 Ausrüstung + 1 Massenware
-    slots = {big = 3}, gear_count = {2, 8},
+    -- Aufbau je Besuch (User, 2026-12-04: „8 Waren pro Besuch mit einem Sale-Angebot“): slots.big große Gebäude +
+    -- slots.special Sonderware + 1 Ausrüstung + 1 Massenware; eine davon ist ein Sonderangebot (sale: Rabatt min–max).
+    slots = {big = 4, special = 2}, gear_count = {2, 8}, sale = {0.3, 0.5},
     -- „Händler fortschicken“: Rückkehr nach so vielen Minuten (User, 2026-12-03: „ungefähr 60 min“)
     recall = {55, 65},
     -- Zusätzlich nach jeder Mission und jedem `outposts_per_visit`. Außenposten (User, 2026-12-04), nach `call_delay` s
@@ -496,8 +500,32 @@ local config = {
       {name = "ncs-jellynut-foundation", count = {100, 200}, weight = 4, min_tier = 5},
       -- Becken (User, 2026-12-03: „voll cool, aber extrem gut – etwas teurer“): weniger Stück, deutlich teurer
       {name = "ncs-lava-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 4},
-      {name = "ncs-ammonia-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 6}
+      {name = "ncs-ammonia-pool", count = {10, 20}, value = 160, hive = 0.25, weight = 4, min_tier = 6},
+      -- ERM (User, 2026-12-04: spielbare ERM-Gebäude/-Einheiten auch beim Händler). Anteil `hive` wird mit dem
+      -- Fraktions-Item (`pay`) statt Hive-Kernen bezahlt; Terraner (erm_terran) ohne eigenes Item → Hive-Beute.
+      {name = "enemy_erm_zerg--controllable--hatchery", count = {1, 1}, value = 6000, hive = 0.4,
+        pay = "enemy_erm_zerg--larva_egg", weight = 4, min_tier = 3},
+      {name = "enemy_erm_zerg--controllable--zergling", count = {10, 20}, value = 60, hive = 0.3,
+        pay = "enemy_erm_zerg--larva_egg", weight = 4, normal = true, min_tier = 1},
+      {name = "enemy_erm_zerg--controllable--hydralisk", count = {5, 10}, value = 150, hive = 0.3,
+        pay = "enemy_erm_zerg--larva_egg", weight = 3, normal = true, min_tier = 2},
+      {name = "enemy_erm_zerg--controllable--ultralisk", count = {1, 3}, value = 900, hive = 0.3,
+        pay = "enemy_erm_zerg--larva_egg", weight = 2, normal = true, min_tier = 5},
+      {name = "enemy_erm_toss--controllable--nexus", count = {1, 1}, value = 6000, hive = 0.4,
+        pay = "enemy_erm_toss--crystal", weight = 4, min_tier = 3},
+      {name = "enemy_erm_toss--controllable--zealot", count = {5, 10}, value = 150, hive = 0.3,
+        pay = "enemy_erm_toss--crystal", weight = 4, normal = true, min_tier = 1},
+      {name = "enemy_erm_toss--controllable--dragoon", count = {3, 6}, value = 250, hive = 0.3,
+        pay = "enemy_erm_toss--crystal", weight = 3, normal = true, min_tier = 2},
+      {name = "enemy_erm_toss--controllable--archon", count = {1, 3}, value = 900, hive = 0.3,
+        pay = "enemy_erm_toss--crystal", weight = 2, normal = true, min_tier = 5},
+      {name = "erm_terran--barrack", count = {1, 1}, value = 3000, weight = 3, min_tier = 2},
+      {name = "erm_terran--bunker-turret--mk1", count = {2, 4}, value = 600, weight = 4, min_tier = 1},
+      {name = "erm_terran--marine--mk1", count = {10, 20}, value = 60, weight = 4, normal = true, min_tier = 1},
+      {name = "erm_terran--siege_tank", count = {2, 3}, value = 800, weight = 2, normal = true, min_tier = 4},
     },
+    -- Rohwert eines Fraktions-Items (Bezahlung der ERM-Sonderware)
+    pay_value = {["enemy_erm_zerg--larva_egg"] = 60, ["enemy_erm_toss--crystal"] = 60, ["enemy_erm_redarmy--organ"] = 60},
     quality = {{"uncommon", 40, -2}, {"rare", 32, 0}, {"epic", 18, 2}, {"legendary", 6, 1.5}},
     qmult = {normal = 1, uncommon = 2.5, rare = 5, epic = 10, legendary = 25},
     core_value = 150, data_value = 120, max_hive = 40, loot_cores = 30,

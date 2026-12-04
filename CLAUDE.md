@@ -1437,4 +1437,61 @@
   Original-Rezepts des Flugzeugs (ally-vehicles.lua original_recipe, nur reine Item-Rezepte, kein Recycling) statt
   Flugzeug + 10 Stahl, dazu MG- und Zweitwaffen-Munition; Zeit max(60, Original + 30) s. Rückfall ohne Rezept: wie
   bisher. Headless: alle 6 nh-aa-* (z. B. Gunship 64 E-Motoren, 200 Stahl, 400 Eisen, 40 Chips, 5 MPs, 5 Raketenwerfer
-  + 20 Magazine + 10 Raketen). Fahrzeuge der Kaserne brauchen weiter das fertige Fahrzeug.
+  + 20 Magazine + 10 Raketen). Fahrzeuge der Kaserne (User: „Auto und Panzer auch") ebenso, Zeit max(40, Original + 20) s.
+
+## Fraktions-Missionen mit ERM (User, 2026-12-04: „ERM als Missionsgegner, Missionen droppen die Beute der Fraktion“, nicht committet)
+- `scripts/erm-missions.lua` (Sitzung claude-8d): optionale Missionsgegner aus Enemy Race Manager. Nur wenn
+  `enemyracemanager` + Rasse aktiv (script.active_mods); ohne ERM gibt es die Arten nicht (headless geprüft).
+- Arten `erm-zerg` (5 Phasen: Nester, Kolonien, Halten, Brutstätten, Lager), `erm-toss` (Pylonen, Kanonen + Lager,
+  Nexus, Lager), `erm-redarmy` (Geschütze, Halten + Lager, Fabriken, Lager). Zufällig mit erm.CHANCE 0,35 statt einer
+  Hive-Mission, per Befehl `/nh-mission erm-zerg` bzw. Remote open_mission("erm-zerg", stufe, planet).
+- Platz ohne Hive: keine Wachstation, statt Basis ein Lager der Rasse unter ihrer Force (`site.foe`, `site.foe_race`),
+  echte ERM-Gebäude `<force>--<name>--<stufe>`, Stufe 1–5 = 1 + Missions-Stufe/2; vor jedem create_entity
+  `skip_roll_quality` (sonst würfelt ERM neu). Pseudo-Eintrag `config.SHIPS["erm-<rasse>"]` (class base, role "erm",
+  mission, foe, loot) – damit greifen Titel, Lagebericht, Fenster und Endbeute ohne Sonderwege.
+- Beute: Fraktions-Items `enemy_erm_zerg--larva_egg`, `enemy_erm_toss--crystal`, `enemy_erm_redarmy--organ` (Phasen +
+  Ende, skaliert wie Hive-Kerne); keine Hive-Grundbeute (MISSION.loot), Bonus-Gebäude bleiben. Die ERM-Forschungen
+  schaltet ERM selbst frei (Bau von Biokammer/EM-Anlage), nicht das Item.
+- Hooks: hive-sites (found/open_at/build_station/build_base/check_destroyed/defend/status), missions (foe-Force,
+  erm.expand für Namen ohne Stufe, Lager als camps, Beute-Faktor, keine Grundbeute), windows/slot-bar (Ziel-Text
+  `<k>-<label>` für alle Ziele mit label, z. B. base-erm). Texte locale/*/erm.cfg.
+- Headless (G:\nh-ermtest, C: war voll): Zerg 5/5 Phasen, 72 Larven-Eier + Bonus bei der Figur; Protoss fertig;
+  ohne ERM normale Missionen. Offen: Wellen erreichten die Figur in 12 s noch nicht (Laufweg), im Spiel ansehen.
+- Gemerkt für später (nur Factorio 2.0): jungle-raiders, robot-enemies als weitere Gegner, sobald es 2.1 gibt.
+- **Steuerung mit ERM** (User, 2026-12-04: „Nomad bleibt versteckt, solange ERM installiert ist, unsere Einheiten an
+  ERM anpassen“): `erm_unit_control` (Pflicht von ERM) steuert jede Einheit, auch unsere (alle Truppen sind type
+  "unit"). Mit ihm ist die Truppen-Leiste versteckt (ally-bar: bar.tick, allies.uc_active). Nomad Hive merkt sich
+  seine eigenen Befehle (allies: order/go → remember → u.sig, Nachladeflüge über air.remember); hat eine Truppe
+  einen fremden Befehl, ist sie übernommen (u.uc): kein Bewachen, Heimholen, keine alten Leisten-Befehle mehr. Neue
+  Truppen bewachen ihre Kaserne, bis der Spieler sie übernimmt. Headless: übernommene Truppe bleibt am Ziel (auch bei
+  Beißern an der Kaserne), nicht übernommene geht heim; ohne ERM unverändert. Nicht in ERMs Armee angemeldet
+  (army_units_register): ERM zählt nur selbst gebaute Einheiten, Anmelden würde seine Bevölkerung verfälschen.
+  Ohne Leiste fehlen Einsteigen/Aussteigen und das Angriffs-Werkzeug (im Spiel prüfen, ob das stört).
+- ally-bar: holds_tool/disarm waren lokale Funktionen nach bar.tick (dort nil) → vorab deklariert.
+- ERM-Mods am 2026-12-04 per Hardlink aus Downloads in den echten Mod-Ordner installiert und aktiviert
+  (Sicherung mod-list.backup-vor-erm-2026-12-04.json); volle Mod-Liste (39) lädt headless.
+- **ERM-Beute und -Händler** (User, 2026-12-04: „Baue das so ein mit dem Loot“): erm.PLAYABLE/erm.extra_loot – beim
+  Öffnen einer Fraktions-Mission (missions.bonus) 2 spielbare Einheiten-Arten der Rasse (je nach Stufe, Menge wächst),
+  dazu das Fabrikgebäude (Zerg Brutstätte, Protoss Nexus) mit 15 % je Stufe, ab Stufe 4 sicher. RedArmy hat keine
+  spielbaren Einheiten → Terraner-Ausrüstung (Marine, Firebat, Bunker, Panzer, Goliath, Kaserne; nur mit erm_terran).
+  Steht im Fenster als Belohnung. Händler: config.TRADER.specials um ERM-Ware ergänzt (Brutstätte, Nexus, Zergling,
+  Hydralisk, Ultralisk, Zealot, Dragoon, Archon, Terraner-Kaserne/Bunker/Marine/Panzer); Feld `pay` = Anteil in
+  Fraktions-Items statt Hive-Beute (TRADER.pay_value 60 je Item). ERM-Items (^enemy_erm_, ^erm_) aus dem normalen
+  Sortiment genommen (ihre Rezepte sind früh frei und fluteten es: 198 Angebote in 80 Besuchen → 38 Sonderware).
+- **Händler: 8 Waren + Sonderangebot** (User, 2026-12-04): TRADER.slots = 4 große Gebäude + 2 Sonderware +
+  1 Ausrüstung + 1 Massenware; fehlende Plätze (früh kaum Gebäude-Rezepte) werden mit Sonderware/Ausrüstung/Massenware
+  aufgefüllt. Ein Angebot je Besuch ist Sonderangebot (TRADER.sale 30–50 % auf alle Kosten, o.sale/o.was): goldener
+  Warenname, „Sonderangebot −X %“ vor dem Preis, alter Preis im Tooltip. Headless 30 Besuche: immer 8 Waren, genau
+  1 Sale. ERM-Items mit `--controllable--` (auch player--controllable--*) ebenfalls aus dem normalen Sortiment.
+- **Fraktions-Überfälle statt ERM auf der Hauptkarte** (User, 2026-12-04: „Fraktionen auf der Hauptkarte ist too
+  much, vielleicht Invasionen von jeder Fraktion“): Nauvis bleibt bei Beißern (ERM-Einstellung nauvis-enemy = enemy),
+  ERMs interplanetare Überfälle (bauten auch Basen) sind in settings-final-fixes.lua fest aus (hidden + forced_value).
+  Stattdessen ist ein Teil der Nomad-Hive-Überfälle (invasions.early_tick) ein Trupp einer ERM-Rasse: erm.RAID
+  (chance 0.4, units 4 + 2 je Fortschritt, Stufe 1 + Fortschritt/2), Meldung erm-raid-<rasse>, abgewehrt →
+  Zufallsbeute + Fraktions-Item (5 + 3 je Fortschritt). Test-Auslöser: remote raid_now(force, race|"hive"|nil).
+  ERM-Einheiten werden einzeln befehligt (erm.order): Gruppen der ERM-Forces blieben headless mit Angriffsbefehl
+  stehen. Gilt auch für die Wellen der Fraktions-Missionen (erm.defend).
+- **Fehler behoben:** ships.is_target_force (und allies ship_force_ok/adopt_one) zählte enemy_erm_* als Spieler-Force
+  → Fraktions-Trupps griffen sich gegenseitig an, ERM-Rassen hätten Hive-Überfälle bekommen. Jetzt sind alle Forces
+  „enemy…“ ausgenommen. Headless: alle drei Rassen laufen zur Basis und zerstören Gebäude, Beute kommt; ohne ERM
+  weiter Hive-Kapseln.

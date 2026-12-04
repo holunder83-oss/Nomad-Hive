@@ -35,7 +35,7 @@ local function mm(ticks) return string.format("%d:%02d", math.floor(ticks / 3600
 -- Ziel-Zeile: Text + Zustand (wie im Missions-Fenster, kompakt).
 local function objective(o, active)
   local key = o.k == "orbit" and (o.station and "orbit-station" or ("orbit-" .. (o.label or "escort")))
-    or ((o.k == "kill" or o.k == "seize") and (o.k .. "-" .. o.label) or o.k)
+    or (o.label and (o.k .. "-" .. o.label) or o.k)
   local text = {"nomad-hive-mobj." .. key}
   local state = ""
   if o.done then

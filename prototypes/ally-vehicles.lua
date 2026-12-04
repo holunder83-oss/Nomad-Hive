@@ -143,9 +143,10 @@ for car_name, car in pairs(data.raw.car) do
     local cat = u.attack_parameters.ammo_category or (u.attack_parameters.ammo_type and u.attack_parameters.ammo_type.category)
     local ammo = ammo_of(cat)
     local ingredients = {{type = "item", name = item.name, amount = 1}, {type = "item", name = "steel-plate", amount = 10}}
-    -- Flugzeuge (User, 2026-12-04: „komisch, dass man schon ein Flugzeug braucht – nimm die Originalteile“): die Zutaten
-    -- des Original-Rezepts statt eines fertigen Flugzeugs (Rückfall: Flugzeug + Stahl, wenn kein reines Item-Rezept da ist).
-    local src = air and original_recipe(item.name)
+    -- Flugzeuge und Fahrzeuge (User, 2026-12-04: „komisch, dass man schon ein Flugzeug braucht – nimm die Originalteile“,
+    -- „Auto und Panzer auch“): die Zutaten des Original-Rezepts statt eines fertigen Fahrzeugs (Rückfall: Fahrzeug +
+    -- Stahl, wenn kein reines Item-Rezept da ist).
+    local src = original_recipe(item.name)
     if src then
       ingredients = {}
       for _, ing in pairs(src.ingredients) do
@@ -170,7 +171,7 @@ for car_name, car in pairs(data.raw.car) do
       icons = icons,
       categories = {air and "nh-ally-airfield" or "nh-ally-training"},
       enabled = false,
-      energy_required = air and math.max(60, (src and src.energy_required or 0) + 30) or 40,
+      energy_required = math.max(air and 60 or 40, (src and src.energy_required or 0) + (air and 30 or 20)),
       ingredients = ingredients,
       results = {{type = "item", name = name, amount = 1}},
       allow_productivity = false,

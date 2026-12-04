@@ -201,7 +201,7 @@ local function objective_line(parent, obj, phase_state, st, site_name)
   local mark_ = row.add{type = "label", caption = done and mark("done") or mark("todo")}
   mark_.style.width = 18
   local key = obj.k == "orbit" and (obj.station and "orbit-station" or ("orbit-" .. (obj.label or "escort")))
-    or ((obj.k == "kill" or obj.k == "seize") and (obj.k .. "-" .. obj.label) or obj.k)
+    or (obj.label and (obj.k .. "-" .. obj.label) or obj.k)
   local text = colored(row, {"nomad-hive-mobj." .. key}, done and C_DIM or nil)
   text.style.width = 230
   if done then
@@ -363,7 +363,9 @@ local function mission_card(parent, player, name, st)
   if pr.type == "kolonie" then
     for _, it in pairs(config.BASE_LOOT) do final[#final + 1] = it end
   else
-    for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
+    if not (def and def.foe) then  -- Fraktions-Missionen (ERM): keine Hive-Grundbeute
+      for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
+    end
     for _, it in pairs(def and def.loot or {}) do final[#final + 1] = it end
     for _, it in pairs(pr and pr.bonus or {}) do final[#final + 1] = it end
   end

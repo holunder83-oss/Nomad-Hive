@@ -30,6 +30,7 @@ local shieldnet = require("scripts.shield-net")
 local trader = require("scripts.trader")
 local start = require("scripts.start")
 local hivelabs = require("scripts.hive-labs")
+local skills = require("scripts.hive-skills")
 combat.on_won = function(force, entry)
   if entry and entry.trader then trader.on_won(force, entry) return end
   sites.on_won(force)
@@ -317,6 +318,17 @@ commands.add_command("nh-mission", {"nomad-hive.command-mission"}, function(comm
   if m then target.print({"nomad-hive.command-mission-ok", config.loc_name(sites.location(m))})
   else target.print({"nomad-hive.command-mission-none"}) end
 end)
+-- /nh-hive-skill [knoten] – Hive entwickelt sofort eine Stufe (Test)
+commands.add_command("nh-hive-skill", {"nomad-hive.command-hive-skill"}, function(command)
+  local player = admin(command)
+  if command.player_index and not player then return end
+  local id = command.parameter
+  if id == "next" or id == "" then id = nil end
+  local n = skills.learn(id)
+  local target = player or game
+  if n then target.print({"nomad-hive.hive-skill-cheat", skills.name_text(n, skills.level(n.id))})
+  else target.print({"nomad-hive.hive-skill-none"}) end
+end)
 commands.add_command("nh-skip", {"nomad-hive.command-skip"}, function(command)
   if admin(command) then threat.skip() end
 end)
@@ -385,6 +397,14 @@ remote.add_interface("nomad-hive", {
   open_mission = function(kind, tier, planet, legs) return sites.open_mission(kind, tier, planet, legs) end,
   open_outpost = function(force, diff, planet) return sites.open_outpost(game.forces[force], diff, planet) end,
   outpost_state = function() return sites.outpost_state() end,
+  -- Test: Hive-Entwicklung (eine Stufe lernen, Stand lesen)
+  hive_skill = function(id) local n = skills.learn(id) return n and n.id end,
+  hive_skills = function()
+    local hive = game.forces[config.FORCE]
+    return {levels = storage.nh_skills and storage.nh_skills.levels, next_at = storage.nh_skills and storage.nh_skills.next_at,
+      cap = shields.capacity(hive), radius = shields.radius(hive), cooldown = skills.cooldown_mult(),
+      ground = hive.get_turret_attack_modifier("gun-turret"), wave = skills.wave_add(), build = skills.build_mult()}
+  end,
   -- Test: Qualität eines Hive-Waffen-Funds würfeln
   roll_hive_quality = function(tier, bonus) return config.hive_weapon_quality(tier, bonus) end,
   -- Test: Tresor auf dem Platz `slot` einnehmen lassen bzw. leeren (Beute in den Hub)
@@ -457,6 +477,8 @@ remote.add_interface("nomad-hive", {
   sat_bomb = function(force, location, x, y) return sats.drop_at(game.forces[force], location, x, y) end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
   -- Spielweise-Einstellung setzen (Tests; andere Mods dürfen nh-* nicht selbst schreiben): set_option("raids", false)
+  -- Test: Überfall sofort (race = zerg/toss/redarmy/"hive", nil = würfeln)
+  raid_now = function(force_name, race) invasions.raid_now(game.forces[force_name or "player"], race) end,
   set_option = function(name, value) settings.global["nh-" .. name] = {value = value} end,
 
   -- Kampf zwischen zwei Plattformen starten.

@@ -8,6 +8,7 @@ local movers = require("scripts.movers")
 local shields = require("scripts.shields")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
+local skills = require("scripts.hive-skills")
 
 local combat = {}
 
@@ -977,6 +978,8 @@ may_fire = function(platform, decided, name, every, surface)
     -- Hive: Arten feuern versetzt (nicht alle in derselben Sekunde).
     g.ready_at = game.tick + math.random(0, math.max(0, math.floor(every / config.FIRE_TICKS) - 1)) * config.FIRE_TICKS
   end
+  -- Hive-Entwicklung „Feuerleitsystem“: Hive-Geschütze laden schneller nach (Salvengröße bleibt).
+  if hive then every = math.max(config.FIRE_TICKS, math.floor(every * skills.cooldown_mult() / config.FIRE_TICKS + 0.5) * config.FIRE_TICKS) end
   g.every = every
   local auto = hive or (g.auto ~= false and combat.auto_unlocked(platform.force))
   d = (game.tick >= g.ready_at and (g.queued or auto)) and true or false
@@ -1295,7 +1298,7 @@ function combat.on_damaged(event)
     if not (event.cause or storage.nh_direct) and event.force and event.force ~= hub.force then
       dmg = shields.absorb_at(hub, dmg)
     end
-    local after = before - dmg * config.HIVE_HUB_DAMAGE / combat.toughness(ships.get(platform))
+    local after = before - dmg * config.HIVE_HUB_DAMAGE / combat.toughness(ships.get(platform)) / skills.hub_armor()
     if after <= 0 then
       after = 1
       storage.nh_hub_down = storage.nh_hub_down or {}
@@ -1386,6 +1389,7 @@ function combat.tick()
             lootfly.send(other.hub, loot, nil, f.side and f.side[other.index])
             end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won" or "nomad-hive.fight-won")
             ships.remove(hive_side)
+            skills.on_defeat()
             if combat.on_won then combat.on_won(other.force, entry) end
           elseif other.force.name ~= config.FORCE and game.tick >= f.starts_at + config.FIRE_TICKS * 3
             and not armed(other) and not force_armed(other.force, f.location) then

@@ -7,6 +7,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local sites = require("scripts.hive-sites")
 local inv = require("scripts.invasions")
+local skills = require("scripts.hive-skills")
 
 local threat = {}
 
@@ -207,7 +208,7 @@ local function idle_tick()
             local age = math.min(cfg.age_max, math.floor((game.tick - st.since) / config.ticks(cfg.age_step)))
             local tier = config.tier(1 + bonus + age)
             local kind = config.resolve(config.TIERS[tier])
-            local prep = config.ticks(rand_minutes(cfg.prep))
+            local prep = math.floor(config.ticks(rand_minutes(cfg.prep)) * skills.build_mult())
             local icfg = config.INVASION
             -- Kolonien und der Gleba-Hive greifen ihren eigenen Planeten an, der Haupt-Hive den mit den meisten Gebäuden.
             local pl = sites.planet_of(parent)
@@ -247,7 +248,7 @@ local function idle_done(t)
   if not st then return end
   st.busy = false
   local bonus = (config.SITES[t.hive] or {}).tier_bonus or 0
-  st.next_at = game.tick + math.floor(config.often(config.ticks(rand_minutes(config.IDLE.pause))) * (1 - config.IDLE.faster * bonus))
+  st.next_at = game.tick + math.floor(config.often(config.ticks(rand_minutes(config.IDLE.pause))) * (1 - config.IDLE.faster * bonus) * skills.build_mult())
 end
 
 -- Alle FIRE_TICKS: Erinnerungen, Ankunft, gemerkte Forschungen nach der Entdeckung.

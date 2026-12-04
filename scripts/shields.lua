@@ -5,6 +5,7 @@
 -- bis er wieder SHIELD_RESTART voll ist. Enterer (Treffer mit Verursacher) gehen am Schild vorbei.
 
 local config = require("scripts.config")
+local skills = require("scripts.hive-skills")
 
 local shields = {}
 
@@ -38,11 +39,14 @@ local function levels(force, prefix)
   return n
 end
 
+-- Die Hive forscht nicht, sie entwickelt sich (scripts/hive-skills.lua).
 function shields.capacity(force)
+  if force.name == config.FORCE then return config.SHIELD_CAP * skills.shield_cap_mult() end
   return config.SHIELD_CAP * (1 + 0.25 * levels(force, "nh-shield-capacity-"))
 end
 
 function shields.radius(force)
+  if force.name == config.FORCE then return config.SHIELD_RADIUS + skills.shield_radius_add() end
   return config.SHIELD_RADIUS + 2 * levels(force, "nh-shield-radius-")
 end
 
@@ -64,7 +68,9 @@ function shields.gen_radius(g)
   return shields.radius(g.entity.force) + qlevel(g.entity) + (g.entity.name == CORE and CORE_RADIUS or 0)
 end
 function shields.overload_limit(g)
-  return g.entity.name == CORE and CORE_OVERLOAD or config.SHIELD_OVERLOAD.limit
+  local limit = g.entity.name == CORE and CORE_OVERLOAD or config.SHIELD_OVERLOAD.limit
+  if g.entity.force.name == config.FORCE then limit = math.min(0.95, limit + skills.overload_add()) end
+  return limit
 end
 
 -- Generatoren einer Flaeche (alle 10 s neu gesucht, Speicher bleibt pro Generator erhalten).
@@ -129,7 +135,7 @@ function shields.charge(platform)
     -- fallen auch die Schilde.
     for _, g in pairs(gens) do
       local cap = shields.gen_capacity(g)
-      if powered(g) then g.buf = math.min(cap, g.buf + config.HIVE_SHIELD_REGEN * config.FIRE_TICKS / 60) end
+      if powered(g) then g.buf = math.min(cap, g.buf + config.HIVE_SHIELD_REGEN * skills.shield_regen_mult() * config.FIRE_TICKS / 60) end
       cool(g, cap)
       try_restart(g, cap)
     end
