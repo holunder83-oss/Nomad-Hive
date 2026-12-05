@@ -269,9 +269,7 @@ function shields.fx_tick(tick)
   end
 end
 
-local function take(surface, force, position, amount, mult, fx_at, fx_delay)
-  local g = cover(surface, force, position)
-  if not g then return amount end
+local function take_on(surface, force, g, position, amount, mult, fx_at, fx_delay)
   local over = overcharged(g)
   local cost = config.SHIELD_JOULES * (mult or 1) * (over and config.SHIELD_OVERCHARGE.cost or 1)
   local absorb = math.min(amount, g.buf / cost)
@@ -293,6 +291,12 @@ local function take(surface, force, position, amount, mult, fx_at, fx_delay)
     shields.overload(surface, g, force)
   end
   return amount - absorb
+end
+
+local function take(surface, force, position, amount, mult, fx_at, fx_delay)
+  local g = cover(surface, force, position)
+  if not g then return amount end
+  return take_on(surface, force, g, position, amount, mult, fx_at, fx_delay)
 end
 
 -- Schildblase (User, 2026-12-03: „irgendwie blocken die Schilde die Kugeln nicht“): Vorher flog jedes Geschoss bis ans
@@ -318,25 +322,33 @@ function shields.intercept(surface, attacker, from, to, projectile, share, speed
   if not amount then return nil end
   amount = amount * (share or 1)
   local to_p = {x = to.x or to[1], y = to.y or to[2]}
-  local g = cover(surface, force, to_p)
-  if not g then return nil end
   local mult = projectile:find("plasma") and config.WEAPONS.plasma_shield or 1
-  local over = overcharged(g) and config.SHIELD_OVERCHARGE.cost or 1
-  if g.buf < amount * config.SHIELD_JOULES * mult * over then return nil end
-  -- Eintritt in den Kreis auf der Linie from → to
-  local c, r = g.entity.position, shields.gen_radius(g)
+  -- Bugfix (User, 2026-12-05: „Schüsse fliegen durchs Schild, sobald es einmal down war“): vorher zählte nur der
+  -- Schild über dem ZIELPUNKT. Lag der daneben (Streuung, Linienschüsse, die weiterfliegen, Lücken nach einem
+  -- Ausfall), flog das Geschoss durch alle Blasen bis ans Gebäude. Jetzt: die erste aktive Blase, die die Flugbahn
+  -- from → to kreuzt, fängt es ab. Reicht ihr Speicher nicht, fängt sie es trotzdem und bricht dabei zusammen.
   local fx, fy = from.x or from[1], from.y or from[2]
   local dx, dy = to_p.x - fx, to_p.y - fy
   local len = math.sqrt(dx * dx + dy * dy)
   if len < 0.01 then return nil end
   dx, dy = dx / len, dy / len
-  local ox, oy = fx - c.x, fy - c.y
-  local b = ox * dx + oy * dy
-  local disc = b * b - (ox * ox + oy * oy - r * r)
-  local t = 0
-  if disc > 0 then t = math.max(0, -b - math.sqrt(disc)) end
+  local g, t
+  for _, cand in pairs(generators(surface)) do
+    if cand.entity.force == force and not cand.failed and cand.buf > 0 and powered(cand) then
+      local c, r = cand.entity.position, shields.gen_radius(cand)
+      local ox, oy = fx - c.x, fy - c.y
+      local b = ox * dx + oy * dy
+      local cc = ox * ox + oy * oy - r * r
+      local disc = b * b - cc
+      if disc >= 0 then
+        local enter = cc <= 0 and 0 or (-b - math.sqrt(disc))
+        if enter >= 0 and enter <= len and (not t or enter < t) then g, t = cand, enter end
+      end
+    end
+  end
+  if not g then return nil end
   local edge = {x = fx + dx * t, y = fy + dy * t}
-  take(surface, force, to_p, amount, mult, edge, math.floor(t / math.max(0.05, speed or 1)))
+  take_on(surface, force, g, edge, amount, mult, edge, math.floor(t / math.max(0.05, speed or 1)))
   -- Kurzer Lichtblitz auf der Blase, für beide Seiten sichtbar
   local hive = force.name == config.FORCE
   return edge
