@@ -158,7 +158,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   zufällige Zahlungsware. Kristalle/Organe verderben nicht mehr (data-final-fixes).
   Schiffe: statt Gebäude „Bergungsgut“ `nh-ship-salvage` (lootfly.expanders): je Stück zufällige Ware aus schon
   freigeschalteten Rezepten in zufälliger Qualität.
-- Wracks (scripts/wrecks.lua, 2026-12-05): besiegtes Hive-Schiff (nicht Händler) wird mit 10 % ein Wrack, nur wenn > 50 % der Gebäude stehen (WRECK.min_standing; Gefechtsleiste „Schiff n % intakt“), explodiert
+- Wracks (scripts/wrecks.lua, 2026-12-05): besiegtes Hive-Schiff (nicht Händler) wird ein Wrack nur, wenn > 50 % der Gebäude stehen (WRECK.min_standing), Chance linear 10 % → 80 % bei ganz heil (config.wreck_chance; Gefechtsleiste „Schiff n % intakt“ + Chance), explodiert
   nach 60 s (User). Raus aus ships.data, Geschütze/Nester disabled_by_script, Wertvolles markiert (gold = Hive-Waffe,
   Qualitäts-Symbol). Wrack-Leiste oben → „Bergen“ → `nh-salvage-tool`; 3 Drohnen parallel. config.WRECK, nh-wrecks,
   Remote wrecks/wreck_mark/wreck_always.
@@ -193,7 +193,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 
 ### Eigene Truppen
 - Kaserne (auch im All: Besatzung 25 → 50 per Forschung, steigt bei T.H.U.D-Landung aus, beim Abheben wieder ein),
-  Soldaten, Drohnen, Fahrzeuge (aus Original-Zutaten), Robot-Army-Droiden, Flughafen (Aircraft, 1 → 5 Flugzeuge,
+  Soldaten, Drohnen, Fahrzeuge (aus Original-Zutaten), Robot-Army-Droiden, Flughafen (Aircraft, 1 → 25 Flugzeuge, 6 Stufen je +4,
   begrenzte Munition, Nachladen + Heilen am Flughafen; Einzel-Anpassungen in ally-vehicles.lua AIR_TWEAKS, z. B.
   Fliegende Festung 500 statt 2000 Wolfram, Leben ×1,25). Kasernen-Upgrades: Tempo, Module, Produktivität, Qualität
   als echte Effekte. Keine Soldaten im All – außer beim Entern: Besatzung (Bodeneinheiten) steigt aus, wehrt ab, steigt
@@ -207,6 +207,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Sieg, Häufigkeit, Stärke, Schonfrist, Beute-Faktor, Truppen-Höchstzahl, Schilde ab Start …), „jeder soll so spielen
   können, wie er will“. Start: Nomad / Vanilla / Kolonisator-Flotte; optional Game Over beim Verlust des Mutterschiffs.
 - T.H.U.D von Anfang an (nh-early-thud). Feste Hub-Leiste im Bildschirm (Deck, Notlandung, Landeplatz, Landen).
+  Schwimmfundament (User 2026-12-05): Forschung nh-thud-pontoons → unser „Landeplatz wählen“ (thud-land.lua pave) legt
+  vor set_landing_site Fundament auf water_tile-Felder (Ammoniak: ice-platform, sonst foundation/landfill); Vorschau-
+  Kachel nh-landing-preview-wet. Thud selbst prüft nur water_tile, hat keine Ereignisse → Thuds Platzwahl/Notlandung ohne.
 
 ### Abhängigkeiten in Nomad
 - Nomad 1.1.4 (2026-12-05, wegen Nomad Hive): Schiffs-Quellen höherer Qualität haben mehr Ergiebigkeit, +30 % pro Stufe

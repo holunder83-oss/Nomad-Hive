@@ -602,6 +602,8 @@ remote.add_interface("nomad-hive", {
   -- Schildzustand einer Plattform (fuer Tests).
   shield_status = function(platform) return shields.status(platform) end,
   shield_gens = function(platform) return shields.generator_list(platform) end,  -- Test: Generatoren einzeln
+  -- Test: Schwimmfundament unter `platform` am Landeplatz `origin` auf `ground` auslegen
+  thud_pave = function(platform, ground, origin) return thudland.pave(platform, ground, origin) end,
 
   -- Kaserne der Hive setzen.
   spawn_barracks = function(surface, position)

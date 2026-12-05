@@ -223,7 +223,8 @@ local function state_caption(info)
   local base = state_base(info)
   if not (info and info.standing and info.starts_in <= 0) then return base end
   local pct = math.floor(info.standing * 100 + 0.5)
-  return {"", base, "  ", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct} or {"nomad-hive.bar-standing", pct}}
+  return {"", base, "  ", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct,
+    math.floor(config.wreck_chance(info.standing) * 100 + 0.5)} or {"nomad-hive.bar-standing", pct}}
 end
 state_base = function(info)
   if not info then return "" end

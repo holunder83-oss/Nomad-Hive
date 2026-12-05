@@ -2,8 +2,8 @@
 -- am Anfang nur 1, mit Forschung verbesserbar“). Läuft in data-final-fixes nach prototypes/ally-vehicles.lua, das aus
 -- jedem Flugzeug (Fahrzeug ohne Kollisionsebene, z. B. Mod „Aircraft“) eine fliegende Truppe nh-aa-<flugzeug> samt
 -- Rezept der Kategorie nh-ally-airfield macht. Gibt es keine Flugzeuge, entsteht auch kein Flughafen.
--- Das Skript (scripts/allies.lua) behandelt den Flughafen wie eine Kaserne mit Kapazität 1 (+1 je Stufe
--- nh-ally-airport-slots-1..4, prototypes/barracks-upgrades.lua).
+-- Das Skript (scripts/allies.lua) behandelt den Flughafen wie eine Kaserne mit Kapazität 1 (+4 je Stufe
+-- nh-ally-airport-slots-1..6 bis 25, prototypes/barracks-upgrades.lua).
 local recipes = NH_AIR_RECIPES or {}
 if #recipes == 0 then return end
 table.sort(recipes, function(a, b) return a.recipe < b.recipe end)

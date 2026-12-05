@@ -71,11 +71,11 @@ end
 allies.level = level
 
 -- Kapazität eines Gebäudes (User, 2026-12-04): Kaserne 25, +5 je Stufe „Kaserne: Kapazität“ (nh-ally-capacity-1..5,
--- höchstens 50); Flughafen 1 Flugzeug, +1 je Stufe „Flughafen: Stellplätze“ (nh-ally-airport-slots-1..4, höchstens 5).
+-- höchstens 50); Flughafen 1 Flugzeug, +4 je Stufe „Flughafen: Stellplätze“ (nh-ally-airport-slots-1..6, höchstens 25).
 local function cap_of(e)
   local c = cfg()
   if e.name == "nh-ally-airport" then
-    return c.airport + level(e.force, "airport-slots", 4)
+    return c.airport + c.airport_step * level(e.force, "airport-slots", c.airport_levels)
   end
   return c.capacity + c.capacity_step * level(e.force, "capacity", 5)
 end

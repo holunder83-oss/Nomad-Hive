@@ -286,14 +286,14 @@ local config = {
     age_max = 3},  -- höchstens +3 Stufen durch das Alter (sonst nach einem Tag nur noch Riesenschiffe),
   -- Eigene Truppen des Spielers (scripts/allies.lua): Einheiten je Kaserne (am Boden aktiv, im All Besatzung)
   -- und je Force, Wachradius um die Kaserne, ab dieser Entfernung (Felder) geht eine Einheit ohne Feind heim.
-  -- capacity/capacity_step: Kaserne 25, +5 je Stufe nh-ally-capacity-n; airport: Flugzeuge je Flughafen (+1 je Stufe
-  -- nh-ally-airport-slots-n).
+  -- capacity/capacity_step: Kaserne 25, +5 je Stufe nh-ally-capacity-n; airport: Flugzeuge je Flughafen (+airport_step je Stufe
+  -- nh-ally-airport-slots-1..airport_levels; User 2026-12-05: höchstens 25).
   -- Schiffsstatus-Sender (scripts/ship-status.lua): virtuelle Signale je Zustand. Symbole statt Buchstaben (User:
   -- „gibt es diese Buchstaben nicht schon mit Bedeutung?“ – Buchstaben sind Standard vieler Gebäude, z. B. A Akku,
   -- L/T/C Bahnhof, X/Y/Z/T Roboterhangar).
   SHIP_STATUS = {signals = {L = "signal-map-marker", S = "signal-star", K = "signal-weapon", E = "signal-skull",
     B = "signal-alarm"}},
-  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, per_force = 300, guard = 80, home_radius = 12, recall = 150,
+  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, airport_step = 4, airport_levels = 6, per_force = 300, guard = 80, home_radius = 12, recall = 150,
     -- Ausfall beim Entern (scripts/allies.lua): Feind-Einheit bis `range` Felder → Besatzung steigt aus; `calm` s
     -- ohne Feind → wieder einsteigen.
     sortie = {range = 80, calm = 5}},
@@ -483,7 +483,10 @@ local config = {
     max_queue = 80, max_marks = 60,
     -- Wrack nur, wenn beim Sieg noch mehr als dieser Anteil der Gebäude steht (User 2026-12-05: „wenn noch mehr als
     -- 50 % aller Gebäude stehen, kann es ein Wrack geben“) – gezielt den Hub knacken lohnt sich
-    min_standing = 0.5},
+    min_standing = 0.5,
+    -- Chance nach Zustand (User 2026-12-05: „prozentbasiert“): knapp über min_standing `chance`, ganz heil
+    -- `chance_max`, dazwischen linear (config.wreck_chance)
+    chance_max = 0.8},
   -- Hive-Labore (scripts/hive-labs.lua, User 2026-12-04): Chance und Anzahl je Basis-Art (Außenposten leicht/mittel/
   -- schwer/boss, Missionen, Kolonien, Mütter), Pakete aller Art in gewürfelter Qualität. amount = je Sorte (× amount_mult,
   -- Biolabor × biolab_mult), kinds = Sorten je Labor. Biolabor: Chance + biolab_late ab biolab_tier.
@@ -866,6 +869,15 @@ function config.tell(target, msg, opts)
       if opts then p.print(msg, opts) else p.print(msg) end
     end
   end
+end
+
+-- Wrack-Chance bei `intact` (Anteil stehender Gebäude, 0..1; nil = unbekannt → Grundchance). 0 bei zu viel Schaden.
+function config.wreck_chance(intact)
+  local c = config.WRECK
+  if not intact then return c.chance end
+  if intact <= c.min_standing then return 0 end
+  local k = (intact - c.min_standing) / (1 - c.min_standing)
+  return c.chance + (c.chance_max - c.chance) * math.min(1, k)
 end
 
 return config

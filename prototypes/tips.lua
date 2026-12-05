@@ -40,6 +40,7 @@ local tips = {
   {"loot-tab", "q3", after(30), "item/nh-ship-salvage", 1},
   {"ground-salvage", "q4", after(150), "entity/nh-salvage-crate", 1},
   {"ship-status", "q5", research("circuit-network"), "item/nh-ship-status", 1},
+  {"thud-pontoons", "k2", research("nh-thud-pontoons"), "item/landfill", 1},
   {"quality", "r", research("quality-module"), "item/nh-shield-generator", 1},
 }
 -- Fraktions-Schiffe nur mit Enemy Race Manager (scripts/faction-ships.lua)

@@ -286,13 +286,61 @@ local function shown(proto, ground)
 end
 
 -- Blaupause des Schiffs in `stack`; liefert die Feld-Box (min/max, snap) oder nil.
+-- ===== Schwimmfundament (Forschung nh-thud-pontoons) =====
+-- User 2026-12-05: „T.H.U.D soll per Forschung auf Flüssigkeiten landen können – Wasser, Ammoniak und Co.“ Thud
+-- verweigert Felder mit der Ebene water_tile. Mit der Forschung wird unter dem gewählten Landeplatz vorher Fundament
+-- ausgelegt (Ammoniak-Meer: Eisplattform, sonst Fundament bzw. Aufschüttung) – das bleibt liegen wie ein Landefeld.
+local PONTOON_TECH = "nh-thud-pontoons"
+local WET_PREVIEW = "nh-landing-preview-wet"
+local function pontoons(force)
+  local t = force.technologies[PONTOON_TECH]
+  return t and t.researched or false
+end
+local function pontoon_tile(name)
+  if name:find("ammonia") and prototypes.tile["ice-platform"] then return "ice-platform" end
+  if prototypes.tile["foundation"] then return "foundation" end
+  return "landfill"
+end
+
+-- Nasse Felder unter dem Schiff am Landeplatz `origin` (wie Thud: auf das 2er-Raster gerundet) befestigen.
+-- Gibt die Zahl der ausgelegten Felder zurück.
+local function pave(platform, ground, origin)
+  local ox, oy = 2 * math.floor(origin.x / 2 + 0.5), 2 * math.floor(origin.y / 2 + 0.5)
+  local sky = platform.surface
+  local wanted = {}
+  local min_x, min_y, max_x, max_y
+  for _, t in pairs(sky.find_tiles_filtered{name = "empty-space", invert = true}) do
+    local x, y = t.position.x + ox, t.position.y + oy
+    wanted[#wanted + 1] = {x, y}
+    min_x, min_y = math.min(min_x or x, x), math.min(min_y or y, y)
+    max_x, max_y = math.max(max_x or x, x), math.max(max_y or y, y)
+  end
+  if not min_x then return 0 end
+  ground.request_to_generate_chunks({(min_x + max_x) / 2, (min_y + max_y) / 2},
+    math.ceil(math.max(max_x - min_x, max_y - min_y) / 64) + 1)
+  ground.force_generate_chunk_requests()
+  local tiles = {}
+  for _, p in pairs(wanted) do
+    local tile = ground.get_tile(p[1], p[2])
+    if tile.valid and tile.collides_with("water_tile") and tile.name ~= "out-of-map"
+      and not tile.collides_with("empty_space") then
+      tiles[#tiles + 1] = {name = pontoon_tile(tile.name), position = p}
+    end
+  end
+  if #tiles > 0 then ground.set_tiles(tiles, true, true, true, true) end
+  return #tiles
+end
+
+land.pave = pave  -- Test (Remote thud_pave)
+
 local function prepare(platform, stack, ground)
   local sky = platform.surface
+  local preview_tile = (pontoons(platform.force) and prototypes.tile[WET_PREVIEW]) and WET_PREVIEW or PREVIEW_TILE
   local min_x, min_y, max_x, max_y
   local tiles = {}
   for _, t in pairs(sky.find_tiles_filtered{name = "empty-space", invert = true}) do
     local p = t.position
-    tiles[#tiles + 1] = {name = PREVIEW_TILE, position = {p.x, p.y}}
+    tiles[#tiles + 1] = {name = preview_tile, position = {p.x, p.y}}
     if not min_x or p.x < min_x then min_x = p.x end
     if not min_y or p.y < min_y then min_y = p.y end
     if not max_x or p.x > max_x then max_x = p.x end
@@ -445,6 +493,10 @@ function land.on_pre_build(event)
     return
   end
   local origin = anchor(pick.box, event.position)
+  if pontoons(pick.platform.force) then
+    local n = pave(pick.platform, pick.ground, origin)
+    if n > 0 then player.print({"nomad-hive.thud-pontoons-laid", n}) end
+  end
   local ok, stored, lines = pcall(remote.call, "thud", "set_landing_site", pick.platform, origin)
   if not ok then
     player.print({"nomad-hive.thud-land-failed", tostring(stored)})

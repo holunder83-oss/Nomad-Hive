@@ -66,8 +66,7 @@ end
 function wrecks.start(platform, force, intact)
   if not (config.opt("wrecks") and platform and platform.valid and force and force.valid) then return false end
   local c = config.WRECK
-  if intact and intact <= c.min_standing and not storage.nh_wreck_always then return false end
-  if math.random() >= c.chance and not storage.nh_wreck_always then return false end  -- Test: Remote wreck_always
+  if math.random() >= config.wreck_chance(intact) and not storage.nh_wreck_always then return false end  -- Test: wreck_always
   ships.data()[platform.index] = nil
   local surface = platform.surface
   local hub = platform.hub
