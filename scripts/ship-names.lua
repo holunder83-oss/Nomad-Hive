@@ -27,8 +27,12 @@ local function alien()
   return a .. sep .. b:sub(1, 1):upper() .. b:sub(2)
 end
 
+-- Fraktions-Schiffe (ERM, scripts/faction-ships.lua) tragen den Namen ihrer Rasse statt der Klasse.
+local FACTION = {zerg = "Zerg-Brutschiff", toss = "Protoss-Träger", redarmy = "Kanonenboot der Roten Armee"}
+
 function names.title(kind)
   local def = config.SHIPS[kind] or {}
+  if def.faction then return FACTION[def.faction] or "Fraktions-Schiff" end
   return CLASS[def.class or ""] or KIND[kind] or "Hive-Schiff"
 end
 

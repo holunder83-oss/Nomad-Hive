@@ -353,7 +353,7 @@ local function trader_kind()
   if kind_cache and config.SHIPS[kind_cache] then return kind_cache end
   local best, size
   for name, def in pairs(config.SHIPS) do
-    if def.class == "cruiser" then
+    if def.class == "cruiser" and not def.faction then
       local e = ships.extent(def)
       if not size or e > size or (e == size and name < best) then best, size = name, e end
     end

@@ -9,6 +9,7 @@ require("prototypes.airport")
 require("prototypes.barracks-upgrades")
 require("prototypes.fire-tools")
 require("prototypes.ammo-shots")
+require("prototypes.faction-gates")  -- Tore der Fraktions-Basen (nur mit ERM)
 
 -- Hive-Wissenschaft (prototypes/hive-science.lua) in jedes Labor, das Weltraum-Wissenschaft annimmt (auch Mod-Labore).
 for _, lab in pairs(data.raw.lab or {}) do

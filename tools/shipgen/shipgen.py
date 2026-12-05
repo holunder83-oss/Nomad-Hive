@@ -1750,10 +1750,20 @@ def main():
         designs[key] = entry
         report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
                       f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
+    # Fraktions-Schiffe (ERM: Zerg, Protoss, Rote Armee), eigener Zufall (Hive-Entwuerfe bleiben gleich)
+    import factiongen
+    fdesigns, frep = factiongen.build(args.seed)
+    designs.update(fdesigns)
+    report += frep
     write_lua(os.path.join(MOD, "scripts", "ship-designs.lua"), designs, args.seed)
     # Basen und Wachstums-Bauteile (basegen.py)
     bases, brep = basegen.build(master, set(designs))
     report += brep
+    # Fraktions-Basen und -Lager (ERM), eigener Zufall
+    import factionbases
+    fbases, fbrep = factionbases.build(args.seed)
+    bases.update(fbases)
+    report += fbrep
     write_lua(os.path.join(MOD, "scripts", "base-designs.lua"), bases, args.seed)
     write_locale({**designs, **bases})
     designs = {**designs, **bases}

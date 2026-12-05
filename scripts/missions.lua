@@ -20,6 +20,7 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local lootfly = require("scripts.loot-fly")
 local erm = require("scripts.erm-missions")
+local factions = require("scripts.faction-ships")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -273,7 +274,12 @@ local function ship_kind(site, list)
   for _, e in ipairs(list) do
     if e == "@station" then return nil end
     local cls = type(e) == "string" and e:match("^class:(.+)$")
-    if e == "@type" and cap < CLASS_INDEX.destroyer then
+    local race = type(e) == "string" and e:match("^faction:(.+)$")
+    if race then
+      -- Fraktions-Schiff (ERM), Klasse nach Missions-Stufe
+      local r = factions.pick(race, cap)
+      if r then return r end
+    elseif e == "@type" and cap < CLASS_INDEX.destroyer then
       -- Fremde Wachstationen sind stark (etwa Kreuzer): früh stattdessen ein Schiff der erlaubten Klasse.
       local r = config.resolve("class:" .. CLASSES[cap])
       if r then return r end
@@ -343,7 +349,7 @@ local function build_camps(parent, site, n)
       local a = a0 + (i - 1) / n * 2 * math.pi
       local d = (site.no_land or 60) + 50
       local at = {x = math.floor(site.base_at.x + math.cos(a) * d), y = math.floor(site.base_at.y + math.sin(a) * d)}
-      local r = erm.build_camp(site, at)
+      local r = factions.build_camp(site, at, missions.sites.lay_base) or erm.build_camp(site, at)
       if r then
         table.insert(site.mission.camps, {x = at.x, y = at.y, r = r, kind = site.base_kind})
         for _, f in pairs(forces()) do
@@ -567,7 +573,8 @@ local function check(parent, site, obj, o, active)
       for _ = 1, count do
         local kind = ship_kind(site, obj.ships)
         local p = kind and ships.spawn(kind, location(parent), nil,
-          {station = true, title = "Wachstation", loot = {}})
+          {station = true, title = factions.title(kind) or "Wachstation", loot = {}})
+        o.platforms = o.platforms or {}  -- Ziel kam erst nach Phasenbeginn dazu (älterer Spielstand)
         if p then o.platforms[#o.platforms + 1] = p end
       end
       if #o.platforms > 0 then

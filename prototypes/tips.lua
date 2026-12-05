@@ -37,6 +37,10 @@ local tips = {
   {"trader", "q", after(90), "item/nh-hive-core", 1},
   {"quality", "r", research("quality-module"), "item/nh-shield-generator", 1},
 }
+-- Fraktions-Schiffe nur mit Enemy Race Manager (scripts/faction-ships.lua)
+if mods["enemyracemanager"] and mods["erm_zerg"] then
+  tips[#tips + 1] = {"faction-ships", "j3", after(150), "entity/enemy_erm_zerg--hatchery--1", 1}
+end
 
 local function icon_of(sprite)
   local kind, name = sprite:match("^(%a+)/(.+)$")

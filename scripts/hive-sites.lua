@@ -17,6 +17,7 @@ local allies = require("scripts.allies")
 local skills = require("scripts.hive-skills")
 local labs = require("scripts.hive-labs")
 local erm = require("scripts.erm-missions")
+local factions = require("scripts.faction-ships")
 skills.ships = ships
 
 local sites = {}
@@ -115,7 +116,8 @@ end
 
 -- Basis-Entwurf `def` bei `at` auf den Boden setzen: Chunks erzeugen, Bäume/Felsen/Klippen räumen, Fundament nur
 -- dort, wo der Boden nicht trägt (Wasser, Lava, Ozean), dann bauen. Auch für Außenposten der Missionen.
-function sites.lay_base(surface, def, at)
+-- `opts` wie bei ships.build (force, level, tier: Fraktions-Basen).
+function sites.lay_base(surface, def, at, opts)
   local clear = ships.extent(def) + 10
   surface.request_to_generate_chunks(at, math.ceil(clear / 32) + 1)
   surface.force_generate_chunk_requests()
@@ -144,9 +146,9 @@ function sites.lay_base(surface, def, at)
     local copy = {}
     for k, v in pairs(def) do copy[k] = v end
     copy.tile_rows, copy.tiles, copy.tile_list = nil, nil, nil
-    ships.build(surface, copy, at)
+    ships.build(surface, copy, at, opts)
   else
-    ships.build(surface, def, at)
+    ships.build(surface, def, at, opts)
   end
 end
 
@@ -174,8 +176,9 @@ local function build_base(parent, site)
     at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
   end
   if site.foe_race then
-    -- Fraktions-Mission (ERM): Lager der Rasse statt Hive-Basis (keine Kasernen, Labore, Fahrzeuge, Wachstum)
-    erm.build(surface, site, at)
+    -- Fraktions-Mission (ERM): Lager der Rasse statt Hive-Basis (keine Kasernen, Labore, Fahrzeuge, Wachstum).
+    -- Generator-Basis (scripts/faction-ships.lua), sonst der Ring zur Laufzeit.
+    if not factions.build_base(surface, site, at, sites.lay_base) then erm.build(surface, site, at) end
     site.base_kind = kind
     return
   end
@@ -1079,15 +1082,17 @@ function sites.open_at(m, tier, chain, kind)
     if planet and planet.surface then delete_site_surface(m, planet.surface) end
     data()[m] = nil
   end
-  -- Fraktions-Mission (ERM): per Befehl gewünscht oder zufällig (erm.CHANCE), nicht für Außenposten
+  -- Fraktions-Mission (ERM): per Befehl gewünscht oder zufällig (Hive und jede Rasse gleich oft, factions.roll)
   if not kind and not storage.nh_base_role then
     local want = storage.nh_mission_want
-    if want and erm.is_kind(want) then kind = want elseif not want then kind = erm.roll() end
+    if want and erm.is_kind(want) then kind = want elseif not want then kind = factions.roll() end
   end
   local site = found(m, nil, "mission", tier, kind and erm.is_kind(kind) and kind or nil)
   if not site then return end
   site.chain = chain
+  -- Fraktions-Außenposten (open_outpost): Schwierigkeit kommt aus der Anforderung
   local op = kind and missions.TYPES[kind] and missions.TYPES[kind].outpost
+    or (kind and erm.is_kind(kind) and storage.nh_outpost_diff) or nil
   site.outpost = op
   missions.start(m, site, kind)
   local def = site.base_kind and config.SHIPS[site.base_kind]
@@ -1205,11 +1210,17 @@ function sites.open_outpost(force, diff, prefer)
   local variants = {}
   for name, t in pairs(missions.TYPES) do if t.outpost == d then variants[#variants + 1] = name end end
   table.sort(variants)
+  -- Gegner-Seite zufällig: Hive oder eine Fraktion (ERM) mit Fraktions-Schiff und -Lager; Bosse bleiben Hive
+  local kind = variants[math.random(#variants)]
+  local foe = d ~= "boss" and factions.roll()
+  if foe then kind = foe end
   storage.nh_base_role = cfg.base_role[d]
   storage.nh_lab_kind = d
-  local ok, site = pcall(sites.open_at, m, tier, nil, variants[math.random(#variants)])
+  storage.nh_outpost_diff = d
+  local ok, site = pcall(sites.open_at, m, tier, nil, kind)
   storage.nh_base_role = nil
   storage.nh_lab_kind = nil
+  storage.nh_outpost_diff = nil
   if not ok then error(site) end
   if not site then return nil, "no-slot" end
   return m, d

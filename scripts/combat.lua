@@ -9,6 +9,7 @@ local shields = require("scripts.shields")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local skills = require("scripts.hive-skills")
+local factions = require("scripts.faction-ships")
 
 local combat = {}
 
@@ -43,7 +44,7 @@ end
 -- Ausdehnung = Chunks, die Fundament haben, dann nur die Randstreifen genau; Ziele = nur Geschütze/Spawner und
 -- Mauern als Liste, „irgendein Gebäude“ wird an einer zufälligen Stelle der Ausdehnung gesucht.
 
-local TURRET_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "unit-spawner"}
+local TURRET_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "unit-spawner", "turret"}
 
 -- Ausdehnung einer Plattform (Felder außer leerem Raum), je Kampf 5 Minuten gemerkt.
 local function box_of(f, platform)
@@ -156,7 +157,7 @@ local function edge(f, platform, x, y, dist)
   else return box.right + dist, y end
 end
 
-local TURRETS = {"ammo-turret", "electric-turret", "artillery-turret"}
+local TURRETS = {"ammo-turret", "electric-turret", "artillery-turret", "turret"}  -- turret: ERM-Geschütze
 
 -- Kann das Schiff noch zurückschießen? (Flammenwerfer zählen nicht, sie wirken im Fernkampf nicht.)
 local function armed(platform)
@@ -327,7 +328,13 @@ local function kind_of(turret)
   local name = turret.name
   local k = kind_cache[name]
   if k then return k end
-  if turret.type == "electric-turret" then
+  if turret.type == "turret" then
+    -- ERM-Geschütz (Fraktions-Schiff): Art aus faction-ships.GUNS
+    local g = factions.gun(turret)
+    local ammo = g and g.ammo and prototypes.item[g.ammo]
+    k = g and g.energy or (ammo and ammo.ammo_category and ammo.ammo_category.name) or "bullet"
+    if not TRACE[k] then k = "bullet" end
+  elseif turret.type == "electric-turret" then
     -- W93-Strahl war wegen „beam“ im Namen ein Tesla – jetzt eigene Arten (User 2026-12-03)
     k = name:find("plasma") and "plasma" or name:find("tesla") and "tesla" or name:find("beam") and "beam"
       or (name:find("tlaser") or name:find("thermal")) and "thermal"
@@ -446,7 +453,7 @@ local function stunned(turret)
 end
 combat.stunned = stunned
 
-local TURRET_SET = {["ammo-turret"] = true, ["electric-turret"] = true, ["fluid-turret"] = true}
+local TURRET_SET = {["ammo-turret"] = true, ["electric-turret"] = true, ["fluid-turret"] = true, turret = true}
 local function stun(e, ticks)
   if not (e.valid and TURRET_SET[e.type] and e.unit_number) then return end
   storage.nh_stun = storage.nh_stun or {}
@@ -469,6 +476,11 @@ local function defense(f, platform)
       local cat = stack.prototype.ammo_category and stack.prototype.ammo_category.name
       if cat == "bullet" and not t.name:find("sniper") then d.pd[#d.pd + 1] = t elseif cat == "shotgun-shell" then d.flak[#d.flak + 1] = t end
     end
+  end
+  -- ERM-Punktabwehr (Sporenkolonie, MG der Roten Armee)
+  for _, t in pairs(platform.surface.find_entities_filtered{type = "turret", force = platform.force}) do
+    local g = factions.gun(t)
+    if g and g.pd and not stunned(t) then d.pd[#d.pd + 1] = t end
   end
   d.pd_chance = math.min(W.pd_max, #d.pd * W.pd_per)
   d.flak_chance = math.min(W.flak_max, #d.flak * W.flak_per)
@@ -748,10 +760,14 @@ local function volley(f, shooter, target)
   local is_hive = shooter.force.name == config.FORCE
   local entry = is_hive and ships.get(shooter)
   local rate = entry and config.SHIPS[entry.kind].fire_rate or 1
-  for _, turret in pairs(shooter.surface.find_entities_filtered{type = "ammo-turret", force = shooter.force}) do
-    local inventory = turret.get_inventory(defines.inventory.turret_ammo)
+  for _, turret in pairs(shooter.surface.find_entities_filtered{type = {"ammo-turret", "turret"},
+    force = shooter.force}) do
+    -- ERM-Geschütze mit Munitions-Art (Sunken Colony, Raketenturm der Roten Armee …): Geschoss der Munition, frei
+    local erm_ammo = turret.type == "turret" and (factions.gun(turret) or {}).ammo
+    local free = is_hive or erm_ammo
+    local inventory = not erm_ammo and turret.type == "ammo-turret" and turret.get_inventory(defines.inventory.turret_ammo)
     local stack = inventory and inventory[1]
-    local shot = stack and stack.valid_for_read and shot_of(stack.name)
+    local shot = erm_ammo and shot_of(erm_ammo) or (stack and stack.valid_for_read and shot_of(stack.name))
     if shot and stunned(turret) then shot = nil end
     -- Abklingzeit je Geschützart für beide Seiten (User, 2026-12-02): eine Salve, dann Nachladen. Die Salve ist
     -- um den Takt größer (Gatling alle 3 s = 3 Magazine), damit die Feuerkraft gleich bleibt.
@@ -765,7 +781,7 @@ local function volley(f, shooter, target)
     end
     if shot and kind_of(turret) == "sniper" then
       -- Scharfschütze: ein Schuss auf ein Geschütz, trifft immer, Schaden nach Stufe (Ziffer im Namen)
-      if not is_hive then
+      if not free then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
       local victim = forced(decided, turret.name, target.surface) or aimed(f, target)
@@ -781,7 +797,7 @@ local function volley(f, shooter, target)
       shot = nil
     end
     if shot and shot.rail and (rate >= 1 or math.random() < rate) then
-      if not is_hive then
+      if not free then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
       for _ = 1, math.max(1, scaled(1, quality_of(turret))) do
@@ -792,7 +808,7 @@ local function volley(f, shooter, target)
     end
     if shot and (rate >= 1 or math.random() < rate) then
       local used = salvo
-      if not is_hive then
+      if not free then
         used = math.min(salvo, stack.count)
         if stack.count > used then stack.count = stack.count - used else stack.clear() end
       end
@@ -1000,14 +1016,18 @@ end
 -- Laser-Salven: alle LASER_EVERY Ticks, kostet Strom aus dem Turm-Speicher (Hive: frei).
 laser_volley = function(f, shooter, target, list, decided)
   local is_hive = shooter.force.name == config.FORCE
-  for _, turret in pairs(shooter.surface.find_entities_filtered{type = "electric-turret", force = shooter.force}) do
+  for _, turret in pairs(shooter.surface.find_entities_filtered{type = {"electric-turret", "turret"},
+    force = shooter.force}) do
+    -- ERM-Geschütze mit Energie-Art (Photonenkanone, Laser der Roten Armee …) feuern wie Elektrotürme, ohne Strom
+    local erm_gun = turret.type == "turret"
+    if erm_gun and not (factions.gun(turret) or {}).energy then goto next_turret end
     if stunned(turret) then goto next_turret end
     if not may_fire(shooter, decided, turret.name, combat.cooldown(turret), target.surface) then goto next_turret end
     -- Ein Blitz je Turm und Salve (trägt den Schaden der ganzen Salve); stärkere Türme laden schneller nach
     -- (combat.cooldown). Kostet LASER_ENERGY aus dem Turm-Speicher.
     -- Puls-Laser: Salvenfeuer, mehrere schwächere Schüsse auf verschiedene Ziele (User 2026-12-03)
     local bolts = kind_of(turret) == "pulse" and W.pulse_shots or 1
-    if not is_hive then
+    if not is_hive and not erm_gun then
       if turret.energy >= config.LASER_ENERGY then turret.energy = turret.energy - config.LASER_ENERGY
       elseif bolts > 0 then bolts = 0 end
     end
@@ -1194,6 +1214,56 @@ local function board(f, victim, def)
       surface.create_entity{name = "explosion", position = pos}
       local soldier = surface.create_entity{name = "nh-soldier", force = hive, position = pos}
       if soldier then attack(soldier, victim.hub) end
+    end
+  end
+end
+
+-- Fraktions-Brut (User, 2026-12-05: „Lass die Gegner ruhig spawnen … à la Space Bugs“, dann: „die Schiffe, die was
+-- spawnen, sollen es auf meiner Seite spawnen“): Alle FACTION_BROOD.every Ticks landen Einheiten der Rasse direkt auf
+-- dem Fundament des Gegners, in der Hälfte zum Fraktions-Schiff (mit Einschlag). Je lebendem Nest/Fabrik per_nest
+-- Einheiten (höchstens wave), dazu was an Deck des Fraktions-Schiffs schon gespawnt ist. Nester zuerst zerstören
+-- stoppt den Nachschub. Flak (Schrot-Türme) schießt einen Teil im Anflug ab.
+local function brood(f, from, victim, def)
+  local cfg = config.FACTION_BROOD
+  local names = {}
+  for _, u in pairs(from.surface.find_entities_filtered{type = "unit", force = from.force, limit = cfg.wave}) do
+    names[#names + 1] = u.name
+    u.destroy()
+  end
+  local nests = from.surface.count_entities_filtered{type = "unit-spawner", force = from.force}
+  for _ = 1, math.min(cfg.wave - #names, nests * cfg.per_nest) do
+    local n = factions.brood_unit(def.faction, def.tier or 1)
+    if n then names[#names + 1] = n end
+  end
+  if #names == 0 then return end
+  local surface = victim.surface
+  local box = box_of(f, victim)
+  if box.right <= box.left then return end
+  -- Landezone: die Hälfte des Schiffs, die zum Fraktions-Schiff zeigt
+  local side = f.side and f.side[victim.index] or "north"
+  local l, r, t, b = box.left, box.right, box.top, box.bottom
+  if side == "north" then b = (t + b) / 2 elseif side == "south" then t = (t + b) / 2
+  elseif side == "west" then r = (l + r) / 2 else l = (l + r) / 2 end
+  local d = defense(f, victim)
+  for _, name in pairs(names) do
+    local cell
+    for _ = 1, 20 do
+      local x, y = math.floor(l + math.random() * (r - l)), math.floor(t + math.random() * (b - t))
+      local tile = surface.get_tile(x, y)
+      if tile.valid and tile.name ~= "empty-space" then cell = {x + 0.5, y + 0.5} break end
+    end
+    local pos = cell and surface.find_non_colliding_position(name, cell, 5, 0.5)
+    if pos and #d.flak > 0 and math.random() < d.flak_chance * W.flak_pods then
+      surface.create_entity{name = "explosion", position = pos}
+      defense_trace(any_valid(d.flak), pos, 8, {r = 1, g = 0.7, b = 0.3, a = 0.9})
+      count("flak")
+    elseif pos then
+      surface.create_entity{name = "explosion", position = pos}
+      local ok, bug = pcall(surface.create_entity, {name = name, force = from.force, position = pos})
+      if ok and bug then
+        attack(bug, victim.hub)
+        count("brood")
+      end
     end
   end
 end
@@ -1396,6 +1466,12 @@ function combat.tick()
             -- Spielerschiff kann nicht mehr zurückschießen: plündern und abziehen statt es zu zerstören.
             plunder(k, f, hive_side, other, entry)
           else
+            -- Fraktions-Schiff: Brut springt rüber (Einstellung Enterer gilt auch hier)
+            if config.SHIPS[entry.kind].faction and other.force.name ~= config.FORCE and config.opt("boarding")
+              and game.tick >= (f.next_brood or 0) then
+              f.next_brood = game.tick + config.FACTION_BROOD.every
+              brood(f, hive_side, other, config.SHIPS[entry.kind])
+            end
             local def = config.SHIPS[entry.kind].boarding
             if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE and config.opt("boarding") then
               f.next_boarding = game.tick + def.every

@@ -126,6 +126,18 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Entfernung, Logik-Anschluss), Live-Sicht + Sektor-Scan, von Hand steuerbar, keine Lebensdauer, über Hive-Orten
   abschießbar, Upgrades (Optik, Antrieb, Scan, Signal, Treibstoff, Clusterbombe einmal je Satellit).
 
+### Fraktionen (ERM: Zerg, Protoss, Rote Armee; 2026-12-05)
+- Generator `tools/shipgen/factiongen.py` (54 Fraktions-Schiffe, Feld `faction`) und `factionbases.py` (Basen s/m/l nach
+  Missions-Stufe 0–2/3–5/6–8 + Lager, role "faction"/"faction-camp"). Echte ERM-Gebäude in Stufe 1, die Mod setzt die
+  Missions-Stufe ein (erm.level) und würfelt Qualität (config.FACTION_QUALITY, Mauern nie).
+- Schiffe: Plattformen der Hive-Force, ERM-Geschütze feuern über faction-ships.GUNS (combat: Typ „turret“). Brut: je
+  lebendem Nest 2 Einheiten alle 10 s, landen direkt auf dem Fundament des Spielers (User: „auf meiner Seite“).
+  Nie in Hive-Angriffen/Händler (config.resolve, trader). Orbit-Ziel in Phase 1 jeder Fraktions-Mission.
+- Missionen und Außenposten (nicht Boss): Hive und jede aktive Rasse gleich oft (factions.roll).
+- Basen mit Mauern; Tore `nh-faction-gate-<rasse>` (prototypes/faction-gates.lua): eigene Kollisionsebene, die alle
+  Bodeneinheiten außer der Rasse bekommen → eigene Truppen laufen durch, Spieler nicht, kein Skript (User: UPS).
+  Zerg: keine Ringmauer, Mauerbögen vor den Kolonie-Nestern.
+
 ### Eigene Truppen
 - Kaserne (auch im All: Besatzung 25 → 50 per Forschung, steigt bei T.H.U.D-Landung aus, beim Abheben wieder ein),
   Soldaten, Drohnen, Fahrzeuge (aus Original-Zutaten), Robot-Army-Droiden, Flughafen (Aircraft, 1 → 5 Flugzeuge,

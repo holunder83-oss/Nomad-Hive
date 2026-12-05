@@ -62,10 +62,31 @@ function ships.blueprint_parts(text)
   return out
 end
 
+-- ERM-Gebäude in der gewünschten Stufe (Entwürfe stehen in Stufe 1); fehlt die Stufe, die nächst niedrigere.
+local function erm_level(name, lvl)
+  local head = name:match("^(enemy_erm_.+%-%-)%d+$")
+  if not head then return name end
+  for l = lvl, 1, -1 do
+    if prototypes.entity[head .. l] then return head .. l end
+  end
+  return name
+end
+
+-- Qualität für Fraktions-Gebäude (User, 2026-12-05: „hie und da Qualitäts-Sachen beim Gegner“): Geschütze und
+-- Nester mit Chance base + per_tier × Stufe, Qualität wie bei Hive-Waffen nach Stufe. Mauern bleiben normal.
+local function erm_quality(name, tier)
+  if not (tier and name:find("^enemy_erm_")) then return nil end
+  local cfg = config.FACTION_QUALITY
+  if math.random() >= cfg.base + cfg.per_tier * tier then return nil end
+  return config.hive_weapon_quality(tier)
+end
+
 -- Aufbau auf eine Flaeche setzen (Hive-Plattform oder Boden einer Hive-Basis), verschoben um `offset`.
-function ships.build(surface, def, offset)
+-- `opts` (optional): force (sonst die Hive), level (ERM-Stufe der Fraktions-Gebäude), tier (Qualitätswurf 0–8).
+function ships.build(surface, def, offset, opts)
   config.unpack(def)
-  local force = hive()
+  opts = opts or {}
+  local force = opts.force or hive()
   local ox, oy = offset and offset.x or 0, offset and offset.y or 0
   local tiles, parts = {}, {}
   if def.blueprint then
@@ -109,9 +130,10 @@ function ships.build(surface, def, offset)
           -- Gebaeude einer optionalen Mod (Heavy Gun, Scattergun, Repair Turret, Shield Generators) fehlt →
           -- Ersatz aus dem Grundspiel/der Hive (`alt`); ohne Ersatz entfaellt es (create_entity scheitert im pcall).
           local name = p.name
+          if opts.level then name = erm_level(name, opts.level) end
           if not prototypes.entity[name] and p.alt then name = p.alt end
           parts[#parts + 1] = {name = name, position = {(p.u or 0) + ox, (p.v or 0) + oy}, direction = p.direction,
-            quality = p.quality, mod = p.mod and name == p.name}
+            quality = p.quality or erm_quality(name, opts.tier), mod = p.mod and name == p.name}
         end
       end
     end
@@ -127,7 +149,11 @@ function ships.build(surface, def, offset)
     end
   end
   local poles, modded = {}, {}
+  local erm_quality = remote.interfaces["enemyracemanager"] and remote.interfaces["enemyracemanager"].skip_roll_quality
   for _, p in pairs(parts) do
+    -- ERM-Gebäude (Fraktions-Schiffe): ERM würfelt sonst die Qualität neu und ersetzt das Gebäude
+    local erm_part = p.name:find("^enemy_erm_")
+    if erm_part and erm_quality then pcall(remote.call, "enemyracemanager", "skip_roll_quality") end
     local ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = p.direction,
       quality = p.quality, force = force, raise_built = false})
     local recipe = ok and e and recipes[tostring(p.position[1]) .. "," .. tostring(p.position[2])]
@@ -214,7 +240,8 @@ function ships.spawn(kind, location, target_force, opts)
   platform.apply_starter_pack()
   platform.space_location = location
   platform.paused = true
-  ships.build(platform.surface, def)
+  -- Fraktions-Schiffe: manche Geschütze/Nester in Qualität (Schiffsstufe 1–5 ≈ Fortschritt 1–8)
+  ships.build(platform.surface, def, nil, def.faction and {tier = math.floor(def.tier * 1.6)} or nil)
   ships.data()[platform.index] = {
     platform = platform, kind = kind, attacker = (def.attacker or opts.station) and not opts.invader, station = opts.station, loot = opts.loot,
     -- Verweildauer nicht durch den Zeitraffer teilen (Kaempfe brauchen echte Zeit). Stationen bleiben.

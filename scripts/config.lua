@@ -198,6 +198,12 @@ local config = {
 
   -- Enterer: Drohnen erscheinen so weit ausserhalb des Spielerschiffs, Angriffsradius um den Hub.
   DRONE_DISTANCE = 25,
+  -- Fraktions-Brut (combat.brood): alle `every` Ticks landen bis zu `wave` Einheiten auf dem Gegner-Schiff,
+  -- `per_nest` je lebendem Nest/Fabrik des Fraktions-Schiffs (dazu, was an dessen Deck schon gespawnt ist).
+  FACTION_BROOD = {every = 10 * 60, wave = 12, per_nest = 2},
+  -- Qualität bei Fraktions-Gebäuden (hive-ships.build): Chance je Geschütz/Nest = base + per_tier × Stufe (0–8),
+  -- Qualität dann wie bei Hive-Waffen (config.hive_weapon_quality) – auf Stufe 8 etwa jedes dritte.
+  FACTION_QUALITY = {base = 0.04, per_tier = 0.035},
   ATTACK_RADIUS = 100,
 
   -- Bewegung im All (Felder pro Tick, Halteabstand vor dem Ziel, Suchradius).
@@ -683,7 +689,8 @@ function config.resolve(entry)
   if not by_class then
     by_class = {}
     for name, def in pairs(config.SHIPS) do
-      if def.class and def.class ~= "base" and def.class ~= "module" then
+      -- Fraktions-Schiffe (ERM) nur über faction-ships.pick, nie als Hive-Schiff einer Klasse
+      if def.class and def.class ~= "base" and def.class ~= "module" and not def.faction then
         by_class[def.class] = by_class[def.class] or {}
         table.insert(by_class[def.class], name)
       end
