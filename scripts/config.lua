@@ -537,6 +537,11 @@ local config = {
     -- Rettung: Hive-Angreifer besiegt, während er ein Zivilschiff angriff → Ladung × Anteil stehender Gebäude, unter
     -- rescue_min nichts (User: „Beute nach Restleben, unter 30 % weniger/keine“).
     rescue_min = 0.3},
+  -- Flottenkämpfe (scripts/fleet.lua, User 2026-12-05): Größe {Schiffe, Gewicht}; ab Klasse heavy_class (4 =
+  -- Zerstörer) heavy_extra mehr, Boss/Missionen extra; Begleiter bis escort_below Klassen kleiner; Abstand zwischen den
+  -- Schiffen gap (Felder, eher groß), mindestens min_gap.
+  FLEET = {size = {{1, 40}, {2, 25}, {3, 17}, {4, 11}, {5, 7}}, heavy_class = 4, heavy_extra = {0, 2},
+    boss_extra = {2, 4}, mission_extra = {0, 2}, escort_below = 2, gap = {10, 70}, min_gap = 6},
   -- Hive-Schwarm (scripts/swarm.lua, Stufe 5): Frist in Stunden (Einstellung nh-swarm-hours), Warnungen (min vorher),
   -- Vorwarnung beim Rufen (s), Einheiten, Abstand zu den Zielen, Angriffsdauer (s), Wartezeit aufs Abheben (s).
   SWARM = {after = 10, warn = {60, 10, 1}, call_delay = {30, 60}, units = 30, ring = {20, 40}, duration = 25,

@@ -6,6 +6,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local sites = require("scripts.hive-sites")
+local fleet = require("scripts.fleet")
 local inv = require("scripts.invasions")
 local skills = require("scripts.hive-skills")
 
@@ -283,7 +284,7 @@ function threat.tick()
       local p = (t.near and platform_near(force, t.near)) or (t.idle and platform_near(force, t.hive))
         or target_platform(force)
       if p then
-        ships.spawn(t.kind, p.space_location.name, force, {})
+        fleet.spawn(t.kind, p.space_location.name, force, {}, {})  -- als Verband (scripts/fleet.lua)
         table.remove(s.threats, i)
         if t.idle then idle_done(t) end
       elseif not t.told_waiting then

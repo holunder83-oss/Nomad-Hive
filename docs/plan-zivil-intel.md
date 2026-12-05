@@ -111,12 +111,12 @@ Stand: scripts/swarm.lua wie unten; Einheiten statt eigener Effekte, Evakuierung
 - Bodenbeute: wird nicht mehr automatisch geborgen, wenn der Schwarm kommt (Einstellung).
 - Ersetzt das heutige automatische Aufräumen (cleanup_tick) bei aktiver Einstellung.
 
-## Stufe 6 – Kolonien stärker – GEBAUT 2026-12-05
+## Stufe 6 – Kolonien stärker – FERTIG (8ef8046)
 
 - Kolonien wachsen über die heutige Grenze hinaus (hive-growth endless + Stufe steigt mit Alter): mehr Abwehr,
   größere Kolonieschiffe, stärkere Invasionen (threat/invasions mit Kolonie-Alter skalieren). /balance danach.
 
-## Danach (Idee des Users 2026-12-05) – Flottenkämpfe
+## Danach (Idee des Users 2026-12-05) – Flottenkämpfe – GEBAUT 2026-12-05 (scripts/fleet.lua)
 
 - Zwei oder mehr Schiffe in einem Kampf, verbunden durch durchsichtige Plattform-Felder → ein Verband.
 - Entschieden (User): **nur Gegner** (Hive/Fraktionen) bilden Verbände. Größe normal 1–5 Schiffe, mehr nur bei

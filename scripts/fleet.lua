@@ -1,0 +1,137 @@
+-- Flottenkämpfe (User 2026-12-05): Gegner (Hive und Fraktionen) kommen als Verband – mehrere Schiffe auf EINER
+-- Plattform, verbunden durch durchsichtige Felder (nh-fleet-link; ohne Verbindung zum Hub fielen Teile ab).
+-- Das erste Schiff steht am echten Hub, jedes weitere bekommt einen Ersatz-Hub (nh-fleet-hub). Größe normal 1–5,
+-- mehr bei schweren Angriffen, Bossen und Missionen. Abstände zufällig, eher groß (Wurzel-Verteilung).
+-- Der Kampf (scripts/combat.lua fleet_tick) zählt jedes Schiff einzeln: fällt ein Hub, ist nur dieses Schiff erledigt
+-- (Beute je Schiff), der Kampf endet mit dem letzten.
+-- entry.fleet = {members = {{kind, at = {x, y}, r, hub (LuaEntity), real = true|nil, down = tick|nil}}}
+
+local config = require("scripts.config")
+local ships = require("scripts.hive-ships")
+local factions = require("scripts.faction-ships")
+
+local fleet = {}
+
+local CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5}
+
+local function weighted(list)
+  local total = 0
+  for _, e in pairs(list) do total = total + e[2] end
+  local r = math.random() * total
+  for _, e in pairs(list) do
+    r = r - e[2]
+    if r <= 0 then return e[1] end
+  end
+  return list[1][1]
+end
+
+-- Wie viele Schiffe? opts: heavy (schwerer Angriff), boss, mission.
+function fleet.size(kind, opts)
+  if not config.opt("fleets") then return 1 end
+  local c = config.FLEET
+  local n = weighted(c.size)
+  local def = config.SHIPS[kind] or {}
+  if opts.heavy or (CLASS_INDEX[def.class or ""] or 0) >= c.heavy_class then
+    n = n + math.random(c.heavy_extra[1], c.heavy_extra[2])
+  end
+  if opts.boss then n = n + math.random(c.boss_extra[1], c.boss_extra[2]) end
+  if opts.mission then n = n + math.random(c.mission_extra[1], c.mission_extra[2]) end
+  return n
+end
+
+-- Begleitschiff zum Hauptschiff `kind`: gleiche oder etwas kleinere Klasse, Fraktionen bleiben unter sich.
+local function escort(kind)
+  local def = config.SHIPS[kind] or {}
+  local top = CLASS_INDEX[def.class or ""] or 2
+  local t = math.random(math.max(1, top - config.FLEET.escort_below), top)
+  if def.faction then return factions.pick(def.faction, t) end
+  return config.resolve(config.TIERS[t])
+end
+
+local function overlaps(placed, at, r)
+  for _, p in pairs(placed) do
+    local need = p.r + r + config.FLEET.min_gap
+    if (p.at.x - at.x) ^ 2 + (p.at.y - at.y) ^ 2 < need * need then return true end
+  end
+  return false
+end
+
+-- Verbindung: zwei Felder breiter Streifen von a nach b, nur über leerem All.
+local function link(surface, a, b)
+  local tiles, seen = {}, {}
+  local dx, dy = b.x - a.x, b.y - a.y
+  local steps = math.ceil(math.max(math.abs(dx), math.abs(dy)))
+  for i = 0, steps do
+    local x, y = math.floor(a.x + dx * i / steps), math.floor(a.y + dy * i / steps)
+    for _, o in pairs{{0, 0}, {1, 0}, {0, 1}, {1, 1}} do
+      local k = (x + o[1]) .. "," .. (y + o[2])
+      if not seen[k] then
+        seen[k] = true
+        if surface.get_tile(x + o[1], y + o[2]).name == "empty-space" then
+          tiles[#tiles + 1] = {name = "nh-fleet-link", position = {x + o[1], y + o[2]}}
+        end
+      end
+    end
+  end
+  if #tiles > 0 then surface.set_tiles(tiles, true, false, true, false) end
+end
+
+-- Weitere `n - 1` Schiffe an die frisch gebaute Plattform hängen.
+function fleet.extend(platform, n)
+  local entry = ships.get(platform)
+  if not (entry and n and n > 1) then return 0 end
+  local surface = platform.surface
+  local main = config.SHIPS[entry.kind]
+  local members = {{kind = entry.kind, at = {x = 0, y = 0}, r = ships.extent(main), hub = platform.hub, real = true}}
+  local c = config.FLEET
+  for _ = 2, n do
+    local kind = escort(entry.kind)
+    local def = kind and config.SHIPS[kind]
+    if def then
+      local r = ships.extent(def)
+      local at, anchor
+      for _ = 1, 30 do
+        anchor = members[math.random(#members)]
+        local a = math.random() * 2 * math.pi
+        -- eher großer Abstand: Wurzel zieht die Zufallszahl nach oben
+        local gap = c.gap[1] + (c.gap[2] - c.gap[1]) * math.sqrt(math.random())
+        local d = anchor.r + r + gap
+        local cand = {x = math.floor(anchor.at.x + math.cos(a) * d), y = math.floor(anchor.at.y + math.sin(a) * d)}
+        if not overlaps(members, cand, r) then at = cand break end
+      end
+      if at then
+        local bopts = {force = platform.force}
+        if def.faction then bopts.tier = math.floor((def.tier or 1) * 1.6) end
+        ships.build(surface, def, at, bopts)
+        local hub = surface.create_entity{name = "nh-fleet-hub", position = at, force = platform.force}
+        link(surface, anchor.at, at)
+        members[#members + 1] = {kind = kind, at = at, r = r, hub = hub}
+      end
+    end
+  end
+  if #members > 1 then entry.fleet = {members = members} end
+  for _, f in pairs(game.forces) do
+    if #f.players > 0 then f.chart_all(surface) end
+  end
+  return #members
+end
+
+-- Wie ships.spawn, aber als Verband. fopts: heavy, boss, mission (Größe), size (fest).
+function fleet.spawn(kind, location, target_force, opts, fopts)
+  local platform = ships.spawn(kind, location, target_force, opts)
+  if platform then
+    local n = (fopts and fopts.size) or fleet.size(kind, fopts or {})
+    if n > 1 then fleet.extend(platform, n) end
+  end
+  return platform
+end
+
+-- Noch kämpfende Schiffe / alle (Gefechtsleiste)
+function fleet.count(entry)
+  if not (entry and entry.fleet) then return nil end
+  local alive = 0
+  for _, m in pairs(entry.fleet.members) do if not m.down then alive = alive + 1 end end
+  return alive, #entry.fleet.members
+end
+
+return fleet

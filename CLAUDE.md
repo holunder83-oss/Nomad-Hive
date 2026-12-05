@@ -223,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0–6 gebaut (5 und 6 warten auf Test im Spiel). Danach: Flottenkämpfe (Abschnitt im Bauplan).
+  des Users vom 2026-12-05). Stufe 0–6 und Flottenkämpfe gebaut (5, 6, Flotten warten auf Test im Spiel). Plan damit abgeschlossen.
 - Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
   ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
   ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
@@ -262,6 +262,15 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Zeitraffer) bis age_max 3, nur lebende Kolonien. Wirkt über sites.bonus (Gegenschlag, Depots), threat.prod_bonus
   (Schiffe, Fertigungspausen), invasions (Wellen/Fahrzeuge) und site.growth.bonus (Wachstum, Meldung colony-stronger).
   Kolonieschiffe je COLONY.ship_grow gegründeten Kolonien eine TIERS-Klasse größer (st.founded_count). Remote colony_age.
+- Flottenkämpfe (scripts/fleet.lua, User 2026-12-05): nur Gegner (Hive/Fraktionen) als Verband auf EINER Plattform;
+  weitere Schiffe per ships.build mit Versatz + Ersatz-Hub `nh-fleet-hub` (simple-entity-with-force, Hub-Bild, 25000 HP),
+  verbunden durch durchsichtige Fundament-Felder `nh-fleet-link` (prototypes/fleet.lua; sonst fielen getrennte Teile
+  ab). Größe config.FLEET.size (1–5, Gewichte), +heavy (ab Zerstörer)/boss/mission; Begleiter bis 2 Klassen kleiner,
+  Fraktionen über factions.pick; Abstand gap 10–70 (Wurzel → eher groß). Genutzt in threat (Angriffe) und missions
+  (Orbit-Ziele mit label; Wachstation allein). combat: Ersatz-Hub-Schaden wie Hive-Hub → storage.nh_fleet_down;
+  fleet_tick: gefallener Hub → Schiff im Umkreis m.r zerlegt, Beute je Schiff (ship_loot), echter Hub wird
+  unverwundbar; Sieg erst mit dem letzten (dann nh_hub_down). Gefechtsleiste „Verband n/m“. Einstellung nh-fleets,
+  Remote spawn_fleet/fleet_status.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

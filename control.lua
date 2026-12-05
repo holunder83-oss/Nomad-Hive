@@ -42,6 +42,7 @@ local civil = require("scripts.civil")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
 local swarm = require("scripts.swarm")
+local fleet = require("scripts.fleet")
 combat.on_wreck = wrecks.start
 civil.on_jobs_changed = function(player) windows.open(player, "missions") end
 sites.on_opened = finds.roll
@@ -635,6 +636,23 @@ remote.add_interface("nomad-hive", {
   -- Stufe 3: Spur von Hand (quelle: civil/radio/wreck/trader/scan/first), Ankunft eines Satelliten simulieren
   intel_add = function(force, source, planet) return intel.add(game.forces[force or "player"], source or "radio", {planet = planet}) end,
   finds = function(parent) return finds.status(parent) end,  -- Stufe 4: Funde eines Platzes
+  -- Flottenkampf testen: Verband aus n Schiffen (Hauptschiff `kind`) an `location`
+  spawn_fleet = function(kind, location, n)
+    local p = ships.spawn(config.resolve(kind or "class:corvette") or kind, location or "nauvis")
+    if p and (n or 3) > 1 then fleet.extend(p, n or 3) end
+    return p and p.index
+  end,
+  fleet_status = function(index)
+    for _, e in pairs(ships.data()) do
+      if e.platform.valid and e.platform.index == index then
+        local out = {}
+        for _, m in pairs(e.fleet and e.fleet.members or {}) do
+          out[#out + 1] = {kind = m.kind, at = m.at, down = m.down, hub = m.hub and m.hub.valid and m.hub.health}
+        end
+        return out
+      end
+    end
+  end,
   swarm_now = function(parent, seconds) return swarm.now(parent, seconds) end,  -- Stufe 5: Schwarm in n s
   swarm_call = function(parent, force) return swarm.call(parent, game.forces[force or "player"]) end,
   swarm_status = function(parent) return swarm.status(parent) end,

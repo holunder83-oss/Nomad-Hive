@@ -21,6 +21,7 @@ local ships = require("scripts.hive-ships")
 local lootfly = require("scripts.loot-fly")
 local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
+local fleet = require("scripts.fleet")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -572,8 +573,11 @@ local function check(parent, site, obj, o, active)
       local count = obj.count or 1
       for _ = 1, count do
         local kind = ship_kind(site, obj.ships)
-        local p = kind and ships.spawn(kind, location(parent), nil,
-          {station = true, title = factions.title(kind) or "Wachstation", loot = {}})
+        -- Begleit-/Alarm-/Flaggschiffe kommen als Verband (scripts/fleet.lua), die Wachstation allein
+        local op = missions.TYPES[m.type] and missions.TYPES[m.type].outpost
+        local p = kind and fleet.spawn(kind, location(parent), nil,
+          {station = true, title = factions.title(kind) or "Wachstation", loot = {}},
+          {size = not obj.label and 1 or nil, mission = true, boss = op == "boss"})
         o.platforms = o.platforms or {}  -- Ziel kam erst nach Phasenbeginn dazu (älterer Spielstand)
         if p then o.platforms[#o.platforms + 1] = p end
       end

@@ -1622,7 +1622,7 @@ function combat.on_damaged(event)
   local all = storage.fights
   if not all or next(all) == nil then return end
   local entity = event.entity
-  if entity and entity.valid and entity.type ~= "space-platform-hub" then
+  if entity and entity.valid and entity.type ~= "space-platform-hub" and entity.name ~= "nh-fleet-hub" then
     shields.on_damaged(event, combat.in_fight)
     return
   end
@@ -1654,8 +1654,14 @@ function combat.on_damaged(event)
       / (hub.force.name == config.FORCE and skills.hub_armor() or 1)
     if after <= 0 then
       after = 1
-      storage.nh_hub_down = storage.nh_hub_down or {}
-      storage.nh_hub_down[platform.index] = true
+      if hub.name == "nh-fleet-hub" then
+        -- Ersatz-Hub eines Verbands (scripts/fleet.lua): nur dieses Schiff fällt (fleet_tick)
+        storage.nh_fleet_down = storage.nh_fleet_down or {}
+        storage.nh_fleet_down[id] = true
+      else
+        storage.nh_hub_down = storage.nh_hub_down or {}
+        storage.nh_hub_down[platform.index] = true
+      end
     end
     hub.health = after
     storage.nh_hub_hp[id] = after
@@ -1663,6 +1669,65 @@ function combat.on_damaged(event)
   end
   -- Spieler-Hub: wie jedes andere Gebäude (Schilde fangen ab)
   shields.on_damaged(event, combat.in_fight)
+end
+
+-- Beute eines Schiffs (Generator-Beute, Hive-Kerne nach Klasse, Kreuzer: Chance auf Hive-Waffe)
+local function ship_loot(kind, entry, other, player_won)
+  local def = config.SHIPS[kind] or {}
+  local loot = {}
+  for _, item in pairs(def.loot or {}) do loot[#loot + 1] = item end
+  local cores = not entry.station and config.CLASS_LOOT[def.class or ""]
+  if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
+  if player_won and not entry.station and def.class == "cruiser" and math.random() < config.HIVE_WEAPON_DROPS.cruiser then
+    local w = config.random_hive_weapon()
+    if w then loot[#loot + 1] = {name = w, count = 1, quality = config.hive_weapon_quality(progress.tier(other.force))} end
+  end
+  return loot
+end
+
+-- Verband (scripts/fleet.lua, User 2026-12-05): ein gefallener Hub erledigt nur sein Schiff – Gebäude im Umkreis
+-- explodieren, Beute fliegt rüber. Erst wenn alle gefallen sind, meldet der echte Hub „besiegt“ (Sieg-Zweig unten).
+-- Der echte Hub bleibt stehen (sonst verschwände die Plattform), wird aber unverwundbar.
+local function fleet_tick(f, hive_side, other, entry)
+  local down = storage.nh_fleet_down or {}
+  local hub_down = storage.nh_hub_down and storage.nh_hub_down[hive_side.index]
+  local player_won = not config.is_ai(other.force)
+  local fell = false
+  for _, m in pairs(entry.fleet.members) do
+    if not m.down then
+      local dead = (m.real and hub_down) or (not m.real and (not (m.hub and m.hub.valid) or down[m.hub.unit_number]))
+      if dead then
+        m.down = game.tick
+        fell = true
+        if m.hub and m.hub.valid then down[m.hub.unit_number] = nil end
+        if player_won then
+          lootfly.send(other.hub, ship_loot(m.kind, entry, other, true), nil, f.side and f.side[other.index])
+        end
+        -- Schiff zerlegen: Gebäude im Umkreis (außer dem echten Hub) gehen hoch
+        local surface = hive_side.surface
+        for _, e in pairs(surface.find_entities_filtered{position = m.at, radius = m.r, force = hive_side.force}) do
+          if e.valid and e.type ~= "space-platform-hub" then
+            if math.random() < 0.25 then surface.create_entity{name = "big-explosion", position = e.position} end
+            e.destroy()
+          end
+        end
+        if m.real and hive_side.hub then hive_side.hub.destructible = false end
+      end
+    end
+  end
+  if not fell then return end
+  local alive, total = 0, #entry.fleet.members
+  for _, m in pairs(entry.fleet.members) do if not m.down then alive = alive + 1 end end
+  if alive > 0 then
+    -- Kampf geht weiter: der echte Hub zählt nicht mehr als „besiegt“
+    if storage.nh_hub_down then storage.nh_hub_down[hive_side.index] = nil end
+    for _, p in pairs(other.force.connected_players) do
+      p.print({"nomad-hive.fleet-ship-down", hive_side.name, alive, total})
+    end
+  else
+    storage.nh_hub_down = storage.nh_hub_down or {}
+    storage.nh_hub_down[hive_side.index] = true
+  end
 end
 
 -- Alle FIRE_TICKS: Angreifer suchen sich Gegner, Salven, Enterer, Sieg/Ende.
@@ -1724,6 +1789,7 @@ function combat.tick()
         local hive_side, other = pair[1], pair[2]
         local entry = ships.get(hive_side)
         if entry and fights()[k] then
+          if entry.fleet then fleet_tick(f, hive_side, other, entry) end
           if ships.expired(entry) then
             -- Zeit abgelaufen: Die Hive zieht auch mitten im Kampf ab (kein endloses Belagern).
             end_fight(k, f, "nomad-hive.fight-withdrew")
@@ -1737,7 +1803,8 @@ function combat.tick()
             local loot = {}
             for _, item in pairs(entry.loot or {}) do loot[#loot + 1] = item end
             -- Zivilschiffe tragen nur ihre Ladung (keine Hive-Kerne, keine Hive-Waffen)
-            if not (entry.civil or entry.bounty) then
+            -- Verband: Beute kam schon je Schiff (fleet_tick)
+            if not (entry.civil or entry.bounty or entry.fleet) then
               for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
               -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
               local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
@@ -1826,6 +1893,18 @@ function combat.fight_info(own, enemy)
   if not (f and own.valid and enemy.valid) then return end
   local info = {starts_in = math.max(0, math.ceil((f.starts_at - game.tick) / 60))}
   local hub = enemy.hub
+  local entry0 = ships.get(enemy)
+  if entry0 and entry0.fleet then
+    -- Verband: Hub des ersten noch kämpfenden Schiffs, dazu „n/m Schiffe“
+    local alive = 0
+    for _, m in pairs(entry0.fleet.members) do
+      if not m.down then
+        alive = alive + 1
+        if alive == 1 and m.hub and m.hub.valid then hub = m.hub end
+      end
+    end
+    info.fleet = {alive, #entry0.fleet.members}
+  end
   if hub and hub.valid then
     info.hub = hub.health / hub.max_health
     if enemy.force.name == config.FORCE then info.hub_shielded = shields.active_count(enemy.surface, enemy.force) end

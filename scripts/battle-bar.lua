@@ -226,7 +226,15 @@ local function state_caption(info)
   return {"", base, "  ", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct,
     math.floor(config.wreck_chance(info.standing) * 100 + 0.5)} or {"nomad-hive.bar-standing", pct}}
 end
+local state_core
 state_base = function(info)
+  local core = state_core(info)
+  if info and info.fleet and info.starts_in <= 0 then
+    return {"", core, "  ", {"nomad-hive.bar-fleet", info.fleet[1], info.fleet[2]}}
+  end
+  return core
+end
+state_core = function(info)
   if not info then return "" end
   if info.starts_in > 0 then return {"nomad-hive.gui-fight-starts", info.starts_in} end
   if info.hub and (info.hub_shielded or 0) > 0 then

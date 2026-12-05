@@ -75,6 +75,7 @@ data:extend{
   flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
   flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
   flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)
+  flag("fleets", "e8"),  -- Gegner kommen als Verband mehrerer Schiffe (scripts/fleet.lua)
   flag("swarm", "e5"),  -- Hive-Schwarm räumt Plätze nach Ablauf (scripts/swarm.lua); aus = stilles Aufräumen
   flag("swarm-salvage", "e6", false),  -- Bodenbeute beim Schwarm trotzdem bergen
   {type = "double-setting", name = "nh-swarm-hours", setting_type = "runtime-global", default_value = 10,
