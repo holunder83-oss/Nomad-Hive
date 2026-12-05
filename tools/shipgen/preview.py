@@ -72,7 +72,7 @@ ships = []
 for key, d in data["designs"].items():
     ents = []
     for e in d["entities"]:
-        w, h = sizes[e["name"]]
+        w, h = sizes.get(e["name"], (3, 3))  # ERM-Gebäude (Fraktionen) stehen nicht in ents: 3 x 3
         if e["direction"] in (4, 12):
             w, h = h, w
         ents.append([e["name"], e["u"] - w / 2, e["v"] - h / 2, w, h])
