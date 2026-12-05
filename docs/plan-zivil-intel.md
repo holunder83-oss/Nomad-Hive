@@ -70,7 +70,7 @@ beim Händler).
 - Weitere Zivil-Arten (später, je nach Lust): Bergungsschiff (kauft Bergungsgut), Forscher (Hive-Daten → Intel),
   Söldner (kämpfen mit), Flüchtlinge (→ Soldaten).
 
-## Stufe 3 – Intel, Pins, Satelliten-Silo überholen – GEBAUT 2026-12-05
+## Stufe 3 – Intel, Pins, Satelliten-Silo überholen – FERTIG
 
 Stand: scripts/intel.lua, Spuren im Silo-Fenster oben (mit Quelle/Stufe), Spurenbuch im Hive-Fenster. Noch nicht:
 „Schwarm rufen“/Restzeit (Stufe 5), Satelliten beim Händler (Rezept gibt es per Forschung).
@@ -87,7 +87,10 @@ Stand: scripts/intel.lua, Spuren im Silo-Fenster oben (mit Quelle/Stufe), Spuren
 - Hive-Kolonien: Entdeckung bleibt (Radar/Satellit, scan_tick).
 - Nachschub Satelliten: Rezept nach Forschung + Händler.
 
-## Stufe 4 – Funde auf Plätzen
+## Stufe 4 – Funde auf Plätzen – GEBAUT 2026-12-05
+
+Stand: scripts/finds.lua, alle sieben Arten, aufgedeckt beim Kartieren, Kartenmarke + Meldung.
+
 
 - Beim Bau eines Platzes zusätzlich 1–3 Funde abseits der Basis (`scripts/finds.lua`), erst beim Scannen/Landen
   gebaut: Dorf (Handel am Boden, manchmal belagert), Absturzstelle (Bergung, Überlebende → Soldaten), Lager/Ruine

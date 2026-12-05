@@ -40,8 +40,10 @@ local lanewin = require("scripts.lane-window")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
 local intel = require("scripts.intel")
+local finds = require("scripts.finds")
 combat.on_wreck = wrecks.start
 civil.on_jobs_changed = function(player) windows.open(player, "missions") end
+sites.on_opened = finds.roll
 wrecks.on_first_salvage = function(force) if force then intel.on_wreck(force) end end
 combat.on_won = function(force, entry, platform)
   if entry and entry.trader then trader.on_won(force, entry) return end
@@ -144,6 +146,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   threat.tick()
   if phase == 120 then
     timed("sites", sites.tick)
+    timed("finds", finds.tick)
     sats.tick()
   end
   if phase == 180 then timed("invasions", invasions.tick) end
@@ -628,6 +631,8 @@ remote.add_interface("nomad-hive", {
   intel = function(force) return storage.nh_intel and storage.nh_intel[game.forces[force or "player"].index] end,
   -- Stufe 3: Spur von Hand (quelle: civil/radio/wreck/trader/scan/first), Ankunft eines Satelliten simulieren
   intel_add = function(force, source, planet) return intel.add(game.forces[force or "player"], source or "radio", {planet = planet}) end,
+  finds = function(parent) return finds.status(parent) end,  -- Stufe 4: Funde eines Platzes
+  find_reveal = function(parent, force) finds.reveal_all(parent, game.forces[force or "player"]) end,
   intel_arrive = function(force, location) return intel.on_arrival(game.forces[force or "player"], location) end,
 
   -- Zustand fuer Tests: Anzahl Kaempfe, Hive-Schiffe, bewegte Einheiten.

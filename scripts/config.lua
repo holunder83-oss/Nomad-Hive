@@ -533,6 +533,15 @@ local config = {
     -- Rettung: Hive-Angreifer besiegt, während er ein Zivilschiff angriff → Ladung × Anteil stehender Gebäude, unter
     -- rescue_min nichts (User: „Beute nach Restleben, unter 30 % weniger/keine“).
     rescue_min = 0.3},
+  -- Funde auf Plätzen (scripts/finds.lua, Stufe 4): Anzahl je Mission, Abstand hinter der Sperrzone (margin + bis
+  -- spread Felder), Arten mit Gewicht. Dorf: Angebote am Markt, Belagerung (Chance, Trupp, Zeit, Ruf bei Rettung).
+  -- Absturz: Überlebende (Soldaten-Items). Lager: Chance auf Wachen. Brutstätte: alle brood_every min ein Geschütz
+  -- mehr bis brood_max. Erz: Radius, Menge je Feld. Funkbake: Figur bis beacon_range Felder → Spur.
+  FINDS = {count = {1, 3}, margin = 60, spread = 140,
+    kinds = {{"village", 20}, {"crash", 20}, {"camp", 20}, {"brood", 12}, {"ore", 14}, {"beacon", 14}, {"smuggler", 10}},
+    village_offers = 4, siege_chance = 0.4, siege_units = 8, siege_time = 5 * 3600, siege_trigger = 120, village_rep = 8,
+    survivors = {3, 8}, camp_guard = 0.5, brood_every = 8, brood_max = 12,
+    ore_radius = 7, ore_amount = {20000, 60000}, beacon_range = 8, land_search = 80},
   -- Spurenbuch (scripts/intel.lua, Stufe 3): Chancen je Quelle, Händlerpreis einer Spur, gemerkte Einträge je Force.
   INTEL = {radio = 0.25, wreck = 0.5, scan = 0.5, trader_price = {name = "nh-hive-data", count = 10}, keep = 30},
   -- Erster Auftrag (Stufe 2, User 2026-12-05: „von Anfang an verfügbar, Belohnung Silo + ein paar Satelliten“):
@@ -858,12 +867,12 @@ end
 -- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
 local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
-  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived"}
+  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived", "find-village-siege"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
   "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
-  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted"}
+  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted", "find-found"}
 local function msg_set(list)
   local exact, prefix = {}, {}
   for _, k in pairs(list) do

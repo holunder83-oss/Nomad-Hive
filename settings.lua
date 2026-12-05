@@ -73,7 +73,8 @@ data:extend{
   flag("trader-hive-weapons", "m"),
   flag("wrecks", "m2"),
   flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
-  flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
+  flag("civil-missions", "e3"),
+  flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
   flag("ground-salvage", "m3"),
   flag("loot-tab", "m4"),  -- Beute ins endlose Beute-Lager statt in den Hub (scripts/loot-tab.lua)  -- zerstörte Hive-Gebäude am Boden hinterlassen Bergungskisten (scripts/salvage.lua)  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
   {type = "double-setting", name = "nh-grace-hours", setting_type = "runtime-global", default_value = 0,

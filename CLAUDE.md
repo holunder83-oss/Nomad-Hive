@@ -223,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0–2 fertig. Stufe 3 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 4.
+  des Users vom 2026-12-05). Stufe 0–3 fertig. Stufe 4 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 5.
 - Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
   ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
   ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
@@ -244,6 +244,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   sofortiger Mission), erster Auftrag (Mission sofort + Bonus-Spur), Funk beim Hive-Abschuss 25 %, Wrack-Logbuch 50 %
   (erstes geborgenes Gebäude, wrecks.on_first_salvage), Händler „Hive-Koordinaten“ 10 Hive-Daten je Besuch, Sektor-Scan
   über einem Planeten ohne Kolonie 50 %. config.INTEL. Remote intel_add/intel_arrive.
+- Stufe 4 Funde (scripts/finds.lua): sites.on_opened → finds.roll würfelt 1–3 Funde je Mission (site.finds, nur Stelle),
+  gebaut erst, wenn eine Spieler-Force den Chunk kartiert (finds.tick alle 5 s; Headless kartiert nicht → Remote
+  find_reveal). Stelle auf festen Boden verschoben (land_search). Dorf (Markt nh-civil, Waren gegen Hive-Kerne/-Daten,
+  Belagerung 40 %: Trupp wartet, bis eine Figur ≤ 120 Felder nah ist, 5 min halten → Ruf +8), Absturzstelle (Bergungsgut
+  + nh-ally-soldier), Lager (Kisten, 50 % Wachen), Brutstätte (Hive-Kaserne + Geschütze, alle 8 min +1, zerstört →
+  Kiste mit Kernen), Erzfeld, Funkbake (Figur ≤ 8 Felder → Spur), Schmuggler (nur bei Ruf < −10, nh-bounty-Wachen).
+  config.FINDS, Einstellung nh-finds, Remote finds/find_reveal.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

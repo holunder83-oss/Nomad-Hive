@@ -1094,6 +1094,8 @@ function sites.open_at(m, tier, chain, kind)
   local site = found(m, nil, "mission", tier, kind and erm.is_kind(kind) and kind or nil)
   if not site then return end
   site.chain = chain
+  -- Funde abseits der Basis (scripts/finds.lua über control.lua, Bauplan Stufe 4)
+  if sites.on_opened then pcall(sites.on_opened, m, site) end
   -- Fraktions-Außenposten (open_outpost): Schwierigkeit kommt aus der Anforderung
   local op = kind and missions.TYPES[kind] and missions.TYPES[kind].outpost
     or (kind and erm.is_kind(kind) and storage.nh_outpost_diff) or nil
