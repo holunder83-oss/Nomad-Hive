@@ -733,7 +733,7 @@ function combat.on_tick(event)
       if tgt == s.pos or (type(tgt) == "userdata") then
         local to = type(tgt) == "userdata" and tgt.position or tgt
         local edge = shields.intercept(s.surface, s.force, s.position, to, name,
-          type(tgt) ~= "userdata" and config.SHIELD_LOOSE_SHARE or 1)
+          type(tgt) ~= "userdata" and config.SHIELD_LOOSE_SHARE or 1, s.speed)
         if edge then
           tgt = edge
           direction_only = false

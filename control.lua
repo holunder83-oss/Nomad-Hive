@@ -123,6 +123,7 @@ script.on_event(defines.events.on_tick, function(event)
   if storage.nh_prof and event.tick % 60 == 30 then timed("movers", movers.on_tick, event) else movers.on_tick(event) end
   lootfly.on_tick(event)
   combat.on_tick(event)
+  shields.fx_tick(event.tick)
   thudland.on_tick()
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)

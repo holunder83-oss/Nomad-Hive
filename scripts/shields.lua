@@ -213,7 +213,44 @@ end
 
 -- `amount` Schaden am Ort abfangen; gibt den Rest zurueck.
 -- `mult`: Schildkosten je Schadenspunkt × mult (Plasma = Schildbrecher).
-local function take(surface, force, position, amount, mult, fx_at)
+-- Einschlag-Bild auf der Blase (Funke + Welle). Mit `delay` erst, wenn das Geschoss ankommt (User, 2026-12-05: „die
+-- Anzeige kommt 2–3 s zu spät“ – der Schild zahlte beim Abschuss, das Geschoss war da noch unterwegs).
+local function hit_fx(surface, g, at)
+  if not (surface.valid and g.entity.valid) then return end
+  surface.create_entity{name = "nh-shield-hit", position = at}
+  -- Treffer-Welle (höchstens eine je Generator alle 6 Ticks, sonst bei Streufeuer zu viele)
+  if (g.ripple_at or 0) <= game.tick then
+    g.ripple_at = game.tick + 6
+    local c = shields.tint_of(g)
+    rendering.draw_animation{animation = "nh-shield-ripple", surface = surface, target = at,
+      animation_frame = 0, animation_speed = 0.5, time_to_live = 24, sprite_width = 3.5, sprite_height = 3.5,
+      render_layer = "air-object", tint = {r = c.r, g = c.g, b = c.b, a = 1}}
+  end
+end
+
+local function queue_fx(surface, g, at, delay)
+  if delay <= 0 then return hit_fx(surface, g, at) end
+  storage.nh_shield_fx = storage.nh_shield_fx or {}
+  local t = game.tick + delay
+  local list = storage.nh_shield_fx[t] or {}
+  list[#list + 1] = {surface = surface, id = g.entity.unit_number, at = at}
+  storage.nh_shield_fx[t] = list
+end
+
+-- Jeden Tick (control.lua): fällige Einschlag-Bilder.
+function shields.fx_tick(tick)
+  local q = storage.nh_shield_fx
+  local list = q and q[tick]
+  if not list then return end
+  q[tick] = nil
+  local gens = data()
+  for _, x in pairs(list) do
+    local g = gens[x.id]
+    if g and g.entity.valid then hit_fx(x.surface, g, x.at) end
+  end
+end
+
+local function take(surface, force, position, amount, mult, fx_at, fx_delay)
   local g = cover(surface, force, position)
   if not g then return amount end
   local cost = config.SHIELD_JOULES * (mult or 1)
@@ -222,15 +259,7 @@ local function take(surface, force, position, amount, mult, fx_at)
   g.heat = (g.heat or 0) + absorb * cost
   local st = stats(surface)
   st.hit_acc = st.hit_acc + absorb * config.SHIELD_JOULES
-  surface.create_entity{name = "nh-shield-hit", position = fx_at or position}
-  -- Treffer-Welle auf der Blase (höchstens eine je Generator alle 6 Ticks, sonst bei Streufeuer zu viele)
-  if (g.ripple_at or 0) <= game.tick then
-    g.ripple_at = game.tick + 6
-    local c = shields.tint_of(g)
-    rendering.draw_animation{animation = "nh-shield-ripple", surface = surface, target = fx_at or position,
-      animation_frame = 0, animation_speed = 0.5, time_to_live = 24, sprite_width = 3.5, sprite_height = 3.5,
-      render_layer = "air-object", tint = {r = c.r, g = c.g, b = c.b, a = 1}}
-  end
+  queue_fx(surface, g, fx_at or position, fx_delay or 0)
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
     g.failed = true
@@ -262,7 +291,7 @@ end
 
 -- `share`: Anteil des Schadens, den der Schild zahlt (Streukugeln/Fehlschüsse ohne festes Ziel hätten oft nichts
 -- getroffen, config.SHIELD_LOOSE_SHARE).
-function shields.intercept(surface, attacker, from, to, projectile, share)
+function shields.intercept(surface, attacker, from, to, projectile, share, speed)
   local platform = surface.platform
   if not (platform and platform.force ~= attacker) then return nil end
   local force = platform.force
@@ -287,7 +316,7 @@ function shields.intercept(surface, attacker, from, to, projectile, share)
   local t = 0
   if disc > 0 then t = math.max(0, -b - math.sqrt(disc)) end
   local edge = {x = fx + dx * t, y = fy + dy * t}
-  take(surface, force, to_p, amount, mult, edge)
+  take(surface, force, to_p, amount, mult, edge, math.floor(t / math.max(0.05, speed or 1)))
   -- Kurzer Lichtblitz auf der Blase, für beide Seiten sichtbar
   local hive = force.name == config.FORCE
   return edge
