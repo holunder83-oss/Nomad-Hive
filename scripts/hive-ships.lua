@@ -28,7 +28,7 @@ ships.TURRET_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artille
 -- Fraktions-Trupps suchten einander als Ziel).
 function ships.is_target_force(force)
   return force.valid and force.name ~= config.FORCE and force.name ~= "neutral" and not force.name:find("^enemy")
-    and force.name ~= config.CIVIL_FORCE
+    and force.name ~= config.CIVIL_FORCE and force.name ~= config.BOUNTY_FORCE
 end
 
 -- Zivilschiff (scripts/civil.lua)?

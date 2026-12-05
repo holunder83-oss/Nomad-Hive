@@ -2,13 +2,20 @@
 -- Nicht jedes Schiff ist feindlich. Zivilschiffe gehören der Force nh-civil (Waffenruhe mit allen Spielern, die Hive
 -- ist ihr Feind), kommen selten an einen Ort mit einem Spielerschiff, melden sich per Funk (Kontakt-Fenster) und
 -- fliegen nach einigen Minuten weiter. Sie kämpfen nur, wenn man sie angreift; Hive-Schiffe greifen sie immer an
--- (combat.tick). Abschuss → ihre Ladung als Beute. Handel, Aufträge und Ruf folgen in Stufe 2.
+-- (combat.tick). Abschuss → ihre Ladung als Beute.
+-- Stufe 2: Zivilschiffe an Planeten mit Hive-Plätzen bieten Aufträge an (Mission + Bezahlung), der erste Auftrag ist
+-- von Anfang an im Hive-Fenster. Ruf (scripts/reputation.lua): Abschuss senkt ihn, Rettung (Hive-Angreifer besiegt,
+-- während er ein Zivilschiff angriff) hebt ihn und bringt einen Teil der Ladung. Schlechter Ruf → Kopfgeldjäger.
 
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local inv = require("scripts.invasions")
 local trader = require("scripts.trader")
+local reputation = require("scripts.reputation")
+local sites = require("scripts.hive-sites")
+local progress = require("scripts.progress")
+local lootfly = require("scripts.loot-fly")
 
 local civil = {}
 
@@ -112,7 +119,8 @@ function civil.spawn(location, kind)
   local stay = minutes(c.stay)
   entry.ends_at = game.tick + stay
   entry.loot = cargo(for_force or forces_at(location)[1] or game.forces.player, kind)
-  st.ships[platform.index] = {platform = platform, kind = kind, location = location, told = {}}
+  st.ships[platform.index] = {platform = platform, kind = kind, location = location, told = {},
+    buildings = platform.surface.count_entities_filtered{force = force}, jobs = civil.make_jobs(location, for_force)}
   for _, f in pairs(forces_at(location)) do
     config.tell(f, {"nomad-hive.civil-arrived", platform.name, config.loc_name(location),
       math.ceil(stay / 3600)}, {sound_path = "utility/new_objective"})
@@ -132,6 +140,137 @@ function civil.spawn_random(location)
   local cls = ({"scout", "corvette", "frigate", "destroyer"})[math.random(4)]
   local kind = config.resolve("class:" .. cls)
   return kind and ships.spawn(kind, location, forces_at(location)[1])
+end
+
+-- ===== Aufträge (Stufe 2) =====
+
+-- Hat `location` Hive-Plätze (Hauptplanet)?
+local function slot_planet(location)
+  for _, m in pairs(config.SLOTS) do if sites.planet_of(m) == location then return true end end
+  return false
+end
+
+-- Aufträge eines Zivilschiffs an `location` (nur an Hauptplaneten). Stufe nach dem besten Fortschritt der Forces dort.
+function civil.make_jobs(location, force)
+  if not slot_planet(location) then return {} end
+  local c = config.CIVIL
+  local here = forces_at(location)
+  local base = progress.max(#here > 0 and here or {force or game.forces.player})
+  local planets = {}
+  for _, m in pairs(config.SLOTS) do planets[sites.planet_of(m)] = true end
+  local others = {}
+  for pl in pairs(planets) do if pl ~= location then others[#others + 1] = pl end end
+  table.sort(others)
+  local jobs = {}
+  for i = 1, math.random(c.jobs[1], c.jobs[2]) do
+    -- meist hier, sonst ein anderer Hauptplanet (wenn man ihn erreicht, sonst fällt open_job auf einen freien Platz)
+    local planet = (i == 1 or #others == 0 or math.random() < 0.5) and location or others[math.random(#others)]
+    local pay = {}
+    for _ = 1, c.pay do
+      for _, it in pairs(cargo(force or game.forces.player, nil)) do pay[#pay + 1] = it end
+    end
+    jobs[#jobs + 1] = {planet = planet, tier = math.max(0, math.min(8, base + math.random(c.tier_spread[1], c.tier_spread[2]))),
+      pay = pay}
+  end
+  return jobs
+end
+
+-- Spurenbuch (Intel, Stufe 3 baut darauf auf): je Force Liste {slot, source, since}.
+local function add_intel(force, slot, source)
+  storage.nh_intel = storage.nh_intel or {}
+  local list = storage.nh_intel[force.index] or {}
+  storage.nh_intel[force.index] = list
+  list[#list + 1] = {slot = slot, source = source, since = game.tick}
+end
+civil.add_intel = add_intel
+
+local function pay_icons(pay)
+  local parts = {""}
+  for i, it in ipairs(pay or {}) do
+    if i <= 6 then
+      parts[#parts + 1] = string.format("[item=%s,quality=%s]×%d ", it.name, it.quality or "normal", it.count)
+    end
+  end
+  return parts
+end
+
+-- Auftrag `i` des Zivilschiffs `index` annehmen.
+function civil.accept(player, index, i)
+  local s = state().ships[index]
+  local job = s and s.jobs and s.jobs[i]
+  if not job or job.taken then return false end
+  local slot, why = sites.open_job(player.force, job.planet, job.tier, job.pay)
+  if not slot then
+    player.print({"nomad-hive.job-no-slot"})
+    return false
+  end
+  job.taken = player.force.index
+  add_intel(player.force, slot, "civil")
+  config.tell(player.force, {"nomad-hive.job-accepted", player.name, s.platform.name,
+    config.loc_name(sites.location(slot)), job.tier}, {sound_path = "utility/new_objective"})
+  return true
+end
+
+-- ===== Erster Auftrag (von Anfang an, ohne Zivilschiff) =====
+
+local function first()
+  storage.nh_first_job = storage.nh_first_job or {}
+  return storage.nh_first_job
+end
+
+local function first_tick()
+  if not config.opt("missions") then return end
+  for _, f in pairs(game.forces) do
+    if ships.is_target_force(f) and #f.players > 0 and not first()[f.index]
+      and game.tick >= config.ticks(config.FIRST_JOB.delay * 3600) then
+      first()[f.index] = {state = "offered"}
+      config.tell(f, {"nomad-hive.first-job-offer"}, {sound_path = "utility/new_objective"})
+    end
+  end
+end
+
+function civil.accept_first(player)
+  local fj = first()[player.force.index]
+  if not fj or fj.state ~= "offered" then return false end
+  local surf = player.surface
+  local planet = (surf.platform and surf.platform.space_location and surf.platform.space_location.name)
+    or (surf.planet and surf.planet.name) or "nauvis"
+  planet = sites.planet_of(planet:gsub("^nh%-hive%-", ""))
+  local reward = {}
+  for _, it in pairs(config.FIRST_JOB.reward) do
+    if prototypes.item[it.name] then reward[#reward + 1] = {name = it.name, count = it.count} end
+  end
+  local slot = sites.open_job(player.force, planet, config.FIRST_JOB.tier, reward)
+  if not slot then
+    player.print({"nomad-hive.job-no-slot"})
+    return false
+  end
+  fj.state, fj.slot = "taken", slot
+  add_intel(player.force, slot, "first")
+  config.tell(player.force, {"nomad-hive.first-job-accepted", config.loc_name(sites.location(slot))},
+    {sound_path = "utility/new_objective"})
+  return true
+end
+
+-- Abschnitt „Aufträge“ im Hive-Fenster (scripts/windows.lua): erster Auftrag, Ruf, angenommene Aufträge.
+function civil.fill_jobs(parent, player)
+  local fj = first()[player.force.index]
+  if fj and fj.state == "offered" then
+    local row = parent.add{type = "flow", direction = "horizontal"}
+    row.style.vertical_align = "center"
+    row.style.horizontal_spacing = 8
+    local l = row.add{type = "label", caption = {"nomad-hive.first-job-text", pay_icons(config.FIRST_JOB.reward)}}
+    l.style.single_line = false
+    l.style.maximal_width = 330
+    row.add{type = "button", style = "green_button", caption = {"nomad-hive.job-accept"}, tags = {nh = "civil_first"}}
+  end
+  parent.add{type = "label", caption = reputation.caption(player.force)}
+  local list = storage.nh_intel and storage.nh_intel[player.force.index] or {}
+  for i = #list, math.max(1, #list - 4), -1 do
+    local e = list[i]
+    parent.add{type = "label", caption = {"nomad-hive.job-intel", config.loc_name(sites.location(e.slot)),
+      {"nomad-hive.job-source-" .. e.source}, math.floor((game.tick - e.since) / 3600)}}
+  end
 end
 
 -- ===== Kontakt-Fenster (Funkspruch) =====
@@ -162,6 +301,29 @@ function civil.open(player, platform)
   if entry and entry.ends_at then
     inner.add{type = "label", caption = {"nomad-hive.civil-stays", math.max(1, math.ceil((entry.ends_at - game.tick) / 3600))}}
   end
+  if s and s.jobs and #s.jobs > 0 then
+    inner.add{type = "label", caption = {"nomad-hive.job-head"}, style = "caption_label"}
+    local free = sites.free_job_slots(player.force) > 0
+    for i, job in ipairs(s.jobs) do
+      local row = inner.add{type = "flow", direction = "horizontal"}
+      row.style.vertical_align = "center"
+      row.style.horizontal_spacing = 8
+      local l = row.add{type = "label", caption = {"nomad-hive.job-line", config.loc_name(job.planet), job.tier,
+        pay_icons(job.pay)}}
+      l.style.single_line = false
+      l.style.maximal_width = 300
+      local push = row.add{type = "empty-widget"}
+      push.style.horizontally_stretchable = true
+      if job.taken then
+        row.add{type = "label", caption = {"nomad-hive.job-taken"}}
+      else
+        row.add{type = "button", style = "green_button", caption = {"nomad-hive.job-accept"}, enabled = free,
+          tooltip = not free and {"nomad-hive.job-no-slot"} or {"nomad-hive.job-accept-tooltip"},
+          tags = {nh = "civil_job", platform = platform.index, job = i}}
+      end
+    end
+  end
+  inner.add{type = "label", caption = reputation.caption(player.force)}
   local note = inner.add{type = "label", caption = {"nomad-hive.civil-peaceful"}}
   note.style.single_line = false
   note.style.font_color = {0.7, 0.7, 0.7}
@@ -173,7 +335,7 @@ function civil.open(player, platform)
   local push = row.add{type = "empty-widget"}
   push.style.horizontally_stretchable = true
   row.add{type = "button", style = "red_button", caption = {"nomad-hive.civil-attack"},
-    tooltip = {"nomad-hive.civil-attack-tooltip"}, tags = {nh = "civil_attack", platform = platform.index}}
+    tooltip = {"nomad-hive.civil-attack-tooltip", config.REPUTATION.kill}, tags = {nh = "civil_attack", platform = platform.index}}
 end
 
 local function platform_by_index(index)
@@ -208,9 +370,25 @@ function civil.on_click(event)
   local el = event.element
   local tags = el and el.valid and el.tags
   local nh = tags and tags.nh
-  if not (nh == "civil_view" or nh == "civil_ignore" or nh == "civil_attack") then return false end
+  if not (nh == "civil_view" or nh == "civil_ignore" or nh == "civil_attack" or nh == "civil_job"
+    or nh == "civil_first") then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
+  if nh == "civil_first" then
+    civil.accept_first(player)
+    if civil.on_jobs_changed then civil.on_jobs_changed(player) end
+    return true
+  end
+  if nh == "civil_job" then
+    local s = state().ships[tags.platform]
+    if civil.accept(player, tags.platform, tags.job) and s and s.platform.valid then
+      for _, p in pairs(player.force.connected_players) do
+        local w = p.gui.screen[WIN]
+        if w and w.tags and w.tags.platform == tags.platform then civil.open(p, s.platform) end
+      end
+    end
+    return true
+  end
   if nh == "civil_ignore" then civil.close(player) return true end
   local enemy = platform_by_index(tags.platform)
   if not (enemy and enemy.valid) then civil.close(player) return true end
@@ -238,6 +416,10 @@ local function watch_fights(index, s)
   for _, f in pairs(combat.list()) do
     local other = (f.a == p and f.b) or (f.b == p and f.a)
     if other and other.valid then
+      if other.force.name == config.FORCE then
+        s.hive_foes = s.hive_foes or {}
+        s.hive_foes[other.index] = true  -- für die Rettung (civil.on_won)
+      end
       if other.force.name == config.FORCE and not s.hive_told then
         s.hive_told = true
         for _, force in pairs(forces_at(s.location)) do
@@ -251,8 +433,124 @@ local function watch_fights(index, s)
   end
 end
 
+-- ===== Rettung, Abschuss, Kopfgeldjäger (Stufe 2) =====
+
+-- Ein besiegtes Schiff (combat.on_won über control.lua). `force` = Sieger, `entry` = Verlierer, `platform` seine
+-- Plattform. Gibt true zurück, wenn hier erledigt (dann keine Hive-Sieg-Folgen).
+function civil.on_won(force, entry, platform)
+  if not entry then return false end
+  if entry.civil then
+    if ships.is_target_force(force) then
+      local v = reputation.add(force, config.REPUTATION.kill)
+      config.tell(force, {"nomad-hive.rep-dropped", -config.REPUTATION.kill, reputation.caption(force)})
+      if v <= config.REPUTATION.bounty_below then config.tell(force, {"nomad-hive.rep-hunted"}) end
+    end
+    return true
+  end
+  if entry.bounty then return true end
+  -- Hive-Schiff besiegt: Zivilschiffe, die es angegriffen hat, sind gerettet
+  if platform and ships.is_target_force(force) then
+    for _, s in pairs(state().ships) do
+      local p = s.platform
+      if p.valid and s.hive_foes and s.hive_foes[platform.index] and not s.rescued then
+        s.rescued = true
+        civil.rescue(force, s)
+      end
+    end
+  end
+  return config.is_ai(force)
+end
+
+function civil.rescue(force, s)
+  local p = s.platform
+  local entry = ships.get(p)
+  local now = p.surface.count_entities_filtered{force = p.force}
+  local share = s.buildings and s.buildings > 0 and math.min(1, now / s.buildings) or 1
+  reputation.add(force, config.REPUTATION.rescue)
+  local items = {}
+  if share >= config.CIVIL.rescue_min and entry then
+    for _, it in pairs(entry.loot or {}) do
+      local n = math.floor(it.count * share + 0.5)
+      if n > 0 then items[#items + 1] = {name = it.name, count = n, quality = it.quality} end
+    end
+    entry.loot = {}  -- die Ladung ist verschenkt (ein späterer Abschuss bringt nichts mehr)
+  end
+  local hub
+  for _, own in pairs(force.get_space_platforms(s.location)) do
+    if own.valid and own.hub then hub = own.hub break end
+  end
+  if hub and #items > 0 then lootfly.send(hub, items) end
+  config.tell(force, {"nomad-hive.civil-rescued", p.name, math.floor(share * 100 + 0.5),
+    #items > 0 and pay_icons(items) or {"nomad-hive.civil-rescued-nothing"}, reputation.caption(force)},
+    {sound_path = "utility/achievement_unlocked"})
+end
+
+local function bounty_force()
+  local b = game.forces[config.BOUNTY_FORCE] or game.create_force(config.BOUNTY_FORCE)
+  for _, name in pairs{config.CIVIL_FORCE, config.FORCE, "enemy"} do
+    local f = game.forces[name]
+    if f then
+      b.set_cease_fire(f, true)
+      f.set_cease_fire(b, true)
+    end
+  end
+  return b
+end
+
+-- Kopfgeldjäger auf `force` hetzen (an ein Schiff im Orbit). Gibt die Plattform zurück.
+function civil.spawn_bounty(force)
+  local loc
+  for _, p in pairs(force.platforms) do
+    local l = p.valid and p.hub and p.space_location and p.space_location.name
+    if l and not l:find("^nh%-hive") then loc = l break end
+  end
+  if not loc then return nil, "no-ship" end
+  local c = config.REPUTATION
+  local tier, cls = progress.tier(force), "class:frigate"
+  for _, b in ipairs(c.bounty_class) do if tier >= b[1] then cls = b[2] end end
+  local kind = config.resolve(cls) or config.resolve("class:frigate")
+  if not kind then return nil, "no-design" end
+  local platform = ships.spawn(kind, loc, nil, {title = "Kopfgeldjäger", force = bounty_force()})
+  if not platform then return nil, "failed" end
+  local entry = ships.get(platform)
+  entry.bounty = true
+  entry.attacker = true
+  entry.only_force = force.index
+  entry.ends_at = game.tick + c.bounty_stay * 3600
+  entry.loot = {}
+  for _ = 1, c.bounty_loot do
+    for _, it in pairs(cargo(force, "salvager")) do entry.loot[#entry.loot + 1] = it end
+  end
+  config.tell(force, {"nomad-hive.bounty-arrived", platform.name, config.loc_name(loc)}, {sound_path = "utility/alert_destroyed"})
+  return platform
+end
+
+local function bounty_tick()
+  storage.nh_bounty_at = storage.nh_bounty_at or {}
+  local at = storage.nh_bounty_at
+  local c = config.REPUTATION
+  for _, f in pairs(game.forces) do
+    if ships.is_target_force(f) and #f.players > 0 then
+      if reputation.get(f) <= c.bounty_below then
+        at[f.index] = at[f.index] or game.tick + minutes(c.bounty_first)
+        if game.tick >= at[f.index] then
+          at[f.index] = game.tick + minutes(c.bounty_every)
+          civil.spawn_bounty(f)
+        end
+      else
+        at[f.index] = nil
+      end
+    end
+  end
+end
+
 function civil.tick()
   local st = state()
+  first_tick()
+  if game.tick % 3600 < 60 then
+    reputation.tick()
+    bounty_tick()
+  end
   for index, s in pairs(st.ships) do
     local p = s.platform
     if not (p and p.valid) then
@@ -283,7 +581,8 @@ function civil.status()
     if s.platform.valid then
       local e = ships.get(s.platform)
       out.ships[#out.ships + 1] = {name = s.platform.name, kind = s.kind, location = s.location,
-        fighting = combat.in_fight(s.platform), leaves_in = e and e.ends_at and e.ends_at - game.tick, loot = e and e.loot}
+        fighting = combat.in_fight(s.platform), leaves_in = e and e.ends_at and e.ends_at - game.tick, loot = e and e.loot,
+        jobs = s.jobs, rescued = s.rescued, index = s.platform.index}
     end
   end
   return out

@@ -223,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0 fertig. Stufe 1 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 2.
+  des Users vom 2026-12-05). Stufe 0+1 fertig. Stufe 2 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 3.
 - Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
   ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
   ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
@@ -231,6 +231,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Angreifen), Notruf bei Hive-Angriff, Kampf-Fenster listet Zivile. Einstellung nh-civil-ships, CIVIL in config.
   Remote spawn_civil/spawn_random/civil_status, Hive-Fenster-Knöpfe „Zufälliges Schiff“/„Zivilschiff“.
   Entwürfe noch Platzhalter (class scout/corvette) → Generator-Sitzung um Rolle „civil“ bitten.
+- Stufe 2: Aufträge (civil.make_jobs an Planeten mit Plätzen, Funk-Fenster „Annehmen“ → sites.open_job, Bezahlung als
+  site.extra_loot in missions.finish), erster Auftrag im Hive-Fenster (Abschnitt „Aufträge“, FIRST_JOB: Silo + 3
+  Satelliten), storage.nh_intel (Spurenbuch, Grundlage Stufe 3). Einstellung nh-civil-missions: an = mission_tick öffnet
+  nichts mehr von selbst. Ruf scripts/reputation.lua (REPUTATION: Abschuss −30, Rettung +15, erholt sich 6/h,
+  Händlerpreise ×, Anzeige Händler/Funk/Hive-Fenster). Rettung: Hive-Schiff besiegt, das ein Zivilschiff angriff
+  (s.hive_foes) → Ladung × stehender Anteil (ab 30 %). Kopfgeldjäger: Force nh-bounty, entry.bounty/only_force, ab Ruf
+  ≤ −40 alle 30–50 min, Klasse nach Fortschritt, nur Hive-Force entert. Remote rep/spawn_bounty/accept_job/accept_first/intel.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

@@ -1675,6 +1675,7 @@ function combat.tick()
     elseif entry.attacker and location(hp) then
       for _, force in pairs(game.forces) do
         if ships.is_target_force(force) and not force.get_cease_fire(hp.force)
+          and not (entry.only_force and entry.only_force ~= force.index)  -- Kopfgeldjäger: nur ihr Ziel
           and not (entry.spare and (entry.spare[force.name] or 0) > game.tick) then
           for _, p in pairs(force.get_space_platforms(hp.space_location)) do
             if p.valid and p.hub then combat.engage(hp, p, config.WARNING_TICKS) end
@@ -1736,7 +1737,7 @@ function combat.tick()
             local loot = {}
             for _, item in pairs(entry.loot or {}) do loot[#loot + 1] = item end
             -- Zivilschiffe tragen nur ihre Ladung (keine Hive-Kerne, keine Hive-Waffen)
-            if not entry.civil then
+            if not (entry.civil or entry.bounty) then
               for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
               -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
               local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
@@ -1755,9 +1756,10 @@ function combat.tick()
             -- Wrack nur, wenn noch mehr als WRECK.min_standing der Gebäude stehen (User 2026-12-05)
             local intact = standing(f, hive_side)
             end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won"
-              or entry.civil and "nomad-hive.civil-fight-won" or "nomad-hive.fight-won")
+              or entry.civil and "nomad-hive.civil-fight-won" or entry.bounty and "nomad-hive.bounty-fight-won"
+              or "nomad-hive.fight-won")
             -- Wrack zum Ausschlachten (scripts/wrecks.lua über combat.on_wreck, Händler/Zivile ausgenommen)
-            if entry.trader or entry.civil or not player_won
+            if entry.trader or entry.civil or entry.bounty or not player_won
               or not (combat.on_wreck and combat.on_wreck(hive_side, other.force, intact)) then
               ships.remove(hive_side)
             end
@@ -1781,8 +1783,8 @@ function combat.tick()
             end
             local def = config.SHIPS[entry.kind].boarding
             -- Enterer nur von der Hive (Zivilschiffe entern nicht; die Hive entert keine Zivilschiffe)
-            if def and game.tick >= f.next_boarding and not config.is_ai(other.force) and not entry.civil
-              and config.opt("boarding") then
+            if def and game.tick >= f.next_boarding and not config.is_ai(other.force)
+              and hive_side.force.name == config.FORCE and config.opt("boarding") then
               f.next_boarding = game.tick + def.every
               f.hangar_alive = hive_side.surface.count_entities_filtered{name = "nh-hangar"} > 0
               board(f, other, def)

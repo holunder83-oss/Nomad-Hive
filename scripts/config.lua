@@ -3,6 +3,8 @@ local config = {
   FORCE = "nomad-hive",
   -- Zivilschiffe (scripts/civil.lua, Bauplan Stufe 1): eigene Force mit Waffenruhe zu allen Spielern, Hive feindlich.
   CIVIL_FORCE = "nh-civil",
+  -- Kopfgeldjäger (Bauplan Stufe 2): eigene Force, jagen Forces mit schlechtem Ruf bei Zivilen.
+  BOUNTY_FORCE = "nh-bounty",
 
   -- Kleiner Kampf am Start: so lange nach dem ersten bewaffneten Schiff im Orbit kommt der Spaeher.
   START_DELAY = 3 * 60 * 60,
@@ -524,7 +526,22 @@ local config = {
   CIVIL = {first = {15, 25}, every = {20, 40}, stay = {5, 10}, max = 1,
     classes = {"class:scout", "class:corvette"},
     kinds = {"freighter", "liner", "explorer", "salvager"},
-    cargo = {kinds = {2, 4}, stack_part = {0.2, 0.6}}},
+    cargo = {kinds = {2, 4}, stack_part = {0.2, 0.6}},
+    -- Aufträge (Stufe 2): an Planeten mit Hive-Plätzen bietet ein Zivilschiff `jobs` Aufträge an; Stufe = Fortschritt
+    -- + tier_spread; Bezahlung = Ladung-Würfe (`pay` Würfe), kommt zur Missions-Beute dazu.
+    jobs = {1, 3}, tier_spread = {-1, 1}, pay = 2,
+    -- Rettung: Hive-Angreifer besiegt, während er ein Zivilschiff angriff → Ladung × Anteil stehender Gebäude, unter
+    -- rescue_min nichts (User: „Beute nach Restleben, unter 30 % weniger/keine“).
+    rescue_min = 0.3},
+  -- Erster Auftrag (Stufe 2, User 2026-12-05: „von Anfang an verfügbar, Belohnung Silo + ein paar Satelliten“):
+  -- erscheint `delay` Minuten nach Spielbeginn im Hive-Fenster, Mission Stufe `tier` auf dem Planeten des Spielers.
+  FIRST_JOB = {delay = 3, tier = 0, reward = {{name = "nh-satellite-launcher", count = 1}, {name = "nh-recon-satellite", count = 3}}},
+  -- Ruf bei Zivilen (scripts/reputation.lua): −100 … +100. kill/rescue je Schiff, recover_per_hour Richtung 0.
+  -- Händlerpreise: bei −100 × (1 + price_bad), bei +100 × (1 − price_good). Ab bounty_below Kopfgeldjäger alle
+  -- bounty_every Minuten (Zeitraffer gilt), Klasse nach Fortschritt (bounty_class: ab Stufe), bleiben bounty_stay min.
+  REPUTATION = {min = -100, max = 100, kill = -30, rescue = 15, recover_per_hour = 6, bounty_below = -40,
+    price_bad = 0.5, price_good = 0.1, bounty_every = {30, 50}, bounty_first = {5, 10}, bounty_stay = 20,
+    bounty_class = {{0, "class:frigate"}, {3, "class:destroyer"}, {6, "class:cruiser"}}, bounty_loot = 3},
   TRADER = {
     title = "Händler",
     first = {90, 150}, every = {180, 240}, stay = 60, min_stay = 5 * 3600, warn = 5,
@@ -839,7 +856,7 @@ end
 -- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
 local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
-  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack"}
+  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
@@ -885,7 +902,8 @@ end
 
 -- Vom Skript gesteuerte Seite im Schiffskampf (Hive oder Zivil): feuert von selbst, Munition frei, Hub als Ziel.
 function config.is_ai(force)
-  return force and (force.name == config.FORCE or force.name == config.CIVIL_FORCE) or false
+  return force and (force.name == config.FORCE or force.name == config.CIVIL_FORCE or force.name == config.BOUNTY_FORCE)
+    or false
 end
 
 -- Wrack-Chance bei `intact` (Anteil stehender Gebäude, 0..1; nil = unbekannt → Grundchance). 0 bei zu viel Schaden.

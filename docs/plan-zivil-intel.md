@@ -30,7 +30,7 @@ Einstellung über `config.opt`, Meldungen über `config.tell`.
 - Meldung einmal je Basis „Die Hive gibt den Wiederaufbau bei X auf“.
 - Test: `/c remote.call("nomad-hive","open_outpost",...)`, Gebäude zerstören, `growth.status` ansehen.
 
-## Stufe 1 – Friedliche Begegnungen (Grundlage) – GEBAUT 2026-12-05
+## Stufe 1 – Friedliche Begegnungen (Grundlage) – FERTIG (8f1fd9a)
 
 Stand: Force nh-civil, Zivilschiffe (scripts/civil.lua), Kontakt-Fenster mit Ansehen/Ignorieren/Angreifen (Handeln und
 Mission kommen mit Stufe 2), Hive greift Zivile an + Notruf, Remote/Knöpfe. Der Händler bleibt vorerst auf der
@@ -51,7 +51,12 @@ Hive-Force wie bisher. Offen: Generator-Rolle „civil“.
 - Generator: Rolle „civil“ (Frachter, Liner, Forscher, Bergungsschiff) → **Generator-Sitzung anfragen**; bis dahin
   Platzhalter aus vorhandenen Klassen ohne Hive-Teile.
 
-## Stufe 2 – Zivile Missionen + Ruf
+## Stufe 2 – Zivile Missionen + Ruf – GEBAUT 2026-12-05
+
+Stand: Annehmen öffnet die Mission vorerst sofort (Platz wird freigeschaltet) und legt einen Eintrag in
+storage.nh_intel an; Stufe 3 macht daraus „erst Satellit hinschicken“. Zivile handeln noch nicht selbst (Preise gelten
+beim Händler).
+
 
 - Zivilschiff auf Durchflug an Hauptplaneten bietet 1–3 Aufträge (Vorschau: Art, Stufe, Belohnung). Annehmen →
   **Intel** (Pin) für einen Platz, keine sofortige Mission mehr. Einstellung „Missionen per Zivilschiff“ (aus = alter

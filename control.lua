@@ -40,10 +40,11 @@ local lanewin = require("scripts.lane-window")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
 combat.on_wreck = wrecks.start
-combat.on_won = function(force, entry)
+civil.on_jobs_changed = function(player) windows.open(player, "missions") end
+combat.on_won = function(force, entry, platform)
   if entry and entry.trader then trader.on_won(force, entry) return end
-  if entry and entry.civil then return end  -- Ruf folgt in Stufe 2 (scripts/civil.lua)
-  if config.is_ai(force) then return end    -- Zivilschiff hat ein Hive-Schiff besiegt
+  -- Zivile/Kopfgeldjäger/Rettung (scripts/civil.lua); vom Skript gesteuerter Sieger → keine Hive-Sieg-Folgen
+  if civil.on_won(force, entry, platform) then return end
   sites.on_won(force)
 end
 
@@ -606,6 +607,22 @@ remote.add_interface("nomad-hive", {
   spawn_civil = function(location, kind) return civil.spawn(location, kind) end,
   spawn_random = function(location) return civil.spawn_random(location) end,
   civil_status = function() return civil.status() end,
+  -- Stufe 2: Ruf setzen/lesen, Kopfgeldjäger sofort, Auftrag annehmen (Test)
+  rep = function(force, value) local f = game.forces[force or "player"] if value then storage.nh_rep = storage.nh_rep or {} storage.nh_rep[f.index] = value end return storage.nh_rep and storage.nh_rep[f.index] or 0 end,
+  spawn_bounty = function(force) return civil.spawn_bounty(game.forces[force or "player"]) end,
+  -- Annehmen ohne Spieler (Headless): Stellvertreter mit Force, Name, print, surface
+  accept_job = function(force, platform_index, i)
+    local stub = {force = game.forces[force or "player"], name = "Test", print = function(m) log(serpent.line(m)) end}
+    return civil.accept(stub, platform_index, i)
+  end,
+  accept_first = function(force)
+    local f = game.forces[force or "player"]
+    storage.nh_first_job = storage.nh_first_job or {}
+    storage.nh_first_job[f.index] = storage.nh_first_job[f.index] or {state = "offered"}
+    local stub = {force = f, name = "Test", surface = game.surfaces.nauvis, print = function(m) log(serpent.line(m)) end}
+    return civil.accept_first(stub)
+  end,
+  intel = function(force) return storage.nh_intel and storage.nh_intel[game.forces[force or "player"].index] end,
 
   -- Zustand fuer Tests: Anzahl Kaempfe, Hive-Schiffe, bewegte Einheiten.
   state = function()

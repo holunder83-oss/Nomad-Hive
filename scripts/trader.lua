@@ -8,6 +8,7 @@
 -- Angebote je Force und Besuch, gekauft wird aus dem Hub eines eigenen Schiffs am selben Ort, die Ware fliegt hinein.
 
 local config = require("scripts.config")
+local reputation = require("scripts.reputation")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local lootfly = require("scripts.loot-fly")
@@ -202,7 +203,8 @@ local function make_offer(force, tier, item, cur, opts)
     if v * qm * count > cap then return nil end
     count = nice(count)
   end
-  local price = v * qm * count * c.markup
+  -- Ruf bei Zivilen (scripts/reputation.lua): schlechter Ruf teurer, guter ein wenig billiger
+  local price = v * qm * count * c.markup * reputation.price_factor(force)
   local costs = {}
   -- Gute Qualität kostet Hive-Beute (gibt Kernen und Daten einen Zweck)
   local share = 0
@@ -689,6 +691,7 @@ function trader.build(player)
   local body = inner.add{type = "flow", direction = "vertical"}
   body.style.vertical_spacing = 6
   local greet = body.add{type = "label", caption = {"nomad-hive.trader-greeting"}}
+  body.add{type = "label", caption = reputation.caption(player.force)}
   greet.style.single_line = false
   greet.style.font_color = {r = 0.75, g = 0.75, b = 0.75}
   local rest = math.max(0, math.ceil((st.leave_at - game.tick) / 3600))

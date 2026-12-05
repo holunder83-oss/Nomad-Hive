@@ -1015,6 +1015,8 @@ local function mission_tick(forced)
   reveal_missions()
   if #sites.mothers() == 0 then return end
   if not config.opt("missions") and not forced then return end
+  -- Missionen per Zivilschiff (Bauplan Stufe 2): dann kommen sie nur als Auftrag (scripts/civil.lua)
+  if not forced and config.opt("civil-missions") and config.opt("civil-ships") then return end
   -- Erst wenn eine Mutter aufgedeckt (wach) ist – sonst kämen Missionen schon im frühen Spiel ohne Raumfahrt.
   if next(st.mothers) == nil and not forced then return end
   local cfg = config.MISSION
@@ -1114,6 +1116,34 @@ function sites.open_at(m, tier, chain, kind)
     end
   end
   return site
+end
+
+-- Auftrag (Zivilschiff/erster Auftrag, scripts/civil.lua): Mission auf einem freien Platz am Planeten `planet`
+-- (sonst irgendeinem, den `force` erreicht) öffnen. `extra` = Bezahlung zusätzlich zur Beute. Gibt den Platz zurück.
+function sites.open_job(force, planet, tier, extra)
+  local near, any = {}, {}
+  for _, m in pairs(free_slots()) do
+    if force.is_space_location_unlocked(sites.planet_of(m)) then
+      any[#any + 1] = m
+      if sites.planet_of(m) == planet then near[#near + 1] = m end
+    end
+  end
+  local list = #near > 0 and near or any
+  if #list == 0 then return nil, "no-slot" end
+  local m = list[math.random(#list)]
+  local site = sites.open_at(m, math.max(0, math.min(8, tier)))
+  if not site then return nil, "failed" end
+  site.extra_loot = extra
+  return m
+end
+
+-- Freie Plätze an einem Planeten (Anzeige „Annehmen“ möglich?)
+function sites.free_job_slots(force)
+  local n = 0
+  for _, m in pairs(free_slots()) do
+    if force.is_space_location_unlocked(sites.planet_of(m)) then n = n + 1 end
+  end
+  return n
 end
 
 -- Nächster Abschnitt einer Kette (missions.finish): freier, erreichbarer Platz, möglichst auf einem Planeten, auf dem

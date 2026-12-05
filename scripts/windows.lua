@@ -416,6 +416,8 @@ local function fill_missions(body, player)
     local wait = lootfly.waiting_at(sites.location(name))
     if #wait > 0 then loot_row(mb, wait, {"nomad-hive.win-loot-waiting", loc_name(name)}) end
   end
+  -- Aufträge (Bauplan Stufe 2): erster Auftrag, Ruf bei Zivilen, angenommene Aufträge (scripts/civil.lua)
+  civil.fill_jobs(section(body, {"nomad-hive.job-section"}), player)
   -- Außenposten suchen (User, 2026-12-03): selbst eine Mission anfordern
   do
     local os_ = sites.outpost_state()

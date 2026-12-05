@@ -673,6 +673,8 @@ local function finish(parent, site)
         end
       end
     end
+    -- Bezahlung des Auftraggebers (Zivil-Auftrag / erster Auftrag, scripts/civil.lua)
+    for _, it in pairs(site.extra_loot or (chain and chain.extra_loot) or {}) do list[#list + 1] = it end
     deliver(parent, site, list)
     tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
   elseif m.type == "kolonie" then
