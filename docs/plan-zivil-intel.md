@@ -51,7 +51,7 @@ Hive-Force wie bisher. Offen: Generator-Rolle „civil“.
 - Generator: Rolle „civil“ (Frachter, Liner, Forscher, Bergungsschiff) → **Generator-Sitzung anfragen**; bis dahin
   Platzhalter aus vorhandenen Klassen ohne Hive-Teile.
 
-## Stufe 2 – Zivile Missionen + Ruf – GEBAUT 2026-12-05
+## Stufe 2 – Zivile Missionen + Ruf – FERTIG (6608b2d)
 
 Stand: Annehmen öffnet die Mission vorerst sofort (Platz wird freigeschaltet) und legt einen Eintrag in
 storage.nh_intel an; Stufe 3 macht daraus „erst Satellit hinschicken“. Zivile handeln noch nicht selbst (Preise gelten
@@ -70,7 +70,11 @@ beim Händler).
 - Weitere Zivil-Arten (später, je nach Lust): Bergungsschiff (kauft Bergungsgut), Forscher (Hive-Daten → Intel),
   Söldner (kämpfen mit), Flüchtlinge (→ Soldaten).
 
-## Stufe 3 – Intel, Pins, Satelliten-Silo überholen
+## Stufe 3 – Intel, Pins, Satelliten-Silo überholen – GEBAUT 2026-12-05
+
+Stand: scripts/intel.lua, Spuren im Silo-Fenster oben (mit Quelle/Stufe), Spurenbuch im Hive-Fenster. Noch nicht:
+„Schwarm rufen“/Restzeit (Stufe 5), Satelliten beim Händler (Rezept gibt es per Forschung).
+
 
 - **Intel** (`scripts/intel.lua`): je Force Liste von Pins {Platz, Art, Quelle, seit}. Quellen: Zivil-Missionen,
   Händler (kaufen), Wracks bergen (Logbuch), abgefangener Funkspruch beim Abschuss eines Hive-Schiffs, Funkbaken

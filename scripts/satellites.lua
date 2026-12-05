@@ -12,6 +12,7 @@
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local sites = require("scripts.hive-sites")
+local intel = require("scripts.intel")
 
 local sats = {}
 
@@ -165,15 +166,21 @@ end
 
 -- Orte, zu denen die Force Satelliten schicken kann: freigeschaltete Planeten (auch Plätze und Mütter).
 local function targets(force)
-  local list = {}
+  local list, pins = {}, {}
   for name in pairs(game.planets) do
     if prototypes.space_location[name] and force.is_space_location_unlocked(name) then list[#list + 1] = name end
   end
+  -- Spuren (scripts/intel.lua): gesperrte Plätze, die man per Satellit aufdecken kann – zuerst
+  for _, name in pairs(intel.targets(force)) do
+    if game.planets[name] and not force.is_space_location_unlocked(name) then pins[#pins + 1] = name end
+  end
+  table.sort(pins)
   table.sort(list, function(a, b)
     local pa, pb = prototypes.space_location[a], prototypes.space_location[b]
     if pa.order ~= pb.order then return pa.order < pb.order end
     return a < b
   end)
+  for i = #pins, 1, -1 do table.insert(list, 1, pins[i]) end
   return list
 end
 
@@ -189,7 +196,9 @@ local function check(silo, target, with_bomb)
   local force = silo.force
   local platform = silo.surface.platform
   if not (platform and platform.valid) then return "nomad-hive.silo-no-platform" end
-  if not (game.planets[target] and force.is_space_location_unlocked(target)) then return "nomad-hive.silo-bad-target" end
+  if not (game.planets[target] and (force.is_space_location_unlocked(target) or intel.pin_at(force, target))) then
+    return "nomad-hive.silo-bad-target"
+  end
   local inv = silo.get_inventory(defines.inventory.chest)
   if not inv then return "nomad-hive.silo-no-sat" end
   if data()[key(force, target)] then return "nomad-hive.silo-has-sat" end
@@ -219,6 +228,8 @@ end
 local function deploy(force, location, quality)
   local planet = game.planets[location]
   if not planet then return false end
+  -- Spur: erst die Mission dort entstehen lassen (Basis, Station), dann den Satelliten über die Basis setzen
+  intel.on_arrival(force, location)
   local surface = planet.surface or planet.create_surface()
   local parent = sites.parent_of(location)
   -- Auge: auf Planeten bei (0, 0), über einem Hive-Ort genau über der Basis (unzerstörbar, kein militärisches Ziel).
@@ -502,6 +513,7 @@ function sats.tick()
       if s.scan_at and game.tick >= s.scan_at then
         s.scan_at = nil
         if sites.reveal_planet(force, s.location) == 0 then
+          if not sites.parent_of(s.location) then intel.on_scan(force, s.location) end
           local site = sites.get(s.location)
           if not (prototypes.space_location[sites.location(s.location)]) then
             config.tell(force, {"nomad-hive.sat-no-hive", loc_name(s.location)})
@@ -535,7 +547,8 @@ local function rows(player, silo)
     if bomb_unlocked(player.force) then why_b = (check(silo, name, true)) end
     local sat = data()[key(player.force, name)]
     local r = {name = name, why = why, why_b = why_b, rocket = rocket, fluid = fluid, seconds = seconds, km = km,
-      sat = sat ~= nil, bomb = sat and sat.bomb or false, flight = in_flight(player.force, name)}
+      sat = sat ~= nil, bomb = sat and sat.bomb or false, flight = in_flight(player.force, name),
+      pin = intel.pin_at(player.force, name)}
     out[#out + 1] = r
     sig[#sig + 1] = table.concat({name, tostring(why), tostring(why_b), tostring(r.sat), tostring(r.bomb),
       tostring(r.flight ~= nil), tostring(km), tostring(rocket)}, ":")
@@ -592,7 +605,8 @@ local function fill_panel(player, silo)
     local col = tbl.add{type = "flow", direction = "vertical"}
     col.style.vertical_spacing = 0
     col.style.minimal_width = 230
-    col.add{type = "label", caption = loc_name(name), style = "caption_label"}
+    col.add{type = "label", caption = r.pin and {"nomad-hive.silo-pin", loc_name(name), {"nomad-hive.intel-source-" .. r.pin.source},
+      r.pin.tier or 0} or loc_name(name), style = "caption_label"}
     local state
     if r.sat then
       state = r.bomb and {"nomad-hive.silo-state-sat-bomb"} or {"nomad-hive.silo-state-sat"}

@@ -700,6 +700,8 @@ local function free_slots()
       for _, cs in pairs(colony_state().ships) do if cs.parent == parent then busy = true end end
       if site and site.mission and not site.mission.done then busy = true end  -- Mission läuft noch (Endphase)
       if not busy and site and site.lock_pending then busy = true end
+      -- für eine Spur reserviert (scripts/intel.lua): wartet auf den Satelliten
+      if not busy and storage.nh_intel_reserved and storage.nh_intel_reserved[parent] then busy = true end
       if not busy and not (site and (site.founded and not site.destroyed)) and not (site and site.free_at
         and game.tick < site.free_at) and not occupied(parent) then
         out[#out + 1] = parent
@@ -1118,9 +1120,8 @@ function sites.open_at(m, tier, chain, kind)
   return site
 end
 
--- Auftrag (Zivilschiff/erster Auftrag, scripts/civil.lua): Mission auf einem freien Platz am Planeten `planet`
--- (sonst irgendeinem, den `force` erreicht) öffnen. `extra` = Bezahlung zusätzlich zur Beute. Gibt den Platz zurück.
-function sites.open_job(force, planet, tier, extra)
+-- Freier Platz für einen Auftrag/eine Spur: am Planeten `planet`, sonst an irgendeinem, den `force` erreicht.
+function sites.pick_slot(force, planet)
   local near, any = {}, {}
   for _, m in pairs(free_slots()) do
     if force.is_space_location_unlocked(sites.planet_of(m)) then
@@ -1129,11 +1130,22 @@ function sites.open_job(force, planet, tier, extra)
     end
   end
   local list = #near > 0 and near or any
-  if #list == 0 then return nil, "no-slot" end
-  local m = list[math.random(#list)]
-  local site = sites.open_at(m, math.max(0, math.min(8, tier)))
-  if not site then return nil, "failed" end
-  site.extra_loot = extra
+  if #list == 0 then return nil end
+  return list[math.random(#list)]
+end
+
+-- Mission auf Platz `m` öffnen; `extra` = Bezahlung zusätzlich zur Beute. Gibt die Site zurück.
+function sites.open_job_at(m, tier, extra)
+  local site = sites.open_at(m, math.max(0, math.min(8, tier or 0)))
+  if site then site.extra_loot = extra end
+  return site
+end
+
+-- Auftrag sofort öffnen (erster Auftrag): Platz wählen und Mission starten. Gibt den Platz zurück.
+function sites.open_job(force, planet, tier, extra)
+  local m = sites.pick_slot(force, planet)
+  if not m then return nil, "no-slot" end
+  if not sites.open_job_at(m, tier, extra) then return nil, "failed" end
   return m
 end
 

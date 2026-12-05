@@ -39,12 +39,15 @@ local lanes = require("scripts.lanes")
 local lanewin = require("scripts.lane-window")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
+local intel = require("scripts.intel")
 combat.on_wreck = wrecks.start
 civil.on_jobs_changed = function(player) windows.open(player, "missions") end
+wrecks.on_first_salvage = function(force) if force then intel.on_wreck(force) end end
 combat.on_won = function(force, entry, platform)
   if entry and entry.trader then trader.on_won(force, entry) return end
   -- Zivile/Kopfgeldjäger/Rettung (scripts/civil.lua); vom Skript gesteuerter Sieger → keine Hive-Sieg-Folgen
   if civil.on_won(force, entry, platform) then return end
+  intel.on_hive_defeated(force)  -- abgefangener Funkspruch → vielleicht eine Spur
   sites.on_won(force)
 end
 
@@ -623,6 +626,9 @@ remote.add_interface("nomad-hive", {
     return civil.accept_first(stub)
   end,
   intel = function(force) return storage.nh_intel and storage.nh_intel[game.forces[force or "player"].index] end,
+  -- Stufe 3: Spur von Hand (quelle: civil/radio/wreck/trader/scan/first), Ankunft eines Satelliten simulieren
+  intel_add = function(force, source, planet) return intel.add(game.forces[force or "player"], source or "radio", {planet = planet}) end,
+  intel_arrive = function(force, location) return intel.on_arrival(game.forces[force or "player"], location) end,
 
   -- Zustand fuer Tests: Anzahl Kaempfe, Hive-Schiffe, bewegte Einheiten.
   state = function()

@@ -16,6 +16,7 @@ local reputation = require("scripts.reputation")
 local sites = require("scripts.hive-sites")
 local progress = require("scripts.progress")
 local lootfly = require("scripts.loot-fly")
+local intel = require("scripts.intel")
 
 local civil = {}
 
@@ -175,14 +176,11 @@ function civil.make_jobs(location, force)
   return jobs
 end
 
--- Spurenbuch (Intel, Stufe 3 baut darauf auf): je Force Liste {slot, source, since}.
-local function add_intel(force, slot, source)
-  storage.nh_intel = storage.nh_intel or {}
-  local list = storage.nh_intel[force.index] or {}
-  storage.nh_intel[force.index] = list
-  list[#list + 1] = {slot = slot, source = source, since = game.tick}
+-- Spurenbuch: offene Mission (erster Auftrag) direkt eintragen
+local function add_open(force, slot, source)
+  local l = intel.list(force)
+  l[#l + 1] = {slot = slot, source = source, since = game.tick, state = "open", opened = game.tick}
 end
-civil.add_intel = add_intel
 
 local function pay_icons(pay)
   local parts = {""}
@@ -199,15 +197,15 @@ function civil.accept(player, index, i)
   local s = state().ships[index]
   local job = s and s.jobs and s.jobs[i]
   if not job or job.taken then return false end
-  local slot, why = sites.open_job(player.force, job.planet, job.tier, job.pay)
+  -- Stufe 3: Annehmen gibt eine Spur; die Mission entsteht, wenn ein Satellit dort ankommt (scripts/intel.lua)
+  local slot = intel.add(player.force, "civil", {planet = job.planet, tier = job.tier, pay = job.pay, kind = "job"})
   if not slot then
     player.print({"nomad-hive.job-no-slot"})
     return false
   end
   job.taken = player.force.index
-  add_intel(player.force, slot, "civil")
   config.tell(player.force, {"nomad-hive.job-accepted", player.name, s.platform.name,
-    config.loc_name(sites.location(slot)), job.tier}, {sound_path = "utility/new_objective"})
+    config.loc_name(sites.location(slot)), job.tier})
   return true
 end
 
@@ -246,9 +244,11 @@ function civil.accept_first(player)
     return false
   end
   fj.state, fj.slot = "taken", slot
-  add_intel(player.force, slot, "first")
+  add_open(player.force, slot, "first")
   config.tell(player.force, {"nomad-hive.first-job-accepted", config.loc_name(sites.location(slot))},
     {sound_path = "utility/new_objective"})
+  -- dazu gleich eine Spur für die Satelliten aus der Belohnung (Bauplan: „liefert gleich einen Pin mit“)
+  intel.add(player.force, "first", {planet = planet})
   return true
 end
 
@@ -265,11 +265,13 @@ function civil.fill_jobs(parent, player)
     row.add{type = "button", style = "green_button", caption = {"nomad-hive.job-accept"}, tags = {nh = "civil_first"}}
   end
   parent.add{type = "label", caption = reputation.caption(player.force)}
-  local list = storage.nh_intel and storage.nh_intel[player.force.index] or {}
-  for i = #list, math.max(1, #list - 4), -1 do
+  local list = intel.list(player.force)
+  if #list > 0 then parent.add{type = "label", caption = {"nomad-hive.intel-head"}, style = "caption_label"} end
+  for i = #list, math.max(1, #list - 5), -1 do
     local e = list[i]
-    parent.add{type = "label", caption = {"nomad-hive.job-intel", config.loc_name(sites.location(e.slot)),
-      {"nomad-hive.job-source-" .. e.source}, math.floor((game.tick - e.since) / 3600)}}
+    local l = parent.add{type = "label", caption = {"nomad-hive.intel-line", config.loc_name(sites.location(e.slot)),
+      {"nomad-hive.intel-source-" .. e.source}, {"nomad-hive.intel-state-" .. (e.state or "open")}, e.tier or 0}}
+    if e.state == "pin" then l.style.font_color = {0.55, 0.8, 1} end
   end
 end
 

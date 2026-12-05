@@ -245,7 +245,8 @@ function gui.on_click(event)
     end
     return
   end
-  if tags.nh == "trade" or tags.nh == "trader_buy" or tags.nh == "trader_close" or tags.nh == "trader_dismiss" then
+  if tags.nh == "trade" or tags.nh == "trader_buy" or tags.nh == "trader_close" or tags.nh == "trader_dismiss"
+    or tags.nh == "trader_intel" then
     if player then trader.on_click(event, player) end
     return
   end

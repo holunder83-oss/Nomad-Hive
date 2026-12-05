@@ -9,6 +9,7 @@
 
 local config = require("scripts.config")
 local reputation = require("scripts.reputation")
+local intel = require("scripts.intel")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local lootfly = require("scripts.loot-fly")
@@ -400,6 +401,7 @@ function trader.spawn(location, for_force)
   st.offers = {}
   st.extras = {}
   st.hostile = {}
+  st.intel_sold = {}
   st.visits = (st.visits or 0) + 1
   local minutes = math.ceil((st.leave_at - game.tick) / 3600)
   for _, f in pairs(target_forces()) do
@@ -712,6 +714,18 @@ function trader.build(player)
     body.add{type = "label", caption = {"nomad-hive.trader-no-ship"}, style = "bold_red_label"}.style.single_line = false
   else
     body.add{type = "label", caption = {"nomad-hive.trader-pays-from", own.name}}
+    -- Spur kaufen (Bauplan Stufe 3, scripts/intel.lua): einmal je Besuch und Force
+    local price = config.INTEL.trader_price
+    local sold = st.intel_sold and st.intel_sold[player.force.index]
+    local row = body.add{type = "flow", direction = "horizontal"}
+    row.style.vertical_align = "center"
+    row.style.horizontal_spacing = 8
+    row.add{type = "label", caption = {"nomad-hive.trader-intel", price.name, price.count}}
+    local push = row.add{type = "empty-widget"}
+    push.style.horizontally_stretchable = true
+    row.add{type = "button", caption = sold and {"nomad-hive.trader-intel-sold"} or {"nomad-hive.trader-intel-buy"},
+      enabled = not sold and inv.get_item_count(price.name) >= price.count,
+      tooltip = {"nomad-hive.trader-intel-tooltip"}, tags = {nh = "trader_intel"}}
   end
   local table_ = body.add{type = "table", column_count = 3, draw_horizontal_line_after_headers = true}
   table_.style.horizontal_spacing = 16
@@ -861,6 +875,17 @@ function trader.on_click(event, player)
     if player.gui.screen[WIN] then player.gui.screen[WIN].destroy() end
   elseif tags.nh == "trader_buy" then
     trader.buy(player, tags.offer)
+  elseif tags.nh == "trader_intel" then
+    local st = state()
+    local own = own_ship(player, st)
+    st.intel_sold = st.intel_sold or {}
+    if own and not st.intel_sold[player.force.index] then
+      local ok, why = intel.buy(player.force, own.hub.get_inventory(defines.inventory.hub_main))
+      if ok then st.intel_sold[player.force.index] = true
+      else player.create_local_flying_text{text = why == "price" and {"nomad-hive.trader-cant-afford"}
+        or {"nomad-hive.job-no-slot"}, create_at_cursor = true} end
+    end
+    trader.build(player)
   elseif tags.nh == "trader_crystal" or tags.nh == "trader_organ" then
     local st = state()
     if faction_action(player.force, own_ship(player, st), tags.nh == "trader_crystal" and "crystal" or "organ",

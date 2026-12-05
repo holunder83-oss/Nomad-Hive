@@ -223,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0+1 fertig. Stufe 2 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 3.
+  des Users vom 2026-12-05). Stufe 0–2 fertig. Stufe 3 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 4.
 - Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
   ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
   ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
@@ -238,6 +238,12 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Händlerpreise ×, Anzeige Händler/Funk/Hive-Fenster). Rettung: Hive-Schiff besiegt, das ein Zivilschiff angriff
   (s.hive_foes) → Ladung × stehender Anteil (ab 30 %). Kopfgeldjäger: Force nh-bounty, entry.bounty/only_force, ab Ruf
   ≤ −40 alle 30–50 min, Klasse nach Fortschritt, nur Hive-Force entert. Remote rep/spawn_bounty/accept_job/accept_first/intel.
+- Stufe 3 Spurenbuch (scripts/intel.lua): Spur = Pin auf einen Platz, reserviert (storage.nh_intel_reserved, free_slots
+  überspringt ihn), Ort bleibt gesperrt, ist aber Satelliten-Ziel (satellites targets/check, oben in der Silo-Liste).
+  Satellit kommt an → intel.on_arrival → sites.open_job_at (Mission, Bezahlung), Ort frei. Quellen: Auftrag (statt
+  sofortiger Mission), erster Auftrag (Mission sofort + Bonus-Spur), Funk beim Hive-Abschuss 25 %, Wrack-Logbuch 50 %
+  (erstes geborgenes Gebäude, wrecks.on_first_salvage), Händler „Hive-Koordinaten“ 10 Hive-Daten je Besuch, Sektor-Scan
+  über einem Planeten ohne Kolonie 50 %. config.INTEL. Remote intel_add/intel_arrive.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

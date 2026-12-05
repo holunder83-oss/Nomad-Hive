@@ -533,6 +533,8 @@ local config = {
     -- Rettung: Hive-Angreifer besiegt, während er ein Zivilschiff angriff → Ladung × Anteil stehender Gebäude, unter
     -- rescue_min nichts (User: „Beute nach Restleben, unter 30 % weniger/keine“).
     rescue_min = 0.3},
+  -- Spurenbuch (scripts/intel.lua, Stufe 3): Chancen je Quelle, Händlerpreis einer Spur, gemerkte Einträge je Force.
+  INTEL = {radio = 0.25, wreck = 0.5, scan = 0.5, trader_price = {name = "nh-hive-data", count = 10}, keep = 30},
   -- Erster Auftrag (Stufe 2, User 2026-12-05: „von Anfang an verfügbar, Belohnung Silo + ein paar Satelliten“):
   -- erscheint `delay` Minuten nach Spielbeginn im Hive-Fenster, Mission Stufe `tier` auf dem Planeten des Spielers.
   FIRST_JOB = {delay = 3, tier = 0, reward = {{name = "nh-satellite-launcher", count = 1}, {name = "nh-recon-satellite", count = 3}}},
@@ -861,7 +863,7 @@ local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-laun
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
   "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
-  "colony-ship-stopped", "civil-left", "civil-fled"}
+  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted"}
 local function msg_set(list)
   local exact, prefix = {}, {}
   for _, k in pairs(list) do

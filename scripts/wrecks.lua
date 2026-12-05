@@ -189,6 +189,8 @@ function wrecks.tick()
         surface.create_entity{name = kept and "medium-explosion" or "explosion", position = pos}
         e.destroy()
         w.got = (w.got or 0) + 1
+        -- erstes geborgenes Gebäude: Logbuch → vielleicht eine Spur (scripts/intel.lua über control.lua)
+        if w.got == 1 and wrecks.on_first_salvage then wrecks.on_first_salvage(game.forces[w.force]) end
         if #items > 0 then
           local hub = own_hub(w)
           if hub then lootfly.send(hub, items, nil, config.FIGHT_SIDE or "north")
