@@ -192,6 +192,13 @@ local function garrison_count(b)
   return n
 end
 
+-- Belegte Plätze (Bugfix 2026-12-05, User: „die Kaserne kann überfüllt werden“): Besatzung + draußen laufende
+-- Truppen + beim Entern Ausgestiegene. Vorher zählte die Fertigung nur die Besatzung (im All, eingestiegen) bzw. nur
+-- die Truppen draußen (am Boden) – wer danach einstieg, kam über die Grenze.
+local function occupied(b)
+  return garrison_count(b) + table_size(b.units or {}) + (b.sortie_out or 0)
+end
+
 -- Boden eines gelandeten T.H.U.D-Schiffs? Alle Bodenplatten von Thud tragen die Kollisionsebene thud_platform_floor.
 local FLOOR = {}
 local function is_floor(tile)
@@ -414,7 +421,7 @@ local function release(s, id, b)
     if out and not out.is_empty() then
       local units = units_of()
       for _, it in pairs(out.get_contents()) do
-        local room = cap - garrison_count(b)
+        local room = cap - occupied(b)
         local n = math.min(it.count, room)
         if units[it.name] and n > 0 then
           n = out.remove{name = it.name, quality = it.quality, count = n}
@@ -425,7 +432,7 @@ local function release(s, id, b)
         end
       end
     end
-    local n = garrison_count(b)
+    local n = occupied(b)
     e.custom_status = {diode = n >= cap and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
       label = {"nomad-hive.ally-garrison", n, cap}}
     return
@@ -468,7 +475,7 @@ local function release(s, id, b)
     for _, it in pairs(out.get_contents()) do
       local unit = units[it.name]
       local have = unit and it.count or 0
-      while have > 0 and table_size(b.units) < cap and count_force(s, e.force) < config.troop_limit() do
+      while have > 0 and occupied(b) < cap and count_force(s, e.force) < config.troop_limit() do
         if not spawn(s, id, b, unit, 10, it.quality) then break end
         out.remove{name = it.name, quality = it.quality, count = 1}
         have = have - 1
@@ -1072,7 +1079,7 @@ function allies.evacuate(surface)
   end
   local function board(r, k)
     for _, b in ipairs(r.orbit) do
-      if garrison_count(b) < cap_of(b.entity) and fits(b.entity, (gsplit(k))) then
+      if occupied(b) < cap_of(b.entity) and fits(b.entity, (gsplit(k))) then
         b.garrison[k] = (b.garrison[k] or 0) + 1
         r.saved = r.saved + 1
         return
@@ -1085,11 +1092,12 @@ function allies.evacuate(surface)
     local ent = u.entity
     if ent.valid and ent.surface == surface then
       local item = ITEM_OF[ent.name]
+      -- erst austragen: die Einheit belegt sonst selbst noch einen Platz ihrer Kaserne (occupied)
+      local home = u.barracks and s.barracks[u.barracks]
+      if home then home.units[id] = nil end
       if item and ship_force_ok(ent.force) then
         board(bucket(ent.force), gkey(item, ent.quality and ent.quality.name))
       end
-      local home = u.barracks and s.barracks[u.barracks]
-      if home then home.units[id] = nil end
       s.units[id] = nil
       ent.destroy()
     end
@@ -1251,7 +1259,7 @@ function allies.fill(force, item)
       if not fits(e, it) then it = nil end
       if it and units_of()[it] then
         b.garrison = b.garrison or {}
-        local room = cap_of(e) - garrison_count(b) - (e.surface.platform and 0 or table_size(b.units))
+        local room = cap_of(e) - occupied(b)
         if room > 0 then
           b.garrison[it] = (b.garrison[it] or 0) + room
           added = added + room
