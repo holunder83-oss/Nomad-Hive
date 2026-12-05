@@ -346,7 +346,8 @@ local config = {
     assist = 90 * 60,
     -- Wiederaufbau zerstörter Gebäude (User, 2026-12-04: „der Hive repariert extrem schnell“): erst `delay` nach der
     -- Zerstörung, dann je Basis höchstens ein Gebäude alle `every` (Ticks, ohne Zeitraffer).
-    rebuild = {delay = 120 * 60, every = 20 * 60},
+    -- cap (User 2026-12-05): eine Basis baut insgesamt höchstens cap × ihre Gebäude nach, dann gibt sie auf.
+    rebuild = {delay = 120 * 60, every = 20 * 60, cap = 0.5},
     -- Reparaturtürme (Repair Turret) der Hive: Start-Pakete, im Gefecht alle `every` Ticks `refill` dazu, höchstens `max`.
     repair = {start = 10, refill = 2, every = 60 * 60, max = 10},
     -- Mütter/Kolonien wachsen ohne Ende (User, 2026-12-03): Abstand every × (1 + per_module × Bauteile), höchstens

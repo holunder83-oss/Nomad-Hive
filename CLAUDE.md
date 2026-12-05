@@ -86,7 +86,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Forces, die die Mitte kartiert haben. Basis wehrt sich mit allen Mitteln (Kasernen, Fahrzeug-Wachen, Wellen,
   Truppen zuerst). Fernbeschuss (Artillerie/> 60 Felder) → Zerstörtrupp gegen den Schützen.
 - Basen wachsen per Baudrohnen: Mütter/Kolonien endlos (langsamer werdend), Missionen gedeckelt. Wiederaufbau
-  zerstörter Gebäude erst nach 2 min, eines je 20 s (User: „repariert zu schnell“).
+  zerstörter Gebäude erst nach 2 min, eines je 20 s (User: „repariert zu schnell“): Todes-Geister
+  räumt growth.tick ab und setzt sie aus g.queue einzeln neu (sonst bauten Drohnen sie mit Bauteil-Material sofort).
+  Grenze (Stufe 0 Bauplan): insgesamt höchstens GROWTH.rebuild.cap 0,5 × Gebäude (g.peak), dann aufgegeben + Meldung.
 - Hive-Entwicklung: Skilltree (4 Äste, 30 Stufen) wächst über Zeit, Chat-Meldung, abschaltbar.
 - Hive-Labore in Basen mit Paketen aller Art/Qualität; beim Löschen einer Platz-Oberfläche wird Bodenbeute geborgen.
 - Beißer und Hive bekämpfen sich. Vulkanus-Würmer auf Plätzen erst ab Fortschritt 7.
@@ -221,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Nächster Schritt: Stufe 0.
+  des Users vom 2026-12-05). Stufe 0 gebaut (wartet auf Test), nächster Schritt: Stufe 1.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

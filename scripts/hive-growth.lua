@@ -329,6 +329,29 @@ local function assist(surface, site)
   end
 end
 
+-- Gebäude der Basis zählen (ohne Geister, Drohnen, Einheiten, Fahrzeuge) – für die Wiederaufbau-Grenze.
+local NOT_BUILDINGS = {"entity-ghost", "tile-ghost", "construction-robot", "logistic-robot", "combat-robot", "unit",
+  "character", "car", "spider-vehicle", "corpse", "item-entity", "projectile", "fire", "stream", "smoke-with-trigger",
+  "segmented-unit", "segment"}
+local function count_buildings(surface, site)
+  local area = around(site)
+  -- invert würde auch den Force-Filter umdrehen → alle zählen, Nicht-Gebäude abziehen
+  return surface.count_entities_filtered{force = config.FORCE, area = area}
+    - surface.count_entities_filtered{force = config.FORCE, area = area, type = NOT_BUILDINGS}
+end
+
+-- Meldung an die Forces, deren Spieler gerade auf der Oberfläche sind (die greifen an).
+local function tell_gave_up(surface)
+  local loc = surface.planet and surface.planet.name or surface.name
+  local told = {}
+  for _, p in pairs(game.connected_players) do
+    if p.surface == surface and not told[p.force.index] then
+      told[p.force.index] = true
+      config.tell(p.force, {"nomad-hive.hive-rebuild-gave-up", config.loc_name(loc)})
+    end
+  end
+end
+
 -- Alle 5 s je Hive-Basis.
 function growth.tick(surface, site)
   local g = site.growth
@@ -346,28 +369,63 @@ function growth.tick(surface, site)
   do
     -- Bauteil-Geister: sofort Material. Wiederaufbau zerstörter Gebäude: erst nach rebuild.delay, je Basis höchstens
     -- ein Gebäude alle rebuild.every (User, 2026-12-04: „der Hive repariert extrem schnell“ – vorher ~10 s).
+    -- Todes-Geister werden dazu abgeräumt und in g.queue gemerkt; das Skript setzt sie einzeln wieder (g.mine). Sonst
+    -- bauten die Drohnen sie mit dem Material eines wachsenden Bauteils sofort mit (Test 2026-12-05: 25 auf einmal).
+    -- Grenze (User 2026-12-05): insgesamt höchstens rb.cap × Gebäude der Basis (höchster je gezählter Stand, sinkt
+    -- nicht durch Zerstörung); danach gibt die Hive den Wiederaufbau auf.
     local rb = config.GROWTH.rebuild
-    g.ghost_seen = g.ghost_seen or {}
-    local seen, alive = g.ghost_seen, {}
-    local need, ready = {}, nil
+    g.queue = g.queue or {}
+    g.mine = g.mine or {}
+    g.ghost_seen = nil  -- ältere Spielstände
+    if game.tick >= (g.count_at or 0) then
+      g.count_at = game.tick + 3600
+      g.peak = math.max(g.peak or 0, count_buildings(surface, site))
+    end
+    -- aufgegeben bleibt aufgegeben (auch wenn die Basis weiterwächst)
+    local limit = g.rebuild_done and 0 or math.floor(rb.cap * (g.peak or 0))
+    local need, mine = {}, {}
     for _, gh in pairs(surface.find_entities_filtered{type = {"entity-ghost", "tile-ghost"}, force = config.FORCE,
       area = around(site)}) do
       local it = item_for(gh.ghost_prototype)
-      if it then
-        if gh.type == "tile-ghost" or in_module(g, gh.position) then
-          need[it] = (need[it] or 0) + 1
-        elseif gh.unit_number then
-          local id = gh.unit_number
-          alive[id] = true
-          seen[id] = seen[id] or game.tick
-          if game.tick - seen[id] >= rb.delay and (not ready or seen[id] < ready.t) then ready = {t = seen[id], item = it} end
+      if gh.type == "tile-ghost" or in_module(g, gh.position) then
+        if it then need[it] = (need[it] or 0) + 1 end
+      elseif gh.unit_number and g.mine[gh.unit_number] then
+        mine[gh.unit_number] = true
+        if it then need[it] = (need[it] or 0) + 1 end
+      else
+        if (g.rebuilt or 0) < limit and it then
+          g.queue[#g.queue + 1] = {name = gh.ghost_name, position = gh.position, direction = gh.direction,
+            t = game.tick}  -- Qualität nicht: das Lager liefert nur normale Gegenstände
+        elseif not g.rebuild_done then
+          g.rebuild_done = true
+          tell_gave_up(surface)
         end
+        gh.destroy()
       end
     end
-    for id in pairs(seen) do if not alive[id] then seen[id] = nil end end
-    if ready and game.tick >= (g.rebuild_at or 0) then
-      g.rebuild_at = game.tick + rb.every
-      need[ready.item] = (need[ready.item] or 0) + 1
+    g.mine = mine
+    local q = g.queue[1]
+    if q and game.tick - q.t >= rb.delay and game.tick >= (g.rebuild_at or 0) then
+      table.remove(g.queue, 1)
+      if (g.rebuilt or 0) < limit then
+        g.rebuild_at = game.tick + rb.every
+        g.rebuilt = (g.rebuilt or 0) + 1
+        local gh = surface.can_place_entity{name = q.name, position = q.position, direction = q.direction,
+          force = config.FORCE, build_check_type = defines.build_check_type.ghost_revive}
+          and surface.create_entity{name = "entity-ghost", inner_name = q.name, position = q.position,
+            direction = q.direction, force = config.FORCE}
+        if gh and gh.unit_number then
+          g.mine[gh.unit_number] = true
+          local it = item_for(prototypes.entity[q.name])
+          if it then need[it] = (need[it] or 0) + 1 end
+        end
+      else
+        g.queue = {}
+        if not g.rebuild_done then
+          g.rebuild_done = true
+          tell_gave_up(surface)
+        end
+      end
     end
     -- Lager genau auf den Bedarf bringen: Überschuss (z. B. aus älteren Spielständen) würde den Drohnen erlauben,
     -- sofort alles wieder aufzubauen.
@@ -413,7 +471,8 @@ function growth.status(site)
   if not g then return nil end
   return {modules = g.modules, max = g.endless and "∞" or g.max, radius = g.radius,
     next_in = not g.current and g.next_at and math.max(0, g.next_at - game.tick) or nil, current = g.current and g.current.name,
-    phase = g.current and g.current.phase, no_land = site.no_land}
+    phase = g.current and g.current.phase, no_land = site.no_land,
+    rebuilt = g.rebuilt or 0, queued = g.queue and #g.queue or 0, rebuild_limit = math.floor(config.GROWTH.rebuild.cap * (g.peak or 0)), peak = g.peak}
 end
 
 return growth
