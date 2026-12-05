@@ -223,7 +223,14 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0 gebaut (wartet auf Test), nächster Schritt: Stufe 1.
+  des Users vom 2026-12-05). Stufe 0 fertig. Stufe 1 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 2.
+- Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
+  ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
+  ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
+  keine Kerne/Wracks/skills.on_defeat; wehrloser Angreifer → Zivil flieht. Kontakt-Fenster (Ansehen/Ignorieren/
+  Angreifen), Notruf bei Hive-Angriff, Kampf-Fenster listet Zivile. Einstellung nh-civil-ships, CIVIL in config.
+  Remote spawn_civil/spawn_random/civil_status, Hive-Fenster-Knöpfe „Zufälliges Schiff“/„Zivilschiff“.
+  Entwürfe noch Platzhalter (class scout/corvette) → Generator-Sitzung um Rolle „civil“ bitten.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

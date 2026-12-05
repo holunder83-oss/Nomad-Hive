@@ -11,6 +11,7 @@ local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
 local slotbar = require("scripts.slot-bar")
 local skills = require("scripts.hive-skills")
+local civil = require("scripts.civil")
 
 local windows = {}
 
@@ -431,6 +432,13 @@ local function fill_missions(body, player)
     colored(row, info, os_.running and C_WARN or C_DIM)
     local d = os_.done
     colored(ob, {"nomad-hive.win-outpost-count", os_.total, d.leicht or 0, d.mittel or 0, d.schwer or 0, d.boss or 0}, C_DIM)
+    -- Testen (Bauplan Stufe 1, User): ein Schiff an den Ort des eigenen Schiffs holen
+    local tr = ob.add{type = "flow", direction = "horizontal"}
+    tr.style.horizontal_spacing = 8
+    tr.add{type = "button", caption = {"nomad-hive.win-spawn-random"}, tooltip = {"nomad-hive.win-spawn-random-tooltip"},
+      tags = {nh = "win_spawn", what = "random"}}
+    tr.add{type = "button", caption = {"nomad-hive.win-spawn-civil"}, tooltip = {"nomad-hive.win-spawn-civil-tooltip"},
+      tags = {nh = "win_spawn", what = "civil"}}
   end
   -- Hive-Entwicklung (User, 2026-12-04: Mini-Fähigkeitsbaum der Hive)
   do
@@ -686,6 +694,15 @@ function windows.on_click(event)
     local surface = game.surfaces[tags.surface]
     if surface then
       player.set_controller{type = defines.controllers.remote, surface = surface, position = {tags.x, tags.y}}
+    end
+  elseif tags.nh == "win_spawn" then
+    local p = player.surface.platform
+    local loc = p and p.space_location and p.space_location.name
+    if not loc then
+      player.print({"nomad-hive.win-spawn-no-orbit"})
+    else
+      local ok = tags.what == "civil" and civil.spawn(loc) or civil.spawn_random(loc)
+      if not ok then player.print({"nomad-hive.win-spawn-failed"}) end
     end
   elseif tags.nh == "win_outpost" then
     -- Planet, an dem der Spieler gerade ist (Schiff im Orbit oder Boden), bevorzugen

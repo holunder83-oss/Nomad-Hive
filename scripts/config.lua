@@ -1,6 +1,8 @@
 -- Zahlen von Nomad Hive an einer Stelle.
 local config = {
   FORCE = "nomad-hive",
+  -- Zivilschiffe (scripts/civil.lua, Bauplan Stufe 1): eigene Force mit Waffenruhe zu allen Spielern, Hive feindlich.
+  CIVIL_FORCE = "nh-civil",
 
   -- Kleiner Kampf am Start: so lange nach dem ersten bewaffneten Schiff im Orbit kommt der Spaeher.
   START_DELAY = 3 * 60 * 60,
@@ -514,6 +516,15 @@ local config = {
     {kind = "lander", name = "Landeschiff 2", w = 16, h = 16},
     {kind = "destroyer", name = "Zerstörer", w = 30, h = 24},
   },
+  -- Zivilschiffe (Bauplan docs/plan-zivil-intel.md Stufe 1, User 2026-12-05): kommen selten zu einem Ort mit einem
+  -- Spielerschiff im Orbit (Schiff erzeugen kostet 90–215 ms), bleiben `stay` Minuten, melden sich per Funk.
+  -- Kämpfen nur, wenn sie angegriffen werden; Hive-Schiffe greifen sie immer an. `first`/`every` in Minuten
+  -- (Zeitraffer gilt), `max` gleichzeitig. classes: kleine Entwürfe (Platzhalter, bis der Generator eigene liefert).
+  -- cargo: Ladung (Stapel-Anteil je Sorte, Sorten aus freigeschalteten Rezepten) als Beute beim Abschuss.
+  CIVIL = {first = {15, 25}, every = {20, 40}, stay = {5, 10}, max = 1,
+    classes = {"class:scout", "class:corvette"},
+    kinds = {"freighter", "liner", "explorer", "salvager"},
+    cargo = {kinds = {2, 4}, stack_part = {0.2, 0.6}}},
   TRADER = {
     title = "Händler",
     first = {90, 150}, every = {180, 240}, stay = 60, min_stay = 5 * 3600, warn = 5,
@@ -828,12 +839,12 @@ end
 -- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
 local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
-  "counter-strike", "sat-in-danger", "shield-failed"}
+  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
   "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
-  "colony-ship-stopped"}
+  "colony-ship-stopped", "civil-left", "civil-fled"}
 local function msg_set(list)
   local exact, prefix = {}, {}
   for _, k in pairs(list) do
@@ -870,6 +881,11 @@ function config.tell(target, msg, opts)
       if opts then p.print(msg, opts) else p.print(msg) end
     end
   end
+end
+
+-- Vom Skript gesteuerte Seite im Schiffskampf (Hive oder Zivil): feuert von selbst, Munition frei, Hub als Ziel.
+function config.is_ai(force)
+  return force and (force.name == config.FORCE or force.name == config.CIVIL_FORCE) or false
 end
 
 -- Wrack-Chance bei `intact` (Anteil stehender Gebäude, 0..1; nil = unbekannt → Grundchance). 0 bei zu viel Schaden.

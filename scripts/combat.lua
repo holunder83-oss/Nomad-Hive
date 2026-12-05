@@ -113,8 +113,8 @@ local function targets(f, platform)
     military = surface.find_entities_filtered{type = TURRET_TYPES, force = force},
     walls = surface.find_entities_filtered{type = {"wall", "gate"}, force = force},
     -- Hubs sind kein Ziel – außer bei Hive-Schiffen: die sind erst besiegt, wenn ihr Hub fällt (User).
-    hive = force.name == config.FORCE,
-    any = surface.count_entities_filtered{force = force, limit = 2} > (force.name == config.FORCE and 0 or 1),
+    hive = config.is_ai(force),  -- auch Zivilschiffe: besiegt, wenn ihr Hub fällt
+    any = surface.count_entities_filtered{force = force, limit = 2} > (config.is_ai(force) and 0 or 1),
     pool = {}}
   -- Vorrat zufälliger Gebäude (für „irgendein Gebäude“), einmal je Auffrischung statt einer Suche je Kugel
   local b = list.box
@@ -181,7 +181,7 @@ end
 -- Schusslinie gibt die Richtung vor (Aufrufer).
 local function hit_dir(f, platform)
   if not lanes.enabled() then return SIDE_VEC[f.side and f.side[platform.index] or "north"] or SIDE_VEC.north end
-  if platform.force.name ~= config.FORCE then return lanes.side_dir(f, platform) end
+  if not config.is_ai(platform.force) then return lanes.side_dir(f, platform) end
   return SIDE_VEC.north
 end
 
@@ -759,7 +759,7 @@ end
 -- Artillerie (Vanilla, Bob, Nomads Orbitalkanone): schwere Granate im Bogen auf ein Geschütz, großer Flächenschaden,
 -- langsam, nicht abfangbar. Munition = erster Stapel (keine Roboter-Granaten).
 local function artillery_volley(f, shooter, target, list, decided)
-  local is_hive = shooter.force.name == config.FORCE
+  local is_hive = config.is_ai(shooter.force)
   for _, turret in pairs(shooter.surface.find_entities_filtered{type = "artillery-turret", force = shooter.force}) do
     if stunned(turret) then goto next_gun end
     local inv = turret.get_inventory(defines.inventory.artillery_turret_ammo)
@@ -898,7 +898,7 @@ local AI_TYPES = {"ammo-turret", "turret", "electric-turret", "artillery-turret"
 local SPRAY_KIND = {bullet = true, ["shotgun-shell"] = true}
 local function ai_lanes(f, shooter, target, list)
   if not lanes.enabled() then return end
-  local hive = shooter.force.name == config.FORCE
+  local hive = config.is_ai(shooter.force)
   local want, seen = {}, {}
   if hive or combat.auto_unlocked(shooter.force) then
     for _, t in pairs(shooter.surface.find_entities_filtered{type = AI_TYPES, force = shooter.force}) do
@@ -961,7 +961,7 @@ local function volley(f, shooter, target)
   local decided = {}
   laser_volley(f, shooter, target, list, decided)
   artillery_volley(f, shooter, target, list, decided)
-  local is_hive = shooter.force.name == config.FORCE
+  local is_hive = config.is_ai(shooter.force)
   local entry = is_hive and ships.get(shooter)
   local rate = entry and config.SHIPS[entry.kind].fire_rate or 1
   for _, turret in pairs(shooter.surface.find_entities_filtered{type = {"ammo-turret", "turret"},
@@ -1126,7 +1126,7 @@ local ALERT_ICON = {type = "item", name = "gun-turret"}
 local function announce(f)
   f.announced = true
   for _, p in pairs{f.a, f.b} do
-    if p.valid and p.force.name ~= config.FORCE then
+    if p.valid and not config.is_ai(p.force) then
       local side = f.side and f.side[p.index] or "north"
       if lanes.enabled() then
         config.tell(p.force, {"nomad-hive.fight-started-lanes", p.name, (p == f.a and f.b or f.a).name})
@@ -1232,13 +1232,13 @@ may_fire = function(platform, decided, name, every, surface)
       return false
     end
   end
-  local hive = platform.force.name == config.FORCE
+  local hive = config.is_ai(platform.force)
   if hive and not g.every then
     -- Hive: Arten feuern versetzt (nicht alle in derselben Sekunde).
     g.ready_at = game.tick + math.random(0, math.max(0, math.floor(every / config.FIRE_TICKS) - 1)) * config.FIRE_TICKS
   end
   -- Hive-Entwicklung „Feuerleitsystem“: Hive-Geschütze laden schneller nach (Salvengröße bleibt).
-  if hive then every = math.max(config.FIRE_TICKS, math.floor(every * skills.cooldown_mult() / config.FIRE_TICKS + 0.5) * config.FIRE_TICKS) end
+  if platform.force.name == config.FORCE then every = math.max(config.FIRE_TICKS, math.floor(every * skills.cooldown_mult() / config.FIRE_TICKS + 0.5) * config.FIRE_TICKS) end
   g.every = every
   local auto = hive or (g.auto ~= false and combat.auto_unlocked(platform.force))
   d = (game.tick >= g.ready_at and (g.queued or auto)) and true or false
@@ -1258,7 +1258,7 @@ end
 
 -- Laser-Salven: alle LASER_EVERY Ticks, kostet Strom aus dem Turm-Speicher (Hive: frei).
 laser_volley = function(f, shooter, target, list, decided)
-  local is_hive = shooter.force.name == config.FORCE
+  local is_hive = config.is_ai(shooter.force)
   for _, turret in pairs(shooter.surface.find_entities_filtered{type = {"electric-turret", "turret"},
     force = shooter.force}) do
     -- ERM-Geschütze mit Energie-Art (Photonenkanone, Laser der Roten Armee …) feuern wie Elektrotürme, ohne Strom
@@ -1398,12 +1398,12 @@ function combat.engage(a, b, delay)
   if lanes.enabled() then
     for _, p in pairs{a, b} do
       local enemy = p == a and b or a
-      if p.force.name ~= config.FORCE and lanes.template(p) then lanes.apply_template(p, enemy, box_of(f, enemy)) end
+      if not config.is_ai(p.force) and lanes.template(p) then lanes.apply_template(p, enemy, box_of(f, enemy)) end
     end
   end
   for _, p in pairs{a, b} do
     local enemy = p == a and b or a
-    if p.force.name ~= config.FORCE and enemy.hub and delay and delay > 0 then
+    if not config.is_ai(p.force) and enemy.hub and delay and delay > 0 then
       config.tell(p.force, {"nomad-hive.fight-warning", enemy.name, p.name, math.floor(delay / 60)})
     end
   end
@@ -1418,7 +1418,7 @@ function combat.alerts(f)
   f.pins = f.pins or {}
   for _, p in pairs{f.a, f.b} do
     local enemy = p == f.a and f.b or f.a
-    if p.valid and enemy.valid and p.force.name ~= config.FORCE and enemy.hub then
+    if p.valid and enemy.valid and not config.is_ai(p.force) and enemy.hub then
       for _, player in pairs(p.force.connected_players) do
         local key = player.index .. ":" .. enemy.index
         if not f.pinned[key] then
@@ -1557,8 +1557,8 @@ local function end_fight(k, f, message)
   end
   for _, p in pairs{f.a, f.b} do
     -- Hive-Stationen: Abklingzeiten im nächsten Kampf neu versetzt
-    if p.valid and p.force.name == config.FORCE and storage.nh_fire then storage.nh_fire[p.index] = nil end
-    if p.valid and p.force.name ~= config.FORCE then
+    if p.valid and config.is_ai(p.force) and storage.nh_fire then storage.nh_fire[p.index] = nil end
+    if p.valid and not config.is_ai(p.force) then
       if message then config.tell(p.force, {message, p.name}) end
       local enemy = p == f.a and f.b or f.a
       if enemy.valid and enemy.hub then
@@ -1630,8 +1630,8 @@ function combat.on_damaged(event)
   if not (hub and hub.valid) then return end
   local platform = hub.surface.platform
   if not platform then return end
-  if hub.force.name == config.FORCE then
-    -- Hive-Hub: erst ein Hive-Schild (Beschuss ohne Verursacher), dann Zähigkeit je Klasse. Bei 0 bleibt er mit 1
+  if config.is_ai(hub.force) then
+    -- Hive-Hub (auch Zivilschiffe): erst ein Hive-Schild (Beschuss ohne Verursacher), dann Zähigkeit je Klasse. Bei 0 bleibt er mit 1
     -- stehen und das Schiff gilt als besiegt (combat.tick). Leben vor einem tödlichen Treffer: zuletzt gemerkt.
     storage.nh_hub_hp = storage.nh_hub_hp or {}
     local id = hub.unit_number
@@ -1650,7 +1650,8 @@ function combat.on_damaged(event)
     if not (event.cause or storage.nh_direct) and event.force and event.force ~= hub.force then
       dmg = shields.absorb_at(hub, dmg)
     end
-    local after = before - dmg * config.HIVE_HUB_DAMAGE / combat.toughness(ships.get(platform)) / skills.hub_armor()
+    local after = before - dmg * config.HIVE_HUB_DAMAGE / combat.toughness(ships.get(platform))
+      / (hub.force.name == config.FORCE and skills.hub_armor() or 1)
     if after <= 0 then
       after = 1
       storage.nh_hub_down = storage.nh_hub_down or {}
@@ -1680,6 +1681,13 @@ function combat.tick()
           end
         end
       end
+      -- Hive-Schiffe greifen auch Zivilschiffe an (User 2026-12-05: „Hive-Schiffe greifen immer an“)
+      local civil = hp.force.name == config.FORCE and game.forces[config.CIVIL_FORCE]
+      if civil then
+        for _, p in pairs(civil.get_space_platforms(hp.space_location)) do
+          if p.valid and p.hub then combat.engage(hp, p, config.WARNING_TICKS) end
+        end
+      end
     end
   end
 
@@ -1693,7 +1701,7 @@ function combat.tick()
     for _, p in pairs{f.a, f.b} do
       if p.valid then
         -- Hive-Schilde laden nur im Kampf (eigener Takt, ohne Akkus), die Spieler-Schilde oben immer.
-        if p.force.name == config.FORCE then shields.charge(p) end
+        if config.is_ai(p.force) then shields.charge(p) end
         shields.draw(p)
       end
     end
@@ -1722,45 +1730,59 @@ function combat.tick()
           elseif storage.nh_hub_down and storage.nh_hub_down[hive_side.index] then
             storage.nh_hub_down[hive_side.index] = nil
             if hive_side.hub then (storage.nh_hub_hp or {})[hive_side.hub.unit_number] = nil end
+            -- Sieger vom Skript gesteuert (Hive besiegt ein Zivilschiff oder umgekehrt): keine Beute, kein Wrack
+            local player_won = not config.is_ai(other.force)
             -- Beute fliegt aus der Richtung des Gegners in den Hub (User: „wie bei Space Warfare“).
             local loot = {}
             for _, item in pairs(entry.loot or {}) do loot[#loot + 1] = item end
-            for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
-            -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
-            local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
-            if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
-            -- Kreuzer-Wrack: Chance auf eine Hive-Waffe (Fund, User 2026-12-04)
-            if not entry.station and config.SHIPS[entry.kind].class == "cruiser"
-              and math.random() < config.HIVE_WEAPON_DROPS.cruiser then
-              local w = config.random_hive_weapon()
-              if w then
-                loot[#loot + 1] = {name = w, count = 1,
-                  quality = config.hive_weapon_quality(progress.tier(other.force))}
+            -- Zivilschiffe tragen nur ihre Ladung (keine Hive-Kerne, keine Hive-Waffen)
+            if not entry.civil then
+              for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
+              -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
+              local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
+              if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
+              -- Kreuzer-Wrack: Chance auf eine Hive-Waffe (Fund, User 2026-12-04)
+              if player_won and not entry.station and config.SHIPS[entry.kind].class == "cruiser"
+                and math.random() < config.HIVE_WEAPON_DROPS.cruiser then
+                local w = config.random_hive_weapon()
+                if w then
+                  loot[#loot + 1] = {name = w, count = 1,
+                    quality = config.hive_weapon_quality(progress.tier(other.force))}
+                end
               end
             end
-            lootfly.send(other.hub, loot, nil, f.side and f.side[other.index])
+            if player_won then lootfly.send(other.hub, loot, nil, f.side and f.side[other.index]) end
             -- Wrack nur, wenn noch mehr als WRECK.min_standing der Gebäude stehen (User 2026-12-05)
             local intact = standing(f, hive_side)
-            end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won" or "nomad-hive.fight-won")
-            -- Wrack zum Ausschlachten (scripts/wrecks.lua über combat.on_wreck, Händler ausgenommen)
-            if entry.trader or not (combat.on_wreck and combat.on_wreck(hive_side, other.force, intact)) then
+            end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won"
+              or entry.civil and "nomad-hive.civil-fight-won" or "nomad-hive.fight-won")
+            -- Wrack zum Ausschlachten (scripts/wrecks.lua über combat.on_wreck, Händler/Zivile ausgenommen)
+            if entry.trader or entry.civil or not player_won
+              or not (combat.on_wreck and combat.on_wreck(hive_side, other.force, intact)) then
               ships.remove(hive_side)
             end
-            skills.on_defeat()
-            if combat.on_won then combat.on_won(other.force, entry) end
-          elseif other.force.name ~= config.FORCE and game.tick >= f.starts_at + config.FIRE_TICKS * 3
+            if hive_side.force.name == config.FORCE and player_won then skills.on_defeat() end
+            if combat.on_won then combat.on_won(other.force, entry, hive_side) end
+          elseif entry.civil and not config.is_ai(other.force) and game.tick >= f.starts_at + config.FIRE_TICKS * 3
+            and not armed(other) and not force_armed(other.force, f.location) then
+            -- Angreifer ist wehrlos: das Zivilschiff flieht (plündert nicht)
+            end_fight(k, f, "nomad-hive.civil-fled")
+            ships.remove(hive_side)
+          elseif not config.is_ai(other.force) and not entry.civil and game.tick >= f.starts_at + config.FIRE_TICKS * 3
             and not armed(other) and not force_armed(other.force, f.location) then
             -- Spielerschiff kann nicht mehr zurückschießen: plündern und abziehen statt es zu zerstören.
             plunder(k, f, hive_side, other, entry)
           else
             -- Fraktions-Schiff: Brut springt rüber (Einstellung Enterer gilt auch hier)
-            if config.SHIPS[entry.kind].faction and other.force.name ~= config.FORCE and config.opt("boarding")
+            if config.SHIPS[entry.kind].faction and not config.is_ai(other.force) and config.opt("boarding")
               and game.tick >= (f.next_brood or 0) then
               f.next_brood = game.tick + config.FACTION_BROOD.every
               brood(f, hive_side, other, config.SHIPS[entry.kind])
             end
             local def = config.SHIPS[entry.kind].boarding
-            if def and game.tick >= f.next_boarding and other.force.name ~= config.FORCE and config.opt("boarding") then
+            -- Enterer nur von der Hive (Zivilschiffe entern nicht; die Hive entert keine Zivilschiffe)
+            if def and game.tick >= f.next_boarding and not config.is_ai(other.force) and not entry.civil
+              and config.opt("boarding") then
               f.next_boarding = game.tick + def.every
               f.hangar_alive = hive_side.surface.count_entities_filtered{name = "nh-hangar"} > 0
               board(f, other, def)

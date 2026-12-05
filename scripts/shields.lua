@@ -99,7 +99,7 @@ local function generators(surface)
       local id = e.unit_number
       -- Hive-Schilde starten voll (sie haben keine Akkus, die vorher laden).
       gens[id] = gens[id] or {entity = e, failed = false,
-        buf = e.force.name == config.FORCE and cap_of(e) or 0}
+        buf = config.is_ai(e.force) and cap_of(e) or 0}
       cache.ids[#cache.ids + 1] = id
     end
     storage.shield_surfaces[surface.index] = cache
@@ -149,8 +149,8 @@ function shields.charge(platform)
   local surface = platform.surface
   local gens = generators(surface)
   if #gens == 0 then return end
-  if platform.force.name == config.FORCE then
-    -- Hive-Schilde (vorher nur Deko): laden ohne Akkus, solange der Generator Strom hat – fällt das Kraftwerk,
+  if config.is_ai(platform.force) then
+    -- Hive-Schilde (auch Zivilschiffe; vorher nur Deko): laden ohne Akkus, solange der Generator Strom hat – fällt das Kraftwerk,
     -- fallen auch die Schilde.
     for _, g in pairs(gens) do
       local cap = shields.gen_capacity(g)
@@ -570,7 +570,7 @@ end
 function shields.draw(platform)
   if not (platform.valid and platform.surface) then return end
   storage.nh_bubbles = storage.nh_bubbles or {}
-  local hive = platform.force.name == config.FORCE
+  local hive = config.is_ai(platform.force)
   local ttl = config.FIRE_TICKS + 2
   for _, g in pairs(generators(platform.surface)) do
     local size = shields.gen_radius(g) / BUBBLE_IMAGE_RADIUS

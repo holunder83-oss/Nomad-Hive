@@ -38,9 +38,12 @@ local loottab = require("scripts.loot-tab")
 local lanes = require("scripts.lanes")
 local lanewin = require("scripts.lane-window")
 local ermshortcuts = require("scripts.erm-shortcuts")
+local civil = require("scripts.civil")
 combat.on_wreck = wrecks.start
 combat.on_won = function(force, entry)
   if entry and entry.trader then trader.on_won(force, entry) return end
+  if entry and entry.civil then return end  -- Ruf folgt in Stufe 2 (scripts/civil.lua)
+  if config.is_ai(force) then return end    -- Zivilschiff hat ein Hive-Schiff besiegt
   sites.on_won(force)
 end
 
@@ -70,10 +73,14 @@ end
 
 script.on_init(function()
   hive_force()
+  civil.setup()
   start.on_init()
   for _, f in pairs(game.forces) do shields_start(f) end
 end)
-script.on_event(defines.events.on_force_created, function(event) shields_start(event.force) end)
+script.on_event(defines.events.on_force_created, function(event)
+  shields_start(event.force)
+  civil.on_force_created(event.force)
+end)
 script.on_event(defines.events.on_player_created, function(event)
   start.on_player_created(event)
   ermshortcuts.on_player(event)
@@ -82,6 +89,7 @@ script.on_event(defines.events.on_player_joined_game, ermshortcuts.on_player)
 script.on_event(defines.events.on_runtime_mod_setting_changed, ermshortcuts.on_setting)
 script.on_configuration_changed(function()
   hive_force()
+  civil.setup()
   -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
   if storage.nh_allies then storage.nh_allies.scanned = nil end
   for _, f in pairs(game.forces) do allies.sync_vehicle_recipes(f) end
@@ -120,6 +128,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   thudland.tick()
   trader.tick()
   trader.gui_tick()
+  if event.tick % 60 < config.FIRE_TICKS then civil.tick() end
   wrecks.tick()
   wrecks.gui_tick()
   loottab.tick()
@@ -190,6 +199,7 @@ script.on_event(defines.events.on_gui_click, function(event)
   if lanewin.on_click(event) then return end
   if allybar.on_click(event) then return end
   if wrecks.on_click(event) then return end
+  if civil.on_click(event) then return end
   if loottab.on_click(event) then return end
   if vaultgui.on_click(event) then return end
   if thudland.on_click(event) then return end
@@ -592,6 +602,10 @@ remote.add_interface("nomad-hive", {
 
   -- Kampf zwischen zwei Plattformen starten.
   engage = function(a, b) combat.engage(a, b) end,
+  -- Zivilschiffe (scripts/civil.lua): spawn_civil(ort?, art?), spawn_random(ort?) = Zivil/Händler/Hive, civil_status
+  spawn_civil = function(location, kind) return civil.spawn(location, kind) end,
+  spawn_random = function(location) return civil.spawn_random(location) end,
+  civil_status = function() return civil.status() end,
 
   -- Zustand fuer Tests: Anzahl Kaempfe, Hive-Schiffe, bewegte Einheiten.
   state = function()

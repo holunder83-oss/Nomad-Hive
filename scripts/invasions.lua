@@ -894,4 +894,5 @@ function inv.status()
   return out
 end
 
+inv.early_loot = early_loot  -- Ladung der Zivilschiffe (scripts/civil.lua)
 return inv

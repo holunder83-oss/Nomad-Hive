@@ -22,7 +22,7 @@ Einstellung über `config.opt`, Meldungen über `config.tell`.
 - Mütter-Entdeckung bleibt wie bisher.
 - Alte Knöpfe (Außenposten anfordern, Missionen öffnen) bleiben, zum Testen; dazu Knopf „zufälliges Schiff spawnen“.
 
-## Stufe 0 – Wiederaufbau-Grenze (klein, unabhängig)
+## Stufe 0 – Wiederaufbau-Grenze (klein, unabhängig) – FERTIG (dd17608)
 
 - `scripts/hive-growth.lua` growth.tick: Zähler `g.rebuilt`, Grenze `floor(config.GROWTH.rebuild.cap × Gebäude)`
   (cap = 0.5). Gebäude = höchste je gezählte Zahl Hive-Gebäude der Basis (wächst mit Bauteilen, sinkt nicht durch
@@ -30,7 +30,12 @@ Einstellung über `config.opt`, Meldungen über `config.tell`.
 - Meldung einmal je Basis „Die Hive gibt den Wiederaufbau bei X auf“.
 - Test: `/c remote.call("nomad-hive","open_outpost",...)`, Gebäude zerstören, `growth.status` ansehen.
 
-## Stufe 1 – Friedliche Begegnungen (Grundlage)
+## Stufe 1 – Friedliche Begegnungen (Grundlage) – GEBAUT 2026-12-05
+
+Stand: Force nh-civil, Zivilschiffe (scripts/civil.lua), Kontakt-Fenster mit Ansehen/Ignorieren/Angreifen (Handeln und
+Mission kommen mit Stufe 2), Hive greift Zivile an + Notruf, Remote/Knöpfe. Der Händler bleibt vorerst auf der
+Hive-Force wie bisher. Offen: Generator-Rolle „civil“.
+
 
 - Neue Forces `nh-civil` (Zivil) und `nh-bounty` (Kopfgeldjäger, später). Waffenruhe gegenseitig mit allen
   Spieler-Forces (`set_cease_fire`), Hive-Force feindlich. Händler bekommt dieselbe Behandlung wie heute.

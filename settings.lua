@@ -72,6 +72,7 @@ data:extend{
   -- Einstellungen 2026-12-04 (User): Händler bietet Hive-Waffen an, Schonfrist, Beute-Menge, Truppen-Höchstzahl
   flag("trader-hive-weapons", "m"),
   flag("wrecks", "m2"),
+  flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
   flag("ground-salvage", "m3"),
   flag("loot-tab", "m4"),  -- Beute ins endlose Beute-Lager statt in den Hub (scripts/loot-tab.lua)  -- zerstörte Hive-Gebäude am Boden hinterlassen Bergungskisten (scripts/salvage.lua)  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
   {type = "double-setting", name = "nh-grace-hours", setting_type = "runtime-global", default_value = 0,

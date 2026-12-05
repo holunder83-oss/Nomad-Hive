@@ -18,7 +18,8 @@ local function enemies_here(platform)
   local list = {}
   if not (platform and platform.valid and platform.space_location) then return list end
   for _, force in pairs(game.forces) do
-    if force ~= platform.force and not force.get_cease_fire(platform.force) then
+    -- Zivilschiffe (Waffenruhe) auch: man kann sie ansehen und angreifen (scripts/civil.lua)
+    if force ~= platform.force and (not force.get_cease_fire(platform.force) or force.name == config.CIVIL_FORCE) then
       for _, p in pairs(force.get_space_platforms(platform.space_location)) do
         if p.valid and p.hub then list[#list + 1] = p end
       end
@@ -126,10 +127,11 @@ function gui.build(player)
     row.style.vertical_align = "center"
     local fighting = combat.fight_of(platform, enemy) ~= nil
     local is_trader = trader.is_trader(enemy)
+    local is_civil = enemy.force.name == config.CIVIL_FORCE
     local name = row.add{type = "label", caption = enemy.name, style = "bold_label"}
     name.style.minimal_width = 110
     row.add{type = "label", caption = fighting and {"nomad-hive.gui-fighting"}
-      or is_trader and {"nomad-hive.gui-trader"} or {"nomad-hive.gui-ready"}}
+      or is_trader and {"nomad-hive.gui-trader"} or is_civil and {"nomad-hive.gui-civil"} or {"nomad-hive.gui-ready"}}
     local spacer = row.add{type = "empty-widget"}
     spacer.style.horizontally_stretchable = true
     row.add{type = "button", caption = {"nomad-hive.gui-view"}, tags = {nh = "view", platform = enemy.index}}
@@ -145,7 +147,7 @@ function gui.build(player)
     end
     if not fighting then
       row.add{type = "button", style = "red_button", caption = {"nomad-hive.gui-attack"},
-        tooltip = is_trader and {"nomad-hive.gui-attack-trader"} or nil,
+        tooltip = is_trader and {"nomad-hive.gui-attack-trader"} or is_civil and {"nomad-hive.civil-attack-tooltip"} or nil,
         tags = {nh = "attack", platform = enemy.index}}
     end
     local info = fighting and combat.fight_info(platform, enemy)

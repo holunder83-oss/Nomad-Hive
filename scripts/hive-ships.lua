@@ -28,6 +28,13 @@ ships.TURRET_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artille
 -- Fraktions-Trupps suchten einander als Ziel).
 function ships.is_target_force(force)
   return force.valid and force.name ~= config.FORCE and force.name ~= "neutral" and not force.name:find("^enemy")
+    and force.name ~= config.CIVIL_FORCE
+end
+
+-- Zivilschiff (scripts/civil.lua)?
+function ships.is_civil(platform)
+  local e = ships.get(platform)
+  return e and e.civil or false
 end
 
 -- Blaupause selbst lesen (helpers.decode_string + json_to_table) statt ueber ein Blaupausen-Item: Gebaeude und
@@ -232,7 +239,7 @@ function ships.spawn(kind, location, target_force, opts)
   opts = opts or {}
   local def = config.SHIPS[kind]
   if not def then return end
-  local force = hive()
+  local force = opts.force or hive()
   local planet = prototypes.space_location[location] and game.planets[location] and location or "nauvis"
   local platform = force.create_space_platform{name = shipnames.make(kind, opts.title), planet = planet,
     starter_pack = "space-platform-starter-pack"}
@@ -241,7 +248,9 @@ function ships.spawn(kind, location, target_force, opts)
   platform.space_location = location
   platform.paused = true
   -- Fraktions-Schiffe: manche Geschütze/Nester in Qualität (Schiffsstufe 1–5 ≈ Fortschritt 1–8)
-  ships.build(platform.surface, def, nil, def.faction and {tier = math.floor(def.tier * 1.6)} or nil)
+  local bopts = def.faction and {tier = math.floor(def.tier * 1.6)} or nil
+  if opts.force then bopts = bopts or {} bopts.force = opts.force end
+  ships.build(platform.surface, def, nil, bopts)
   ships.data()[platform.index] = {
     platform = platform, kind = kind, attacker = (def.attacker or opts.station) and not opts.invader, station = opts.station, loot = opts.loot,
     -- Verweildauer nicht durch den Zeitraffer teilen (Kaempfe brauchen echte Zeit). Stationen bleiben.
