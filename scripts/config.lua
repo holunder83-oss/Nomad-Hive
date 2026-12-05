@@ -533,6 +533,10 @@ local config = {
     -- Rettung: Hive-Angreifer besiegt, während er ein Zivilschiff angriff → Ladung × Anteil stehender Gebäude, unter
     -- rescue_min nichts (User: „Beute nach Restleben, unter 30 % weniger/keine“).
     rescue_min = 0.3},
+  -- Hive-Schwarm (scripts/swarm.lua, Stufe 5): Frist in Stunden (Einstellung nh-swarm-hours), Warnungen (min vorher),
+  -- Vorwarnung beim Rufen (s), Einheiten, Abstand zu den Zielen, Angriffsdauer (s), Wartezeit aufs Abheben (s).
+  SWARM = {after = 10, warn = {60, 10, 1}, call_delay = {30, 60}, units = 30, ring = {20, 40}, duration = 25,
+    evac_wait = 12},
   -- Funde auf Plätzen (scripts/finds.lua, Stufe 4): Anzahl je Mission, Abstand hinter der Sperrzone (margin + bis
   -- spread Felder), Arten mit Gewicht. Dorf: Angebote am Markt, Belagerung (Chance, Trupp, Zeit, Ruf bei Rettung).
   -- Absturz: Überlebende (Soldaten-Items). Lager: Chance auf Wachen. Brutstätte: alle brood_every min ein Geschütz
@@ -867,7 +871,8 @@ end
 -- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
 local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
-  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived", "find-village-siege"}
+  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived", "find-village-siege",
+  "swarm-warn", "swarm-arrived", "swarm-called"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",

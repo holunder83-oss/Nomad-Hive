@@ -41,6 +41,7 @@ local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
+local swarm = require("scripts.swarm")
 combat.on_wreck = wrecks.start
 civil.on_jobs_changed = function(player) windows.open(player, "missions") end
 sites.on_opened = finds.roll
@@ -147,6 +148,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   if phase == 120 then
     timed("sites", sites.tick)
     timed("finds", finds.tick)
+    timed("swarm", swarm.tick)
     sats.tick()
   end
   if phase == 180 then timed("invasions", invasions.tick) end
@@ -632,6 +634,9 @@ remote.add_interface("nomad-hive", {
   -- Stufe 3: Spur von Hand (quelle: civil/radio/wreck/trader/scan/first), Ankunft eines Satelliten simulieren
   intel_add = function(force, source, planet) return intel.add(game.forces[force or "player"], source or "radio", {planet = planet}) end,
   finds = function(parent) return finds.status(parent) end,  -- Stufe 4: Funde eines Platzes
+  swarm_now = function(parent, seconds) return swarm.now(parent, seconds) end,  -- Stufe 5: Schwarm in n s
+  swarm_call = function(parent, force) return swarm.call(parent, game.forces[force or "player"]) end,
+  swarm_status = function(parent) return swarm.status(parent) end,
   find_reveal = function(parent, force) finds.reveal_all(parent, game.forces[force or "player"]) end,
   intel_arrive = function(force, location) return intel.on_arrival(game.forces[force or "player"], location) end,
 

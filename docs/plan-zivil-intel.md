@@ -87,7 +87,7 @@ Stand: scripts/intel.lua, Spuren im Silo-Fenster oben (mit Quelle/Stufe), Spuren
 - Hive-Kolonien: Entdeckung bleibt (Radar/Satellit, scan_tick).
 - Nachschub Satelliten: Rezept nach Forschung + Händler.
 
-## Stufe 4 – Funde auf Plätzen – GEBAUT 2026-12-05
+## Stufe 4 – Funde auf Plätzen – FERTIG (812e845)
 
 Stand: scripts/finds.lua, alle sieben Arten, aufgedeckt beim Kartieren, Kartenmarke + Meldung.
 
@@ -98,7 +98,10 @@ Stand: scripts/finds.lua, alle sieben Arten, aufgedeckt beim Kartieren, Kartenma
   Schmuggler-Versteck (nur bei schlechtem Ruf).
 - Kartensymbole (chart_tag) für gefundene Funde.
 
-## Stufe 5 – Hive-Schwarm (Ablauf eines Platzes)
+## Stufe 5 – Hive-Schwarm (Ablauf eines Platzes) – GEBAUT 2026-12-05
+
+Stand: scripts/swarm.lua wie unten; Einheiten statt eigener Effekte, Evakuierung per thud.take_off + Teleport.
+
 
 - Timer 10 h ab Freischaltung (config.SWARM.after, Einstellung). Warnungen bei 1 h, 10 min, 1 min (Chat, Hub-Leiste,
   Pin). Kolonien und Mütter ausgenommen.
@@ -112,6 +115,19 @@ Stand: scripts/finds.lua, alle sieben Arten, aufgedeckt beim Kartieren, Kartenma
 
 - Kolonien wachsen über die heutige Grenze hinaus (hive-growth endless + Stufe steigt mit Alter): mehr Abwehr,
   größere Kolonieschiffe, stärkere Invasionen (threat/invasions mit Kolonie-Alter skalieren). /balance danach.
+
+## Danach (Idee des Users 2026-12-05) – Flottenkämpfe
+
+- Zwei oder mehr Schiffe in einem Kampf, verbunden durch durchsichtige Plattform-Felder → ein Verband.
+- Entschieden (User): **nur Gegner** (Hive/Fraktionen) bilden Verbände. Größe normal 1–5 Schiffe, mehr nur bei
+  schweren Angriffen, Bossen und Missionen (ohne feste Obergrenze). Verbindung durchsichtig (Schiffe schweben nebeneinander).
+- Technik: eine Plattform hat nur einen Hub → jedes weitere Schiff bekommt einen Ersatz-Hub (Fake-Hub, User: „kein
+  Problem“), abschießbar, nimmt sein Schiff mit.
+- Kampfende ändern (User): heute endet der Kampf, wenn der echte Hub fällt. Im Verband fällt dann nur dieses Schiff
+  (der echte Hub gehört dem Schiff, auf dessen Fundament er steht); der Kampf endet erst, wenn alle Schiffe des
+  Verbands erledigt sind. Beute/Wrack je Schiff; die Plattform verschwindet erst mit dem letzten.
+- Abstände (User): zufällig, aber eher groß – Schiffe stehen weit auseinander (Verteilung zu großen Abständen hin
+  gewichtet, kleine Abstände selten).
 
 ## Technische Fallen
 

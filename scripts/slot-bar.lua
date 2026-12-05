@@ -5,6 +5,7 @@
 local config = require("scripts.config")
 local sites = require("scripts.hive-sites")
 local missions = require("scripts.missions")
+local swarm = require("scripts.swarm")
 
 local bar = {}
 local NAME = "nh_slot_bar"
@@ -83,6 +84,12 @@ local function lines(parent)
       end
     end
   end
+  -- Hive-Schwarm: Restzeit (Minuten genau, sonst baute die Leiste jede Sekunde neu)
+  local left = swarm.left(parent)
+  if left then
+    out[#out + 1] = {"", "[color=1,0.55,0.35]", {"nomad-hive.swarm-left", swarm.caption(math.ceil(left / 3600) * 3600)}, "[/color]"}
+    sig[#sig + 1] = "sw" .. math.ceil(left / 3600)
+  end
   sig[#sig + 1] = tostring(pr and pr.phase) .. tostring(pr and pr.done)
   return title, head, out, table.concat(sig, "|")
 end
@@ -132,12 +139,23 @@ end
 function bar.on_click(event)
   local el = event.element
   local tags = el and el.valid and el.tags
-  if not (tags and (tags.nh == "slot_abort" or tags.nh == "slot_wipe" or tags.nh == "slot_unpin")) then return false end
+  if not (tags and (tags.nh == "slot_abort" or tags.nh == "slot_wipe" or tags.nh == "slot_unpin"
+    or tags.nh == "slot_swarm")) then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
   if tags.nh == "slot_unpin" then pins()[player.index] = nil bar.tick() return true end
   local parent = tags.parent
-  if tags.nh == "slot_abort" then
+  if tags.nh == "slot_swarm" then
+    -- Schwarm rufen (scripts/swarm.lua): zwei Klicks wie beim Abbrechen
+    if (confirm()[player.index] or 0) > game.tick then
+      confirm()[player.index] = nil
+      local r = swarm.call(parent, player.force)
+      if r ~= "ok" then player.print({"nomad-hive.swarm-call-fail-" .. r}) end
+    else
+      confirm()[player.index] = game.tick + CONFIRM
+      player.print({"nomad-hive.swarm-call-confirm"})
+    end
+  elseif tags.nh == "slot_abort" then
     if (confirm()[player.index] or 0) > game.tick then
       confirm()[player.index] = nil
       local r = sites.abort(parent, player.force)

@@ -223,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0–3 fertig. Stufe 4 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 5.
+  des Users vom 2026-12-05). Stufe 0–4 fertig. Stufe 5 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 6.
 - Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
   ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
   ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
@@ -251,6 +251,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   + nh-ally-soldier), Lager (Kisten, 50 % Wachen), Brutstätte (Hive-Kaserne + Geschütze, alle 8 min +1, zerstört →
   Kiste mit Kernen), Erzfeld, Funkbake (Figur ≤ 8 Felder → Spur), Schmuggler (nur bei Ruf < −10, nh-bounty-Wachen).
   config.FINDS, Einstellung nh-finds, Remote finds/find_reveal.
+- Stufe 5 Hive-Schwarm (scripts/swarm.lua): Missions-Plätze (nicht Kolonien/Mütter) bekommen site.swarm_at = Gründung +
+  nh-swarm-hours (10 h; alte Plätze mind. 61 min), Warnungen 60/10/1 min, Restzeit in Missions-Karte und Leiste.
+  Fertige Mission → „Schwarm rufen“ (Hive-Fenster, Abschnitt erledigte Plätze, zwei Klicks, 30–60 s). Ankunft: 30 Hive-
+  Einheiten um Figuren/T.H.U.D, nach 25 s thud.take_off für gelandete Hubs, laufende Mission → sites.abort(…, {swarm})
+  (kein Racheschiff), site.wipe; nach 12 s Figuren aufs Schiff im Orbit (teleport). Bodenbeute nur mit nh-swarm-salvage
+  (site.swarm_no_salvage in delete_site_surface). nh-swarm an = cleanup_tick räumt Missions-Plätze nicht mehr still.
+  config.SWARM, Remote swarm_now/swarm_call/swarm_status.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

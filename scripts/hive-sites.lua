@@ -25,7 +25,9 @@ local sites = {}
 -- Oberfläche eines Hive-Orts löschen: Bodenbeute in den Hub (lootfly.salvage), Truppen evakuieren, dann weg.
 local function delete_site_surface(parent, surface)
   if not (surface and surface.valid) then return true end
-  lootfly.salvage(surface, "nh-hive-" .. parent, parent:match("^(.+)%-%d+$") or parent, ships.is_target_force)
+  -- Hive-Schwarm (scripts/swarm.lua): Bodenbeute bleibt liegen, außer Einstellung nh-swarm-salvage
+  local st = storage.nh_sites and storage.nh_sites[parent]
+  if not (st and st.swarm_no_salvage) then lootfly.salvage(surface, "nh-hive-" .. parent, parent:match("^(.+)%-%d+$") or parent, ships.is_target_force) end
   allies.evacuate(surface)
   return pcall(game.delete_surface, surface)
 end
@@ -786,7 +788,8 @@ end
 -- Knopf „Mission abbrechen“ (User, 2026-12-03: „Hive rächt sich“): Mission endet ohne Belohnung, Wachschiffe und
 -- Basis verschwinden mit der Oberfläche (sobald niemand mehr unten ist), die Hive schickt ein Racheschiff.
 -- Kolonien lassen sich nicht abbrechen (die muss man zerstören). Gibt "ok" oder einen Grund zurück.
-function sites.abort(parent, force)
+-- opts.swarm: der Hive-Schwarm beendet die Mission (scripts/swarm.lua) – kein Racheschiff, eigene Meldung.
+function sites.abort(parent, force, opts)
   local site = data()[parent]
   local m = site and site.mission
   if not m or site.role ~= "mission" then return "none" end
@@ -809,10 +812,11 @@ function sites.abort(parent, force)
   local name = missions.title(site)
   for _, f in pairs(target_forces()) do
     if f.is_space_location_unlocked(sites.location(parent)) then
-      config.tell(f, {"nomad-hive.mission-aborted", name, config.loc_name(sites.location(parent))})
+      config.tell(f, {opts and opts.swarm and "nomad-hive.swarm-mission-failed" or "nomad-hive.mission-aborted", name,
+        config.loc_name(sites.location(parent))})
     end
   end
-  if sites.on_abort and force then sites.on_abort(force, site.tier or 0, parent) end
+  if sites.on_abort and force and not (opts and opts.swarm) then sites.on_abort(force, site.tier or 0, parent) end
   return "ok"
 end
 
@@ -829,7 +833,8 @@ local function cleanup_tick()
             end
           end
         end
-      elseif not site.lock_pending and not occupied(parent) then
+      elseif not site.lock_pending and not occupied(parent)
+        and not (config.opt("swarm") and site.role == "mission") then  -- sonst räumt der Schwarm (scripts/swarm.lua)
         wipe_now(parent, site)
         site.lock_pending = nil
       end
@@ -1366,7 +1371,8 @@ function sites.status(parent)
     surface = site.surface,
     chain = site.chain,
     wipe = site.wipe,
-    wiped = site.wiped
+    wiped = site.wiped,
+    swarm_at = site.swarm_at
   }
 end
 

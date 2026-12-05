@@ -10,6 +10,7 @@ local threat = require("scripts.threat")
 local missions = require("scripts.missions")
 local lootfly = require("scripts.loot-fly")
 local slotbar = require("scripts.slot-bar")
+local swarm = require("scripts.swarm")
 local skills = require("scripts.hive-skills")
 local civil = require("scripts.civil")
 
@@ -300,6 +301,8 @@ local function mission_card(parent, player, name, st)
     sub[#sub + 1] = {"nomad-hive.win-since", minutes(game.tick - st.founded_at)}
   end
   colored(names, sub, C_DIM)
+  local sw = swarm.left(name)
+  if sw then colored(names, {"nomad-hive.swarm-left", swarm.caption(sw)}, C_WARN) end
   local fill = top.add{type = "empty-widget"}
   fill.style.horizontally_stretchable = true
   if not (pr and pr.done) then
@@ -490,9 +493,18 @@ local function fill_missions(body, player)
       n.style.width = 200
       local fill = row.add{type = "empty-widget"}
       fill.style.horizontally_stretchable = true
-      row.add{type = "button", style = "red_button", enabled = not e.st.wipe,
-        caption = e.st.wipe and {"nomad-hive.slot-bar-wipe-pending"} or {"nomad-hive.slot-bar-wipe"},
-        tooltip = {"nomad-hive.slot-bar-wipe-tooltip"}, tags = {nh = "slot_wipe", parent = e.name}}
+      local sw = swarm.left(e.name)
+      if config.opt("swarm") and (sw or e.st.wipe) then
+        -- Hive-Schwarm statt Löschen (scripts/swarm.lua): Restzeit + „Schwarm rufen“
+        if sw then colored(row, {"nomad-hive.swarm-left", swarm.caption(sw)}, C_WARN) end
+        row.add{type = "button", style = "red_button", enabled = sw ~= nil and sw > 60 * 60,
+          caption = {"nomad-hive.swarm-call"}, tooltip = {"nomad-hive.swarm-call-tooltip"},
+          tags = {nh = "slot_swarm", parent = e.name}}
+      else
+        row.add{type = "button", style = "red_button", enabled = not e.st.wipe,
+          caption = e.st.wipe and {"nomad-hive.slot-bar-wipe-pending"} or {"nomad-hive.slot-bar-wipe"},
+          tooltip = {"nomad-hive.slot-bar-wipe-tooltip"}, tags = {nh = "slot_wipe", parent = e.name}}
+      end
     end
   end
   for _, role in ipairs{"colony", "mother"} do

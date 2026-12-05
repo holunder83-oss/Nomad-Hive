@@ -71,12 +71,16 @@ data:extend{
   flag("hive-skills", "l"),
   -- Einstellungen 2026-12-04 (User): Händler bietet Hive-Waffen an, Schonfrist, Beute-Menge, Truppen-Höchstzahl
   flag("trader-hive-weapons", "m"),
-  flag("wrecks", "m2"),
+  flag("wrecks", "m2"),  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
   flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
-  flag("civil-missions", "e3"),
-  flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
-  flag("ground-salvage", "m3"),
-  flag("loot-tab", "m4"),  -- Beute ins endlose Beute-Lager statt in den Hub (scripts/loot-tab.lua)  -- zerstörte Hive-Gebäude am Boden hinterlassen Bergungskisten (scripts/salvage.lua)  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
+  flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
+  flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)
+  flag("swarm", "e5"),  -- Hive-Schwarm räumt Plätze nach Ablauf (scripts/swarm.lua); aus = stilles Aufräumen
+  flag("swarm-salvage", "e6", false),  -- Bodenbeute beim Schwarm trotzdem bergen
+  {type = "double-setting", name = "nh-swarm-hours", setting_type = "runtime-global", default_value = 10,
+    minimum_value = 0.25, maximum_value = 100, order = "ce7"},
+  flag("ground-salvage", "m3"),  -- zerstörte Hive-Gebäude am Boden hinterlassen Bergungskisten (scripts/salvage.lua)
+  flag("loot-tab", "m4"),  -- Beute ins endlose Beute-Lager statt in den Hub (scripts/loot-tab.lua)
   {type = "double-setting", name = "nh-grace-hours", setting_type = "runtime-global", default_value = 0,
     minimum_value = 0, maximum_value = 24, order = "d-c"},
   {type = "double-setting", name = "nh-loot", setting_type = "runtime-global", default_value = 1,
