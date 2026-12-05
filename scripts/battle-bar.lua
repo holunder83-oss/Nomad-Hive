@@ -7,6 +7,9 @@
 
 local config = require("scripts.config")
 local combat = require("scripts.combat")
+local lanes = require("scripts.lanes")
+local lanewin = require("scripts.lane-window")
+local shields = require("scripts.shields")
 
 local bar = {}
 
@@ -214,7 +217,15 @@ local function enemy_row(enemy)
   return "e_" .. enemy.index
 end
 
+local state_base
+-- Dazu „Schiff n % intakt“ (grün mit Wrack-Symbol, solange ein Wrack möglich ist; User 2026-12-05)
 local function state_caption(info)
+  local base = state_base(info)
+  if not (info and info.standing and info.starts_in <= 0) then return base end
+  local pct = math.floor(info.standing * 100 + 0.5)
+  return {"", base, "  ", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct} or {"nomad-hive.bar-standing", pct}}
+end
+state_base = function(info)
   if not info then return "" end
   if info.starts_in > 0 then return {"nomad-hive.gui-fight-starts", info.starts_in} end
   if info.hub and (info.hub_shielded or 0) > 0 then
@@ -226,6 +237,90 @@ local function state_caption(info)
   return {"nomad-hive.bar-enemy-nohub", info.turrets}
 end
 
+-- Schusslinien-Knöpfe: aktiver Modus eingedrückt, mit Haken und farbig.
+-- Linienarten (Knopf-Name, Text, Hakenfarbe); Sperrfeuer/Schwenk User 2026-12-05
+local LANE_BTN = {
+  {mode = "focus", name = "nh_lane_focus", key = "bar-lanes", color = "0.4,0.9,1", tool = "nh-lane-tool"},
+  {mode = "broadside", name = "nh_lane_broadside", key = "bar-broadside", color = "1,0.75,0.2", tool = "nh-broadside-tool"},
+  {mode = "zone", name = "nh_lane_zone", key = "bar-zone", color = "1,0.45,0.8", tool = "nh-zone-tool"},
+  {mode = "sweep", name = "nh_lane_sweep", key = "bar-sweep", color = "0.5,1,0.4", tool = "nh-sweep-tool"},
+}
+-- Wechselfeuer gilt für die gewählte Waffe, ohne Wahl für alle Waffen des Schiffs
+local function alt_names(ps, own)
+  local gid = ps.sel and ps.sel.platform == own.index and lanes.group_id(ps.sel.name)
+  if gid then
+    local g = lanes.group(own.index, gid)
+    local out = {}
+    for k in pairs(g and g.counts or {}) do out[#out + 1] = k end
+    return out
+  end
+  if ps.sel and ps.sel.platform == own.index and ps.sel.name and ps.sel.name ~= "*" then return {ps.sel.name} end
+  local out = {}
+  for _, g in pairs(survey(own)) do out[#out + 1] = g.name end
+  return out
+end
+local function alt_on(ps, own)
+  local names = alt_names(ps, own)
+  if #names == 0 then return false end
+  for _, n in pairs(names) do if not lanes.alternate(own.index, n) then return false end end
+  return true
+end
+
+local function group_buttons(grow, ps, own)
+  for _, e in pairs(lanes.groups(own.index)) do
+    local b = grow["g" .. e.id]
+    if b then
+      local on = ps.sel and ps.sel.platform == own.index and ps.sel.name == lanes.GROUP .. e.id
+      b.toggled = on and true or false
+      b.caption = on and {"", "[color=1,0.85,0.3]✔ ", e.label, "[/color]"} or e.label
+    end
+  end
+end
+
+local function lane_buttons(head, ps)
+  if not head.nh_lane_focus then return end
+  if ps.lane_mode == true then ps.lane_mode = "focus" end  -- Stand mit einem Schalter (Version 7)
+  local active = ""
+  for _, d in pairs(LANE_BTN) do
+    local b = head[d.name]
+    if b then b.toggled = ps.lane_mode == d.mode end
+    if ps.lane_mode == d.mode then active = {"", "[color=" .. d.color .. "]", {"nomad-hive." .. d.key}, "[/color]"} end
+  end
+  if head.nh_lane_active then head.nh_lane_active.caption = active end
+  local a = head.nh_lane_alt
+  local owner = a and game.get_player(head.player_index)
+  local own = owner and owner.force.platforms[a.tags.platform]
+  if a and own and own.valid then
+    local on = alt_on(ps, own)
+    a.toggled = on
+  end
+end
+
+-- Linien-Vorlage: Knopf in der Leiste links am Hub-Fenster unter dem Satelliten-Knopf (scripts/gui.lua), je Schiff
+-- eine eigene Vorlage (User, 2026-12-05: „Knopf im Hub, damit jedes Schiff seine eigene Vorlage hat, nicht oben am
+-- Rand“). Da ab Auto-Zielen (config.AUTO_TECH) und mit Schusslinien.
+local TPL_BUTTON = "nh_top_tpl"  -- alter Knopf oben (wird entfernt)
+
+function bar.tpl_available(force)
+  local tech = force.technologies[config.AUTO_TECH]
+  return lanes.enabled() and tech and tech.researched or false
+end
+
+-- Knopf für die Hub-Leiste (scripts/gui.lua) an `parent` hängen.
+function bar.add_tpl_button(parent, player, platform)
+  -- Kampflinien-Fenster immer (auch ohne Kampf, User); der Vorlagen-Teil darin erst mit Auto-Zielen
+  if not lanes.enabled() then return end
+  local has = lanes.template(platform) ~= nil
+  parent.add{type = "sprite-button", sprite = "item/nh-lane-tool", style = "tool_button", toggled = has,
+    tooltip = {"nomad-hive.bar-template-tooltip"}, tags = {nh = "bb_tpl", platform = platform.index}}
+end
+
+function bar.tpl_button(player)
+  local b = player.gui.top[TPL_BUTTON]
+  if b then b.destroy() end
+end
+
+
 -- Werte eines Felds setzen (beim Bau und bei jeder Aktualisierung).
 local TOOL = "nh-fire-control"
 -- Feuer-Werkzeug mit dem Symbol der gewählten Waffe (prototypes/fire-tools.lua), "*" = allgemeines Werkzeug.
@@ -236,6 +331,11 @@ end
 local function is_tool(name)
   return name == TOOL or (name ~= nil and name:sub(1, #TOOL + 1) == TOOL .. "-")
 end
+-- Feuer- oder Schusslinien-Werkzeug (Auswahl bleibt bestehen)
+local OVER_TOOL = "nh-overcharge-tool"
+local function any_tool(name)
+  return is_tool(name) or (name ~= nil and lanes.is_tool(name)) or name == OVER_TOOL
+end
 local MAX_TARGETS = 30
 
 -- Gewählte Waffe des Spielers (ps.sel = {platform, enemy, name}; name "*" = alle).
@@ -244,8 +344,21 @@ local function is_selected(ps, ship, g)
   return s ~= nil and not g.melee and s.platform == ship.own.index and (s.name == "*" or s.name == g.name)
 end
 
-local function fill_cell(cell, g, selected)
+-- Streifen über dem Knopf (User: „anzeigen, wer schon im Fokusfeuer ist und umgekehrt“): blau = Fokus-Linie,
+-- orange = Breitseite, nichts = keine eigene Linie.
+local LANE_COLOR = {focus = {r = 0.3, g = 0.75, b = 1}, broadside = {r = 1, g = 0.7, b = 0.15},
+  zone = {r = 1, g = 0.45, b = 0.8}, sweep = {r = 0.5, g = 1, b = 0.4}}
+local function fill_cell(cell, g, selected, mode)
   local b, p = cell.nh_b, cell.nh_p
+  local l = cell.nh_l
+  if l then
+    l.visible = mode ~= nil
+    l.value = 1
+    if mode then l.style.color = LANE_COLOR[mode] end
+    l.style.width = 36
+    l.style.bar_width = 4
+    l.tooltip = mode and {"nomad-hive.bar-lane-" .. mode} or nil
+  end
   b.style = slot_style(g)
   b.number = g.count
   b.tooltip = tooltip(g)
@@ -294,6 +407,28 @@ local function build(player, list, data)
     spacer.style.minimal_width = 8
     spacer.style.height = 24
     spacer.drag_target = frame
+    if lanes.enabled() then
+      -- Schusslinien (User: „mit den zwei Knöpfen war es ok, nur nicht klar, was gewählt ist“): Fokus/Breitseite
+      -- als Schalter, der aktive mit Haken und eingedrückt, daneben der Hinweis (lane_caption)
+      -- Leiste zu lang (User, 2026-12-05): Linienarten als Symbol-Knöpfe, die aktive eingedrückt + Name daneben
+      for _, d in pairs(LANE_BTN) do
+        head.add{type = "sprite-button", name = d.name, style = "tool_button", sprite = "item/" .. d.tool,
+          tooltip = {"nomad-hive." .. d.key .. "-tooltip"}, tags = {nh = "bb_lanes", platform = ship.own.index, mode = d.mode}}
+      end
+      head.add{type = "label", name = "nh_lane_active"}.style.minimal_width = 0
+      head.add{type = "sprite-button", name = "nh_lane_alt", style = "tool_button", sprite = "virtual-signal/signal-shuffle",
+        tooltip = {"nomad-hive.bar-alternate-tooltip"}, tags = {nh = "bb_alt", platform = ship.own.index}}
+      head.add{type = "sprite-button", style = "tool_button_red", sprite = "utility/trash",
+        tooltip = {"nomad-hive.bar-lanes-clear-tooltip"}, tags = {nh = "bb_clear", platform = ship.own.index}}
+      lane_buttons(head, ps)
+    end
+    if shields.generator_list(ship.own)[1] then
+      -- Schilde überladen (User): Werkzeug in die Hand, Ansicht aufs eigene Schiff
+      head.add{type = "sprite-button", name = "nh_overcharge", style = "tool_button_blue", sprite = "item/nh-shield-generator",
+        tooltip = {"nomad-hive.bar-overcharge-tooltip", config.SHIELD_OVERCHARGE.time,
+          math.floor(config.SHIELD_OVERCHARGE.cost * 100), config.SHIELD_OVERCHARGE.cooldown},
+        tags = {nh = "bb_over", platform = ship.own.index}}
+    end
     head.add{type = "button", style = "red_button", caption = {"nomad-hive.bar-fire-all"},
       tooltip = {"nomad-hive.bar-fire-all-tooltip"}, tags = {nh = "bb_all", platform = ship.own.index}}
     -- je Gegner eine Zeile: Name, Lage, Ansehen (mit gewählter Waffe: Ziel-Ansicht dorthin wechseln)
@@ -313,16 +448,30 @@ local function build(player, list, data)
       section.add{type = "label", caption = {"nomad-hive.bar-none"}, style = "bold_red_label"}
     else
       local grid = section.add{type = "table", name = "nh_grid", column_count = math.min(COLUMNS, #d.groups)}
+      local modes = lanes.modes_of(ship.own)
       grid.style.horizontal_spacing = 2
       grid.style.vertical_spacing = 2
       for _, g in pairs(d.groups) do
         local cell = grid.add{type = "flow", name = "t_" .. g.name, direction = "vertical"}
         cell.style.vertical_spacing = 0
+        cell.add{type = "progressbar", name = "nh_l"}
         cell.add{type = "sprite-button", name = "nh_b", sprite = sprite_of(g.name),
           tags = not g.melee and {nh = "bb_fire", platform = ship.own.index, name = g.name} or nil}
         cell.add{type = "progressbar", name = "nh_p"}
-        fill_cell(cell, g, is_selected(ps, ship, g))
+        fill_cell(cell, g, is_selected(ps, ship, g), modes[g.name])
       end
+    end
+    -- Kampflinien des Schiffs (Kampflinien-Fenster im Hub): wählen, dann mit der Linienart ziehen
+    local glist = lanes.enabled() and lanes.groups(ship.own.index) or {}
+    if #glist > 0 then
+      local grow = section.add{type = "flow", name = "nh_groups", direction = "horizontal"}
+      grow.style.horizontal_spacing = 4
+      grow.style.left_padding = 22
+      for _, e in pairs(glist) do
+        grow.add{type = "button", name = "g" .. e.id, caption = e.label, style = "button",
+          tooltip = {"nomad-hive.bar-group-tooltip", e.label}, tags = {nh = "bb_grp", platform = ship.own.index, group = e.id}}
+      end
+      group_buttons(grow, ps, ship.own)
     end
   end
   return frame
@@ -330,13 +479,16 @@ end
 
 -- Signatur: welche Kämpfe, welche Geschütz-Arten – ändert sie sich, wird neu gebaut.
 -- VERSION: bei Änderungen am Aufbau hochzählen, damit eine Leiste aus einem alten Spielstand neu gebaut wird.
-local VERSION = 4
+local VERSION = 14  -- 5: „Schusslinien“, 6: „Breitseite“, 7: ein Schalter, 8: wieder zwei, 9: Streifen, 10: Vorlage
 local function signature(list, data)
-  local parts = {"v" .. VERSION}
+  local parts = {"v" .. VERSION .. (lanes.enabled() and "L" or "")}
   for i, ship in pairs(list) do
     parts[#parts + 1] = section_name(ship)
     for _, enemy in pairs(ship.enemies) do parts[#parts + 1] = enemy_row(enemy) end
     for _, g in pairs(data[i].groups) do parts[#parts + 1] = g.name end
+    if lanes.enabled() then
+      for _, e in pairs(lanes.groups(ship.own.index)) do parts[#parts + 1] = "g" .. e.id .. "=" .. e.label end
+    end
   end
   return table.concat(parts, ",")
 end
@@ -358,14 +510,96 @@ end
 -- Klick in der Leiste (aus gui.on_click), User 2026-12-02: „erst Waffe auswählen, dann aufs Ziel klicken“.
 -- Linksklick auf ein Feld = diese Waffe wählen (nochmal = abwählen), „Alle“ = alle Waffen; das Feuer-Werkzeug kommt
 -- in die Hand und die Ansicht springt zum Feindschiff. Rechtsklick = Automatik an/aus (nach der Forschung).
+-- Vorlage im Kampf speichern (Kampflinien-Fenster, Knopf „Vorlage speichern“)
+local function save_template(player, own)
+  do
+    local ps = pstate(player.index)
+    local enemy
+    for _, f in pairs(fights_of(player.force)) do
+      if f.own == own and (not enemy or f.enemy.index == (ps.sel and ps.sel.enemy or ps.last_enemy)) then
+        enemy = f.enemy
+      end
+    end
+    if not enemy then
+      -- User: „wenn man nicht im Kampf ist, soll stehen, dass man im Kampf sein muss“
+      say(player, {"nomad-hive.bar-template-nofight"}, {r = 1, g = 0.6, b = 0.3})
+      return
+    end
+    local n = lanes.save_template(own, enemy)
+    say(player, n > 0 and {"nomad-hive.bar-template-saved", n} or {"nomad-hive.bar-template-none"},
+      n > 0 and {r = 0.4, g = 0.9, b = 1} or {r = 1, g = 0.6, b = 0.3})
+  end
+end
+lanewin.on_save_template = save_template
+lanewin.tpl_available = function(force) return bar.tpl_available(force) end
+
+-- Hub-Knopf: links = Kampflinien-Fenster, rechts = Vorlage löschen
+local function on_template(event, player)
+  local own = player.force.platforms[event.element.tags.platform]
+  if not (own and own.valid) then return end
+  if event.button == defines.mouse_button_type.right then
+    lanes.clear_template(own)
+    say(player, {"nomad-hive.bar-template-cleared"}, {r = 0.8, g = 0.8, b = 0.8})
+  else
+    lanewin.open(player, own)
+  end
+end
+
 function bar.on_click(event, player)
   local tags = event.element.tags
+  if tags.nh == "bb_tpl" then return on_template(event, player) end
   local own = player.force.platforms[tags.platform]
   if not (own and own.valid and combat.in_fight(own)) then return end
   local ps = pstate(player.index)
   local enemies = {}
   for _, fight in pairs(fights_of(player.force)) do
     if fight.own == own then enemies[#enemies + 1] = fight.enemy end
+  end
+  if tags.nh == "bb_alt" then
+    local names = alt_names(ps, own)
+    local on = not alt_on(ps, own)
+    lanes.set_alternate(own.index, names, on)
+    say(player, {on and "nomad-hive.bar-alternate-on" or "nomad-hive.bar-alternate-off", #names},
+      {r = 0.9, g = 0.9, b = 0.5})
+    bar.tick()
+    return
+  end
+  if tags.nh == "bb_clear" then
+    local n = lanes.clear_own(own)
+    say(player, {"nomad-hive.bar-lanes-cleared", n}, {r = 0.8, g = 0.8, b = 0.8})
+    bar.tick()
+    return
+  end
+  if tags.nh == "bb_over" then
+    -- Schilde überladen: Waffe abwählen, Ansicht aufs eigene Schiff, Werkzeug in die Hand
+    ps.sel = nil
+    if player.surface ~= own.surface then
+      local center = own.hub and own.hub.valid and own.hub.position or {x = 0, y = 0}
+      player.set_controller{type = defines.controllers.remote, surface = own.surface, position = center}
+      pcall(function() player.zoom = 0.6 end)
+    end
+    if player.clear_cursor() and player.cursor_stack and player.cursor_stack.set_stack{name = OVER_TOOL} then
+      say(player, {"nomad-hive.bar-overcharge-pick"}, {r = 0.6, g = 1, b = 1})
+    end
+    bar.tick()
+    return
+  end
+  if tags.nh == "bb_lanes" then
+    -- Fokus/Breitseite an (nochmal = aus); das Werkzeug in der Hand wechselt gleich mit. Ohne Waffe: alle Waffen.
+    ps.lane_mode = ps.lane_mode ~= tags.mode and tags.mode or nil
+    lanes.visibility_tick()
+    local name = ps.sel and ps.sel.platform == own.index and ps.sel.name
+    local enemy
+    local want = ps.sel and ps.sel.enemy or ps.last_enemy
+    for _, e in pairs(enemies) do if e.index == want then enemy = e end end
+    enemy = enemy or enemies[1]
+    if name and enemy then
+      bar.select(player, own, enemy, name)
+    elseif ps.lane_mode and enemy then
+      bar.select(player, own, enemy, "*")
+    end
+    bar.tick()
+    return
   end
   if tags.nh == "bb_view" then
     local enemy
@@ -388,11 +622,16 @@ function bar.on_click(event, player)
     return
   end
   local name = tags.nh == "bb_all" and "*" or tags.name
+  if tags.nh == "bb_grp" then
+    name = lanes.GROUP .. tags.group
+    -- Kampflinie gibt es nur mit Linie: ohne gewählte Linienart Fokus
+    if not ps.lane_mode then ps.lane_mode = "focus" end
+  end
   if ps.sel and ps.sel.platform == own.index and ps.sel.name == name then
     -- abwählen
     ps.sel = nil
     local cs = player.cursor_stack
-    if cs and cs.valid_for_read and is_tool(cs.name) then player.clear_cursor() end
+    if cs and cs.valid_for_read and any_tool(cs.name) then player.clear_cursor() end
     bar.tick()
     return
   end
@@ -411,14 +650,19 @@ function bar.select(player, own, enemy, name)
   -- Kamera immer zum Feindschiff (User: „direkt zu diesem Schiff gehen mit der Kamera“), zentriert auf den Hub,
   -- auch wenn man schon in der Fernansicht woanders hinschaut. Zoom so, dass das Schiff ins Bild passt.
   -- nur beim ersten Mal kartieren (chart_all bei jeder Waffenwahl kostete Zeit)
-  if not player.force.is_chunk_charted(enemy.surface, {0, 0}) then player.force.chart_all(enemy.surface) end
-  local center = enemy.hub and enemy.hub.valid and enemy.hub.position or {x = 0, y = 0}
-  player.set_controller{type = defines.controllers.remote, surface = enemy.surface, position = center}
-  pcall(function() player.zoom = 0.6 end)
-  -- Werkzeug erst nach dem Wechsel in die Hand (der Wechsel leert sie).
-  local ok = player.clear_cursor() and player.cursor_stack and player.cursor_stack.set_stack{name = tool_for(name)}
+  -- Schaut man schon auf dieses Schiff, bleibt die Kamera, wo sie ist (User: Waffenwechsel „fummelig“).
+  if player.surface ~= enemy.surface then
+    if not player.force.is_chunk_charted(enemy.surface, {0, 0}) then player.force.chart_all(enemy.surface) end
+    local center = enemy.hub and enemy.hub.valid and enemy.hub.position or {x = 0, y = 0}
+    player.set_controller{type = defines.controllers.remote, surface = enemy.surface, position = center}
+    pcall(function() player.zoom = 0.6 end)
+  end
+  -- Werkzeug erst nach dem Wechsel in die Hand (der Wechsel leert sie). Linien-Modus: Schusslinien-Werkzeug.
+  local mode = lanes.enabled() and ps.lane_mode or nil
+  local tool = mode and lanes.arm(player, own, enemy, name, mode) or tool_for(name)
+  local ok = player.clear_cursor() and player.cursor_stack and player.cursor_stack.set_stack{name = tool}
   if ok then
-    say(player, {"nomad-hive.bar-pick-target"}, {r = 1, g = 0.85, b = 0.3})
+    say(player, mode and {"nomad-hive.lane-drag-" .. mode} or {"nomad-hive.bar-pick-target"}, {r = 1, g = 0.85, b = 0.3})
   else
     ps.sel = nil
     player.print({"nomad-hive.bar-no-tool"})
@@ -438,7 +682,35 @@ function bar.select_against(player, enemy)
 end
 
 -- Feuer-Werkzeug: Klick auf ein Gebäude des Feindschiffs = gewählte Waffe(n) feuern dorthin. Rechtsklick = abwählen.
+-- Schilde überladen: eigene Generatoren unter dem Klick/Rahmen
+local function on_overcharge(event)
+  local player = game.get_player(event.player_index)
+  if not player then return end
+  local platform = event.surface.platform
+  if not (platform and platform.force == player.force) then
+    say(player, {"nomad-hive.bar-overcharge-own"}, {r = 1, g = 0.6, b = 0.3})
+    return
+  end
+  local a = event.area
+  local cx, cy = (a.left_top.x + a.right_bottom.x) / 2, (a.left_top.y + a.right_bottom.y) / 2
+  local r = math.max(2, math.sqrt((a.right_bottom.x - a.left_top.x) ^ 2 + (a.right_bottom.y - a.left_top.y) ^ 2) / 2)
+  local n, waiting, wait, empty = shields.overcharge(event.surface, {x = cx, y = cy}, r, player.force)
+  if n > 0 then
+    say(player, {"nomad-hive.bar-overcharge-done", n, config.SHIELD_OVERCHARGE.time}, {r = 0.6, g = 1, b = 1})
+  elseif waiting > 0 then
+    say(player, {"nomad-hive.bar-overcharge-wait", wait}, {r = 1, g = 0.6, b = 0.3})
+  elseif empty > 0 then
+    say(player, {"nomad-hive.bar-overcharge-empty"}, {r = 1, g = 0.6, b = 0.3})
+  else
+    say(player, {"nomad-hive.bar-overcharge-none"}, {r = 1, g = 0.6, b = 0.3})
+  end
+end
+
 function bar.on_selected(event, alt)
+  if event.item == OVER_TOOL then
+    on_overcharge(event)
+    return true
+  end
   if not is_tool(event.item) then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
@@ -555,6 +827,7 @@ end
 function bar.tick()
   local cache = {}  -- je Force einmal rechnen
   for _, player in pairs(game.connected_players) do
+    bar.tpl_button(player)
     local force = player.force
     local entry = cache[force.index]
     if not entry then
@@ -574,7 +847,7 @@ function bar.tick()
     if ps.sel then
       local cs = player.cursor_stack
       local own = force.platforms[ps.sel.platform]
-      if not (cs and cs.valid_for_read and is_tool(cs.name)) or not (own and own.valid and combat.in_fight(own)) then
+      if not (cs and cs.valid_for_read and any_tool(cs.name)) or not (own and own.valid and combat.in_fight(own)) then
         ps.sel = nil
       end
     end
@@ -599,10 +872,14 @@ function bar.tick()
             local row = section[enemy_row(enemy)]
             if row then row.nh_state.caption = state_caption(d.infos[j]) end
           end
+          local head = section.nh_head
+          if head then lane_buttons(head, ps) end
+          if section.nh_groups then group_buttons(section.nh_groups, ps, ship.own) end
           if section.nh_grid then
+            local modes = lanes.modes_of(ship.own)
             for _, g in pairs(d.groups) do
               local cell = section.nh_grid["t_" .. g.name]
-              if cell then fill_cell(cell, g, is_selected(ps, ship, g)) end
+              if cell then fill_cell(cell, g, is_selected(ps, ship, g), modes[g.name]) end
             end
           end
         end

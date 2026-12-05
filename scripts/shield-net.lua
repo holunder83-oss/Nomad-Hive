@@ -335,7 +335,7 @@ local function update(player, f, platform, gens, bats)
   local missing = st.battery_max - st.battery
   local status = inner.status_row.status
   if st.failed > 0 then
-    status.caption, status.style.font_color = {"nomad-hive.net-status-down", st.failed}, C_DOWN
+    status.caption, status.style.font_color = {"nomad-hive.net-status-down", st.failed, shields.down_time(player.force)}, C_DOWN
   elseif net_w < -1000 and st.battery > 0 then
     status.caption, status.style.font_color = {"nomad-hive.gui-shield-empty-in", tostring(math.ceil(st.battery / -net_w))}, C_DOWN
   elseif st.charge < 1000 and missing > 1e5 then

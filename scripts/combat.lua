@@ -10,6 +10,7 @@ local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local skills = require("scripts.hive-skills")
 local factions = require("scripts.faction-ships")
+local lanes = require("scripts.lanes")
 
 local combat = {}
 
@@ -37,6 +38,14 @@ function combat.in_fight(platform)
   end
   return false
 end
+lanes.enemies_of = function(platform)
+  local out = {}
+  for _, f in pairs(fights()) do
+    if f.a == platform then out[#out + 1] = f.b elseif f.b == platform then out[#out + 1] = f.a end
+  end
+  return out
+end
+
 
 -- Leistung (User, 2026-12-02: „starke Lags am Anfang des Kampfes und bei Railgun-Schüssen“): Gemessen an einem
 -- Schiff mit 4800 Gebäuden auf 160 × 160 Feldern kosteten das Sammeln aller Ziele 14 ms (alle 10 s) und die
@@ -85,6 +94,12 @@ local function box_of(f, platform)
   f.boxes[platform.index] = b
   if prof then prof.stop() log({"", "[nh-prof]   box ", platform.name, " ", prof}) end
   return b
+end
+
+-- Rahmen des Gegners für Vorlagen (scripts/lanes.lua)
+lanes.box_of = function(own, enemy)
+  local f = fights()[key(own, enemy)]
+  return f and box_of(f, enemy)
 end
 
 -- Ziele auf einer Plattform, alle 10 s neu: Geschütze/Spawner und Mauern als Liste (Engine-Filter, billig).
@@ -147,14 +162,70 @@ end
 local SIDES = {"north", "south", "west", "east"}
 local OPPOSITE = {north = "south", south = "north", west = "east", east = "west"}
 
--- Punkt `dist` Felder hinter dem Rand von `platform` auf der Seite, wo der Gegner steht; quer dazu bei x bzw. y.
-local function edge(f, platform, x, y, dist)
+local SIDE_VEC = {north = {x = 0, y = -1}, south = {x = 0, y = 1}, west = {x = -1, y = 0}, east = {x = 1, y = 0}}
+
+-- Schusslinien (scripts/lanes.lua): Richtung, in die ein Geschütz von `platform` hinausfeuert (Einheitsvektor):
+-- mit gezogener Linie in deren Flugrichtung (nie nach hinten), sonst nach vorne.
+-- Einstellung aus: wie früher die Gefechtsseite des Schiffs.
+local function turret_dir(f, platform, turret)
+  if not lanes.enabled() then return SIDE_VEC[f.side and f.side[platform.index] or "north"] or SIDE_VEC.north end
+  local enemy = f.a == platform and f.b or f.a
+  local ln = enemy.valid and lanes.lane(turret, enemy)
+  if not ln then return SIDE_VEC.north end
+  local o = lanes.origin(ln)
+  return lanes.vec((lanes.clamp(math.atan2(-o.x, o.y))))
+end
+
+-- Richtung, aus der ein feindliches Geschoss auf `platform` kommt: eine der Schusslinien ihrer Geschütze (zufällig).
+-- Spieler-Schiffe: zufällig von der Seite (nie von hinten, lanes.side_dir); Hive-Schiffe: von vorne, außer eine
+-- Schusslinie gibt die Richtung vor (Aufrufer).
+local function hit_dir(f, platform)
+  if not lanes.enabled() then return SIDE_VEC[f.side and f.side[platform.index] or "north"] or SIDE_VEC.north end
+  if platform.force.name ~= config.FORCE then return lanes.side_dir(f, platform) end
+  return SIDE_VEC.north
+end
+
+-- Schusslinie eines Geschützes gegen `target` (nil = keine / Einstellung aus).
+local function line_of(turret, target)
+  return lanes.enabled() and lanes.lane(turret, target) or nil
+end
+
+-- Ziel auf der Schusslinie: das Gebäude nahe einem zufälligen Punkt der Linie, sonst nur der Punkt.
+local function on_line(target, ln, turret, at, frac)
+  local q = lanes.point(ln, turret, at, frac)
+  local best, bd
+  for _, e in pairs(target.surface.find_entities_filtered{position = q, radius = 2, force = target.force, limit = 8}) do
+    if e.valid and e.is_entity_with_health and e.type ~= "unit" then
+      local d = (e.position.x - q.x) ^ 2 + (e.position.y - q.y) ^ 2
+      if not bd or d < bd then best, bd = e, d end
+    end
+  end
+  return best, q
+end
+
+-- Punkt `dist` Felder außerhalb des Schiffs auf dem Strahl von (x, y) in Richtung `v` (Gegner-Seite).
+local function edge(f, platform, x, y, dist, v)
   local box = box_of(f, platform)
-  local side = f.side and f.side[platform.index] or "north"
-  if side == "north" then return x, box.top - dist
-  elseif side == "south" then return x, box.bottom + dist
-  elseif side == "west" then return box.left - dist, y
-  else return box.right + dist, y end
+  v = v or hit_dir(f, platform)
+  local t = math.huge
+  if v.x > 1e-6 then t = math.min(t, (box.right - x) / v.x) elseif v.x < -1e-6 then t = math.min(t, (box.left - x) / v.x) end
+  if v.y > 1e-6 then t = math.min(t, (box.bottom - y) / v.y) elseif v.y < -1e-6 then t = math.min(t, (box.top - y) / v.y) end
+  if t == math.huge then t = 0 end
+  t = math.max(0, t) + dist
+  return x + v.x * t, y + v.y * t
+end
+
+-- Schuss auf einer Schusslinie (User: „wenn es auf kein Gebäude trifft, fliegt es weiter bis aus dem Sichtfeld –
+-- so wie ein Schuss halt funktioniert, wenn man verfehlt“): Start außerhalb des Schiffs auf der Seite der Linie,
+-- fliegt in Richtung des Punkts (direction_only), trifft das erste Gebäude im Weg, sonst quer durchs Schiff und
+-- LANE_FLY_ON Felder darüber hinaus.
+local LANE_FLY_ON = 100
+-- Gibt Start, Reichweite und den fernen Zielpunkt zurück: auch direction_only-Geschosse bleiben am Zielpunkt stehen
+-- (gemessen), deshalb zielt der Schuss auf einen Punkt weit hinter dem Schiff.
+local function lane_shot(f, target, aim, v_in, extra)
+  local sx, sy = edge(f, target, aim.x, aim.y, config.START_DISTANCE + (extra or 0), v_in)
+  local fx, fy = edge(f, target, aim.x, aim.y, LANE_FLY_ON, {x = -v_in.x, y = -v_in.y})
+  return {sx, sy}, math.sqrt((fx - sx) ^ 2 + (fy - sy) ^ 2) + 2, {fx, fy}
 end
 
 local TURRETS = {"ammo-turret", "electric-turret", "artillery-turret", "turret"}  -- turret: ERM-Geschütze
@@ -173,9 +244,27 @@ end
 
 local aimed
 
+-- Abstand der Zielungenauigkeit: Rayleigh-verteilt mit Streumaß `r` (meist nah, selten weit), gedeckelt bei 2,5 r.
+local function aim_error(r)
+  return math.min(2.5 * r, r * math.sqrt(-2 * math.log(1 - math.random() * 0.999999)))
+end
+
+-- Zielpunkt ungenau versetzt (aim_error). Zweiter Wert: liegt er noch auf `victim`?
+local function wobble(p, victim, r)
+  r = r or config.AIM_WOBBLE or 0
+  local a, d = math.random() * 2 * math.pi, aim_error(r)
+  local q = {x = p.x + math.cos(a) * d, y = p.y + math.sin(a) * d}
+  local still = false
+  if victim and victim.valid then
+    local b = victim.bounding_box
+    still = q.x >= b.left_top.x and q.x <= b.right_bottom.x and q.y >= b.left_top.y and q.y <= b.right_bottom.y
+  end
+  return q, still
+end
+
 -- Fehlschuss? (config.HIT_CHANCE) → Punkt MISS_DISTANCE Felder neben `p` in zufälliger Richtung, sonst nil.
-local function miss_point(p)
-  if math.random() < (config.HIT_CHANCE or 1) then return nil end
+local function miss_point(p, chance)
+  if math.random() < (chance or config.HIT_CHANCE or 1) then return nil end
   local d = config.MISS_DISTANCE or {3, 8}
   local r = d[1] + math.random() * (d[2] - d[1])
   local a = math.random() * 2 * math.pi
@@ -184,34 +273,44 @@ end
 
 -- Railgun: ein durchschlagender Schuss in gerader Linie aus der Richtung des Feindschiffs auf ein markiertes
 -- Ziel (sonst ein Geschuetz/Hangar), trifft alles auf der Linie (auch durch Mauern), Hubs ausgenommen.
-local function rail_shot(f, shooter, target, list, forced)
-  local victim = (forced and forced.valid and forced) or aimed(f, target) or random_target(list)
-  if not victim then return end
-  local box = box_of(f, target)
-  local side = f.side and f.side[target.index] or "north"
-  local p = victim.position
-  -- Fehlschuss: Linie seitlich versetzt (trifft dann, was zufällig auf der Linie liegt)
-  if math.random() >= (config.HIT_CHANCE or 1) then
-    local d = config.MISS_DISTANCE or {3, 8}
-    local off = (d[1] + math.random() * (d[2] - d[1])) * (math.random() < 0.5 and -1 or 1)
-    if side == "north" or side == "south" then p = {x = p.x + off, y = p.y} else p = {x = p.x, y = p.y + off} end
+local function rail_shot(f, shooter, target, list, forced, ln, turret)
+  local victim = (forced and forced.valid and forced) or (not ln and (aimed(f, target) or random_target(list)))
+  local p = victim and victim.position or (ln and lanes.point(ln, turret))
+  if not p then return end
+  local v = ln and lanes.origin(ln) or hit_dir(f, target)
+  -- Ungenau: Linie seitlich versetzt (quer zur Schussrichtung; trifft dann, was auf der Linie liegt)
+  do
+    local off = aim_error(config.AIM_WOBBLE or 0) * (math.random() < 0.5 and -1 or 1)
+    p = {x = p.x - v.y * off, y = p.y + v.x * off}
   end
-  local sx, sy, ex, ey
-  if side == "north" then sx, sy, ex, ey = p.x, box.top - config.START_DISTANCE, p.x, box.bottom + 5
-  elseif side == "south" then sx, sy, ex, ey = p.x, box.bottom + config.START_DISTANCE, p.x, box.top - 5
-  elseif side == "west" then sx, sy, ex, ey = box.left - config.START_DISTANCE, p.y, box.right + 5, p.y
-  else sx, sy, ex, ey = box.right + config.START_DISTANCE, p.y, box.left - 5, p.y end
+  local sx, sy = edge(f, target, p.x, p.y, config.START_DISTANCE, v)
+  local ex, ey = edge(f, target, p.x, p.y, 5, {x = -v.x, y = -v.y})
   local surface = target.surface
   rendering.draw_line{color = {r = 0.6, g = 0.85, b = 1, a = 0.9}, width = 6, from = {sx, sy}, to = {ex, ey},
     surface = surface, time_to_live = 15}
-  -- Die Linie ist immer achsenparallel: eine Suche über einen 1,6 Felder breiten Streifen statt einer je Feld
-  -- (User, 2026-12-02: „ich glaube, die Railguns stottern“ – vorher 100+ Suchen je Schuss).
-  local area = {{math.min(sx, ex) - 0.8, math.min(sy, ey) - 0.8}, {math.max(sx, ex) + 0.8, math.max(sy, ey) + 0.8}}
-  for _, e in pairs(surface.find_entities_filtered{area = area, force = target.force}) do
-    if e.valid and e.is_entity_with_health and e.type ~= "unit"
-      and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]] then
-      -- Railgun durchschlägt Schilde (Waffen-Rollen, User 2026-12-03): kein absorb_at
-      shields.direct_damage(e, config.RAIL_DAMAGE, shooter.force, "physical")
+  -- Suche in Abschnitten von 8 Feldern (User, 2026-12-02: „ich glaube, die Railguns stottern“ – vorher 100+ Suchen
+  -- je Schuss); schräge Linien: nur, was höchstens 0,8 Felder neben der Linie steht.
+  local dx, dy = ex - sx, ey - sy
+  local len = math.max(0.01, math.sqrt(dx * dx + dy * dy))
+  local ux, uy = dx / len, dy / len
+  local seen = {}
+  local step = 8
+  for s0 = 0, len, step do
+    local s1 = math.min(len, s0 + step)
+    local ax, ay, bx, by = sx + ux * s0, sy + uy * s0, sx + ux * s1, sy + uy * s1
+    local area = {{math.min(ax, bx) - 0.8, math.min(ay, by) - 0.8}, {math.max(ax, bx) + 0.8, math.max(ay, by) + 0.8}}
+    for _, e in pairs(surface.find_entities_filtered{area = area, force = target.force}) do
+      local id = e.valid and (e.unit_number or script.register_on_object_destroyed(e))
+      if id and not seen[id] and e.is_entity_with_health and e.type ~= "unit" then
+        local ox, oy = e.position.x - sx, e.position.y - sy
+        local along = ox * ux + oy * uy
+        local off = math.abs(ox * uy - oy * ux)
+        if along >= -1 and along <= len + 1 and off <= 0.8 + (e.prototype.collision_box.right_bottom.x or 0) then
+          seen[id] = true
+          -- Railgun durchschlägt Schilde (Waffen-Rollen, User 2026-12-03): kein absorb_at
+          shields.direct_damage(e, config.RAIL_DAMAGE, shooter.force, "physical")
+        end
+      end
     end
   end
   surface.create_entity{name = "big-explosion", position = p}
@@ -376,13 +475,11 @@ function combat.cooldown(turret, shot)
 end
 
 -- Startpunkt eines Geschosses beim Ziel: aus der Richtung, aus der der Gegner angreift (vorher immer Norden).
-local function incoming(f, target, p)
-  local side = f.side and f.side[target.index] or "north"
+-- `v` = Richtung zum Gegner (sonst eine zufällige Schusslinie des Ziels), j = Versatz quer dazu.
+local function incoming(f, target, p, v)
+  v = v or hit_dir(f, target)
   local d, j = config.START_DISTANCE, math.random(-4, 4)
-  if side == "north" then return {p.x + j, p.y - d}
-  elseif side == "south" then return {p.x + j, p.y + d}
-  elseif side == "west" then return {p.x - d, p.y + j}
-  else return {p.x + d, p.y + j} end
+  return {p.x + v.x * d - v.y * j, p.y + v.y * d + v.x * j}
 end
 
 local FX = {rocket = "nh-fx-rocket", ["cannon-shell"] = "nh-fx-cannon-projectile"}
@@ -391,23 +488,23 @@ local function trace(f, shooter, turret, kind)
   if not (t and turret.valid) then return end
   local surface = shooter.surface
   local tp = turret.position
-  local side = f.side and f.side[shooter.index] or "north"
+  -- Richtung = Schusslinie des Turms (scripts/lanes.lua)
+  local v = turret_dir(f, shooter, turret)
   if t.muzzle then
     -- Mündungsfeuer zeigt zum Gegner (gerichtete Explosionen brauchen ein Ziel).
-    local v = ({north = {0, -2}, south = {0, 2}, west = {-2, 0}, east = {2, 0}})[side]
-    surface.create_entity{name = t.muzzle, position = tp, target = {tp.x + v[1], tp.y + v[2]}}
+    surface.create_entity{name = t.muzzle, position = tp, target = {tp.x + v.x * 2, tp.y + v.y * 2}}
   end
   local d = config.START_DISTANCE
   for _ = 1, t.lines or 1 do
     local j = math.random(-3, 3)
-    local tx, ty = edge(f, shooter, tp.x + j, tp.y + j, d)
+    local tx, ty = edge(f, shooter, tp.x - v.y * j, tp.y + v.x * j, d, v)
     local to = {tx, ty}
     rendering.draw_line{color = t.color, width = t.width, from = tp, to = to, surface = surface, time_to_live = t.ttl}
   end
   -- Raketen und Granaten fliegen sichtbar vom Turm weg Richtung Gegner (nur Grafik, kein Schaden).
   local fx = FX[kind]
   if fx and prototypes.entity[fx] then
-    local tx, ty = edge(f, shooter, tp.x, tp.y, d)
+    local tx, ty = edge(f, shooter, tp.x, tp.y, d, v)
     surface.create_entity{name = fx, position = tp, target = {tx, ty}, speed = 0.8, max_range = 200}
   end
   if kind == "laser" or kind == "plasma" or kind == "tesla" then
@@ -418,7 +515,42 @@ end
 
 -- Rollendes Feuer (2026-12-02, Ruckeln beim Schießen): eine Salve entsteht nicht in einem Tick, jeder Turm feuert
 -- um bis zu LAUNCH_SPREAD Ticks versetzt (Spur + Geschosse). Warteschlange storage.nh_launch[tick] = {specs}.
+-- Gebäude eines Schiffs (ohne Einheiten, Geschosse, Roboter): für „Schiff n % intakt“ und die Wrack-Regel.
+local NOT_BUILDINGS = {"unit", "character", "projectile", "artillery-projectile", "stream", "beam", "combat-robot",
+  "construction-robot", "logistic-robot", "fire", "sticker", "smoke-with-trigger", "item-entity", "spider-unit",
+  "entity-ghost", "tile-ghost", "item-request-proxy", "deconstructible-tile-proxy"}
+local function buildings(p)
+  if not (p and p.valid) then return 0 end
+  local s = p.surface
+  return s.count_entities_filtered{force = p.force} - s.count_entities_filtered{force = p.force, type = NOT_BUILDINGS}
+end
+
+-- Anteil der Gebäude von `p`, die seit Kampfbeginn noch stehen (0..1), nil ohne Startwert.
+local function standing(f, p)
+  local start = f and f.start_buildings and f.start_buildings[p.index]
+  if not start or start <= 0 then return nil end
+  return math.min(1, buildings(p) / start)
+end
+
 local LAUNCH_SPREAD = 40
+
+-- Abschuss-Versatz eines Geschützes in der Salve: normal zufällig bis LAUNCH_SPREAD; mit Wechselfeuer (lanes.alternate,
+-- User 2026-12-05) feuern die Geschütze einer Art nacheinander über fast die ganze Nachladezeit (fester Platz je Turm).
+-- Schwenk-Linien (`ln.mode == "sweep"`, User: „Schwenkfeuer schwenkt nicht“) verteilen die Abschüsse ebenso über die
+-- Nachladezeit – sonst trifft eine Salve, die in unter einer Sekunde fliegt, immer dieselbe Stelle der Linie.
+-- Fester Platz eines Geschützes im Schwenk-Durchgang (0..1)
+local function sweep_frac(turret)
+  return ((turret.unit_number or 0) * 0.6180339887) % 1
+end
+
+local function launch_delay(shooter, turret, ln)
+  if ln and ln.mode == "sweep" then return math.floor(sweep_frac(turret) * lanes.SWEEP_PASS) end
+  if not lanes.alternate(shooter.index, turret.name) then return math.random(0, LAUNCH_SPREAD) end
+  local g = combat.group(shooter, turret.name)
+  local every = g and g.every or config.FIRE_TICKS
+  return math.floor(((turret.unit_number or 0) * 0.6180339887) % 1 * every * 0.9)
+end
+
 local function later(delay, spec)
   storage.nh_launch = storage.nh_launch or {}
   local t = game.tick + math.max(1, delay)
@@ -638,13 +770,20 @@ local function artillery_volley(f, shooter, target, list, decided)
       if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
     end
     do
-      local victim = forced(decided, turret.name, target.surface) or aimed(f, target)
-        or (#list.military > 0 and list.military[math.random(#list.military)]) or random_target(list)
-      if victim and victim.valid then
-        local p = victim.position
+      local ln = line_of(turret, target)
+      local victim = forced(decided, turret.name, target.surface)
+      local lane_pt
+      if not victim and ln then victim, lane_pt = on_line(target, ln, turret) end
+      if not (victim or lane_pt) then
+        victim = aimed(f, target) or (#list.military > 0 and list.military[math.random(#list.military)])
+          or random_target(list)
+      end
+      if (victim and victim.valid) or lane_pt then
+        local p = (victim and victim.valid) and victim.position or lane_pt
         local spread = W.artillery_spread
         local tx, ty = p.x + (math.random() * 2 - 1) * spread, p.y + (math.random() * 2 - 1) * spread
-        local sx, sy = edge(f, target, tx, ty, config.START_DISTANCE)
+        local v = ln and lanes.origin(ln) or hit_dir(f, target)
+        local sx, sy = edge(f, target, tx, ty, config.START_DISTANCE, v)
         later(math.random(0, LAUNCH_SPREAD), {trace = true, fight = key(f.a, f.b), shooter = shooter, turret = turret,
           kind = "artillery"})
         local ammo = not is_hive and stack and stack.valid_for_read and stack.name or nil
@@ -653,7 +792,7 @@ local function artillery_volley(f, shooter, target, list, decided)
         -- Qualität: zusätzliche Granaten mit eigener Streuung
         for _ = 2, math.max(1, scaled(1, quality_of(turret))) do
           local qx, qy = p.x + (math.random() * 2 - 1) * spread, p.y + (math.random() * 2 - 1) * spread
-          local ex, ey = edge(f, target, qx, qy, config.START_DISTANCE)
+          local ex, ey = edge(f, target, qx, qy, config.START_DISTANCE, v)
           target.surface.create_entity{name = combat.artillery_projectile(ammo), force = shooter.force,
             position = {ex, ey}, target = {qx, qy}, speed = W.artillery_speed}
         end
@@ -682,7 +821,7 @@ function combat.on_tick(event)
       local f = fights()[s.fight]
       if f and s.shooter.valid and s.target.valid and s.turret.valid then
         trace(f, s.shooter, s.turret, "railgun")
-        rail_shot(f, s.shooter, s.target, targets(f, s.target), s.victim)
+        rail_shot(f, s.shooter, s.target, targets(f, s.target), s.victim, s.turret.valid and line_of(s.turret, s.target), s.turret)
       end
     elseif s.snipe or s.beam_hit or s.burn or s.thermal or s.beam then
       special_hit(s)
@@ -717,10 +856,12 @@ function combat.on_tick(event)
         local d = defense(f, tp)
         if #d.pd > 0 and math.random() < d.pd_chance then
           local k = 0.35 + math.random() * 0.3
-          local ix = s.position[1] + (s.pos[1] - s.position[1]) * k
-          local iy = s.position[2] + (s.pos[2] - s.position[2]) * k
+          local aim = s.shield_at or s.pos  -- Schusslinie: echter Zielpunkt, nicht der ferne Richtungspunkt
+          local ix = s.position[1] + (aim[1] - s.position[1]) * k
+          local iy = s.position[2] + (aim[2] - s.position[2]) * k
           tgt = {ix, iy}
           s.pierce_spec = nil
+          s.direction_only = nil
           count("intercept")
           local dist = math.sqrt((ix - s.position[1]) ^ 2 + (iy - s.position[2]) ^ 2)
           defense_trace(any_valid(d.pd), {ix, iy}, math.max(6, math.floor(dist / (s.speed or 1))))
@@ -731,7 +872,7 @@ function combat.on_tick(event)
       local direction_only, max_range = s.direction_only, s.max_range
       -- Schildblase des Ziels: Geschoss endet am Rand, Schild zahlt (shields.intercept)
       if tgt == s.pos or (type(tgt) == "userdata") then
-        local to = type(tgt) == "userdata" and tgt.position or tgt
+        local to = type(tgt) == "userdata" and tgt.position or s.shield_at or tgt
         local edge = shields.intercept(s.surface, s.force, s.position, to, name,
           type(tgt) ~= "userdata" and config.SHIELD_LOOSE_SHARE or 1, s.speed)
         if edge then
@@ -751,9 +892,72 @@ function combat.on_tick(event)
   end
 end
 
+-- Feuerleitung (scripts/lanes.lua, User: „jede Kanone des Gegners von anderen Winkeln“): Hive-Geschütze und das
+-- Auto-Feuer des Spielers bekommen je Geschützart ohne eigene Linie eine KI-Linie. Gatling/Schrot lieber Breitseite.
+local AI_TYPES = {"ammo-turret", "turret", "electric-turret", "artillery-turret"}
+local SPRAY_KIND = {bullet = true, ["shotgun-shell"] = true}
+local function ai_lanes(f, shooter, target, list)
+  if not lanes.enabled() then return end
+  local hive = shooter.force.name == config.FORCE
+  local want, seen = {}, {}
+  if hive or combat.auto_unlocked(shooter.force) then
+    for _, t in pairs(shooter.surface.find_entities_filtered{type = AI_TYPES, force = shooter.force}) do
+      local n = t.name
+      if not seen[n] then
+        seen[n] = true
+        if hive or (combat.group(shooter, n).auto ~= false and not lanes.has_manual(shooter, target, n)) then
+          want[n] = SPRAY_KIND[kind_of(t)] and "broadside" or "focus"
+        end
+      end
+    end
+  end
+  lanes.ai_refresh(shooter, target, box_of(f, target), want, hive and target.force.name or shooter.force.name, hive,
+    function()
+      local m = list.military
+      local e = (#m > 0 and math.random() < 0.7) and m[math.random(#m)] or target.hub
+      return e and e.valid and e.position or nil
+    end)
+end
+
+-- Schwere Hive-Schüsse ankündigen (config.HEAVY_WARN): HEAVY_WARN s bevor die Art wieder feuert, blinkt ihre Linie
+-- dick rot auf dem Ziel-Schiff, mit Warnzeichen am Anfang. Die Linie bleibt bis zum Schuss stehen (kein Neuwürfeln).
+-- Antwort des Spielers: Schilde überladen (scripts/shields.lua) oder Geschütze dort wegnehmen.
+local function warn_heavy(f, shooter, target, turret, ln, decided)
+  local k = "!" .. turret.name
+  if decided[k] then return end
+  decided[k] = true
+  local g = combat.group(shooter, turret.name)
+  local left = (g.ready_at or 0) - game.tick
+  if left <= 0 or left > config.HEAVY_WARN * 60 or g.warned == g.ready_at then return end
+  g.warned = g.ready_at
+  if ln.until_tick then ln.until_tick = math.max(ln.until_tick, g.ready_at + 120) end
+  local ttl = left + 30
+  local surface = game.surfaces[ln.surface]
+  if not surface then return end
+  local forces = {target.force}
+  local red = {r = 1, g = 0.1, b = 0.05, a = 0.9}
+  local o = ln.origin
+  if ln.mode == "broadside" then
+    for _, s in pairs(ln.slots or {}) do
+      local p = {x = ln.from.x + (ln.to.x - ln.from.x) * s, y = ln.from.y + (ln.to.y - ln.from.y) * s}
+      rendering.draw_line{color = red, width = 6, from = {p.x + o.x * 8, p.y + o.y * 8}, to = {p.x - o.x * 4, p.y - o.y * 4},
+        surface = surface, forces = forces, time_to_live = ttl, blink_interval = 10}
+    end
+  end
+  rendering.draw_line{color = red, width = 6, from = ln.from, to = ln.to, surface = surface, forces = forces,
+    time_to_live = ttl, blink_interval = 10}
+  local at = {ln.from.x + o.x * 3, ln.from.y + o.y * 3}
+  rendering.draw_text{text = {"", "[img=utility/warning_icon] ", turret.localised_name}, target = at,
+    surface = surface, forces = forces, color = red, scale = 1.8, alignment = "center", time_to_live = ttl}
+  for _, p in pairs(target.force.connected_players) do
+    if p.surface == surface then p.play_sound{path = "utility/alert_destroyed", volume_modifier = 0.6} end
+  end
+end
+
 local function volley(f, shooter, target)
   local list = targets(f, target)
   if not list.any then return end
+  ai_lanes(f, shooter, target, list)
   local decided = {}
   laser_volley(f, shooter, target, list, decided)
   artillery_volley(f, shooter, target, list, decided)
@@ -772,6 +976,12 @@ local function volley(f, shooter, target)
     -- Abklingzeit je Geschützart für beide Seiten (User, 2026-12-02): eine Salve, dann Nachladen. Die Salve ist
     -- um den Takt größer (Gatling alle 3 s = 3 Magazine), damit die Feuerkraft gleich bleibt.
     local salvo = 1
+    -- Jedes Geschütz feuert in dieser Salve aus einer Richtung: entlang seiner Schusslinie, sonst hit_dir
+    local ln = line_of(turret, target)
+    local v_in = ln and lanes.origin(ln) or hit_dir(f, target)
+    if shot and is_hive and ln and (shot.rail or shot.mortar or kind_of(turret) == "cannon-shell") then
+      warn_heavy(f, shooter, target, turret, ln, decided)
+    end
     if shot then
       local every = combat.cooldown(turret, shot)
       if not may_fire(shooter, decided, turret.name, every, target.surface) then shot = nil
@@ -784,14 +994,14 @@ local function volley(f, shooter, target)
       if not free then
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
-      local victim = forced(decided, turret.name, target.surface) or aimed(f, target)
+      local victim = forced(decided, turret.name, target.surface) or (ln and on_line(target, ln, turret)) or aimed(f, target)
         or (#list.military > 0 and list.military[math.random(#list.military)]) or random_target(list)
       if victim and victim.valid then
         local level = tonumber(turret.name:match("(%d+)$") or "1") or 1
-        local delay = math.random(0, LAUNCH_SPREAD)
+        local delay = launch_delay(shooter, turret, ln)
         later(delay, {trace = true, fight = key(f.a, f.b), shooter = shooter, turret = turret, kind = "sniper"})
         later(delay + 2, {snipe = true, target = target, victim = victim, force = shooter.force,
-          from = incoming(f, target, victim.position),
+          from = incoming(f, target, victim.position, v_in),
           damage = W.sniper_damage * (1 + 0.5 * (level - 1)) * quality_of(turret)})
       end
       shot = nil
@@ -801,7 +1011,7 @@ local function volley(f, shooter, target)
         if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
       end
       for _ = 1, math.max(1, scaled(1, quality_of(turret))) do
-        later(math.random(0, LAUNCH_SPREAD), {rail = true, fight = key(f.a, f.b), shooter = shooter, target = target,
+        later(launch_delay(shooter, turret, ln), {rail = true, fight = key(f.a, f.b), shooter = shooter, target = target,
           turret = turret, victim = forced(decided, turret.name, target.surface)})
       end
       shot = nil
@@ -822,28 +1032,39 @@ local function volley(f, shooter, target)
       if single and projectile and prototypes.entity["nh-salvo-" .. projectile] then
         projectile = "nh-salvo-" .. projectile
       end
-      local delay = math.random(0, LAUNCH_SPREAD)
+      local sweep = ln and ln.mode == "sweep"
+      -- Schwenk (User: „Projektile sollten zu den Waffen passen“): jeder Turm feuert seine normale Salve (Gatling =
+      -- Feuerstoß, Rakete = eine Rakete) an seinem eigenen Platz im Durchgang – kein Dauerstrahl aus einer Salve
+      local delay = launch_delay(shooter, turret, ln)
+      local sweep_span = 0
       local fk = key(f.a, f.b)
       if count > 0 then later(delay, {trace = true, fight = fk, shooter = shooter, turret = turret, kind = kind_of(turret)}) end
-      for _ = 1, count do
+      for j = 1, count do
+        local sd = sweep_span > 0 and math.floor((j - 1) / count * sweep_span) or 0
         -- Moerser zielen auf eine Mauer (wenn es welche gibt). Markierte Ziele (Zielwerkzeug): Raketen/Kanonen
         -- immer zuerst, Streufeuer zu AIM_SPRAY.
         local victim = forced(decided, turret.name, target.surface)
+        local lane_pt
         if victim then
           -- angeklicktes Ziel
+        elseif ln then
+          -- Schusslinie: was auf der Linie liegt, sonst der Punkt (trifft, was dort zufällig steht)
+          victim, lane_pt = on_line(target, ln, turret, game.tick + delay + sd,
+            sweep and sweep_frac(turret) or nil)
         elseif shot.mortar then
           victim = #list.walls > 0 and list.walls[math.random(1, #list.walls)] or random_target(list)
         elseif not shot.spray or math.random() < config.AIM_SPRAY then
           victim = aimed(f, target)
         end
-        if not (victim and victim.valid) then victim = random_target(list) end
-        if victim then
-          local p = victim.position
+        if not (victim and victim.valid) and not lane_pt then victim = random_target(list) end
+        if (victim and victim.valid) or lane_pt then
+          local p = (victim and victim.valid) and victim.position or lane_pt
+          if not (victim and victim.valid) then victim = nil end
           if shot.mortar then
             -- Granate im Bogen ueber Mauern hinweg, ungenau.
             local s = config.MORTAR_SPREAD
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
-            local sx, sy = edge(f, target, tx, ty, config.START_DISTANCE)
+            local sx, sy = edge(f, target, tx, ty, config.START_DISTANCE, v_in)
             target.surface.create_entity{name = is_hive and "nh-mortar-shell-hive" or "nh-mortar-shell",
               force = shooter.force, position = {sx, sy}, target = {tx, ty}, speed = config.MORTAR_SPEED}
           elseif shot.spray then
@@ -852,23 +1073,41 @@ local function volley(f, shooter, target)
             local s = config.SPREAD
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
             local start = config.START_DISTANCE + math.random() * config.STAGGER
-            local sx, sy = edge(f, target, tx + math.random(-2, 2), ty + math.random(-2, 2), start + 1)
-            local dist = math.sqrt((tx - sx) ^ 2 + (ty - sy) ^ 2)
-            later(delay + math.random(0, 6), {surface = target.surface, name = shot.projectile, force = shooter.force,
-              position = {sx, sy}, pos = {tx, ty}, direction_only = true,
-              speed = config.SHOT_SPEED, max_range = dist + 20})
+            local sx, sy = edge(f, target, tx + math.random(-2, 2), ty + math.random(-2, 2), start + 1, v_in)
+            local dist = math.sqrt((tx - sx) ^ 2 + (ty - sy) ^ 2) + 20
+            local pos, shield_at = {tx, ty}, nil
+            if ln then
+              -- Schusslinie: weiterfliegen bis aus dem Bild, wenn nichts im Weg ist (lane_shot)
+              local from
+              from, dist, pos = lane_shot(f, target, {x = tx, y = ty}, v_in, start - config.START_DISTANCE + 1)
+              sx, sy = from[1], from[2]
+              shield_at = {tx, ty}
+            end
+            later(delay + sd + math.random(0, 6), {surface = target.surface, name = shot.projectile, force = shooter.force,
+              position = {sx, sy}, pos = pos, shield_at = shield_at, direction_only = true,
+              speed = config.SHOT_SPEED, max_range = dist})
           else
             -- Fehlschuss: auf einen Punkt daneben statt aufs Gebäude
             local miss = miss_point(p)
+            if not miss then
+              -- auch Treffer streuen: neben das Gebäude gerutscht = freier Flug (wie ein Fehlschuss)
+              local q, still = wobble(p, victim)
+              if ln then p = q elseif not still then miss = q end
+            end
             local aim_at = miss or p
-            local from = incoming(f, target, aim_at)
+            local from = incoming(f, target, aim_at, v_in)
             local kind = kind_of(turret)
             local spec = {surface = target.surface, name = projectile, force = shooter.force,
               position = from, entity = not miss and victim or nil, pos = {aim_at.x, aim_at.y},
-              speed = config.SHOT_SPEED, max_range = config.START_DISTANCE * 3,
+              speed = config.SHOT_SPEED, max_range = config.START_DISTANCE * 3 + 10,
               -- Raketen und Granaten können von Gatlings abgefangen werden
               pd = (kind == "rocket" or kind == "cannon-shell") or nil, fight = key(f.a, f.b), tp = target}
-            if kind == "cannon-shell" and not miss then
+            if (ln or miss) and not (ln and ln.mode == "zone") then
+              -- Schusslinie oder daneben: trifft das erste Gebäude im Weg, sonst weiter bis aus dem Bild
+              spec.position, spec.max_range, spec.pos = lane_shot(f, target, aim_at, v_in)
+              spec.entity, spec.direction_only, spec.shield_at = nil, true, {aim_at.x, aim_at.y}
+            end
+            if kind == "cannon-shell" and not miss and not ln then
               local dist = math.sqrt((aim_at.x - from[1]) ^ 2 + (aim_at.y - from[2]) ^ 2)
               spec.pierce_spec = {pierce = true, surface = target.surface, force = shooter.force, first = victim,
                 victim_force = target.force, from = from, at = {aim_at.x, aim_at.y},
@@ -889,7 +1128,11 @@ local function announce(f)
   for _, p in pairs{f.a, f.b} do
     if p.valid and p.force.name ~= config.FORCE then
       local side = f.side and f.side[p.index] or "north"
-      config.tell(p.force, {"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name, {"nomad-hive.dir-" .. side}})
+      if lanes.enabled() then
+        config.tell(p.force, {"nomad-hive.fight-started-lanes", p.name, (p == f.a and f.b or f.a).name})
+      else
+        config.tell(p.force, {"nomad-hive.fight-started", p.name, (p == f.a and f.b or f.a).name, {"nomad-hive.dir-" .. side}})
+      end
     end
   end
 end
@@ -1034,34 +1277,47 @@ laser_volley = function(f, shooter, target, list, decided)
     if bolts > 0 then bolts = math.max(1, scaled(bolts, quality_of(turret))) end
     if bolts > 0 then
       local kind = kind_of(turret)
-      local delay = math.random(0, LAUNCH_SPREAD)
+      local ln = line_of(turret, target)
+      local v_in = ln and lanes.origin(ln) or hit_dir(f, target)
+      local delay = launch_delay(shooter, turret, ln)
       later(delay, {trace = true, fight = key(f.a, f.b), shooter = shooter, turret = turret, kind = kind})
       local used = {}
       for b = 1, bolts do
-        local victim = forced(decided, turret.name, target.surface) or aimed(f, target) or random_target(list)
+        local victim = forced(decided, turret.name, target.surface)
+        local lane_pt
+        if not victim and ln then
+          victim, lane_pt = on_line(target, ln, turret, game.tick + delay, ln.mode == "sweep" and sweep_frac(turret) or nil)
+        elseif not victim then
+          victim = aimed(f, target) or random_target(list)
+        end
         -- Salvenfeuer: jeder Schuss ein anderes Ziel
         for _ = 1, 4 do
           if not (victim and used[victim.unit_number or 0]) then break end
-          victim = random_target(list)
+          if ln then victim, lane_pt = on_line(target, ln, turret) else victim = random_target(list) end
         end
         if victim and kind == "pulse" then
           used[victim.unit_number or 0] = true
           count("pulse")
           delay = delay + (b > 1 and W.pulse_gap or 0)
         end
-        if victim then
-          local p = victim.position
-          -- Laser trifft immer (Präzision), die anderen Energiewaffen können danebengehen
-          local miss = kind ~= "laser" and miss_point(p) or nil
+        if victim or lane_pt then
+          local p = victim and victim.position or lane_pt
+          -- Laser ist am genauesten (Präzision, LASER_HIT_CHANCE), die anderen Energiewaffen streuen mehr
+          -- (nichts auf der Linie getroffen: Schuss auf den Punkt, wie ein Fehlschuss)
+          local miss = (not victim and lane_pt) or miss_point(p, kind == "laser" and config.LASER_HIT_CHANCE or nil)
+          if not miss and kind ~= "beam" and kind ~= "tesla" then
+            local q, still = wobble(p, victim, kind == "laser" and config.AIM_WOBBLE_LASER or nil)
+            if ln then p = q elseif not still then miss = q end
+          end
           local aim_at = miss or p
           if kind == "beam" then
             later(delay, {beam = true, target = target, victim = victim, force = shooter.force,
-              from = incoming(f, target, p)})
+              from = incoming(f, target, p, v_in)})
             goto next_bolt
           end
           if kind == "thermal" then
             later(delay, {thermal = true, target = target, victim = victim, force = shooter.force, miss = miss,
-              from = incoming(f, target, aim_at)})
+              from = incoming(f, target, aim_at, v_in)})
             goto next_bolt
           end
           if kind == "tesla" and prototypes.entity["nh-tesla-beam-start"] then
@@ -1069,9 +1325,15 @@ laser_volley = function(f, shooter, target, list, decided)
               miss = miss})
             goto next_bolt
           end
-          later(delay, {surface = target.surface, name = BOLT[kind] or "nh-laser-bolt", force = shooter.force,
-            position = incoming(f, target, aim_at), entity = not miss and victim or nil, pos = {aim_at.x, aim_at.y},
-            speed = config.LASER_SPEED, max_range = config.START_DISTANCE * 3})
+          local bolt = {surface = target.surface, name = BOLT[kind] or "nh-laser-bolt", force = shooter.force,
+            position = incoming(f, target, aim_at, v_in), entity = not miss and victim or nil, pos = {aim_at.x, aim_at.y},
+            speed = config.LASER_SPEED, max_range = config.START_DISTANCE * 3}
+          if (ln or miss) and not (ln and ln.mode == "zone") then
+            -- Schusslinie oder daneben: trifft das erste Gebäude im Weg, sonst weiter bis aus dem Bild
+            bolt.position, bolt.max_range, bolt.pos = lane_shot(f, target, aim_at, v_in)
+            bolt.entity, bolt.direction_only, bolt.shield_at = nil, true, {aim_at.x, aim_at.y}
+          end
+          later(delay, bolt)
         end
         ::next_bolt::
       end
@@ -1120,8 +1382,25 @@ function combat.engage(a, b, delay)
     side = {[a.index] = side, [b.index] = config.FIGHT_SIDE or OPPOSITE[side]},
     -- Geschütze zu Beginn (Kampf-Fenster: „n verloren“)
     start_turrets = {[a.index] = a.surface.count_entities_filtered{type = TURRETS, force = a.force},
-      [b.index] = b.surface.count_entities_filtered{type = TURRETS, force = b.force}}}
+      [b.index] = b.surface.count_entities_filtered{type = TURRETS, force = b.force}},
+    start_buildings = {[a.index] = buildings(a), [b.index] = buildings(b)}}
   fights()[k] = f
+  -- Raum um beide Schiffe erzeugen lassen (User: „Kugeln hören an der Pfeilspitze auf“): Plattformen haben nur Chunks
+  -- in Schiffsnähe, Geschosse verschwinden am Rand der erzeugten Chunks. Leerer Raum ist billig, läuft während der
+  -- Vorwarnung im Hintergrund.
+  for _, p in pairs{a, b} do
+    local bx = box_of(f, p)
+    local cx, cy = (bx.left + bx.right) / 2, (bx.top + bx.bottom) / 2
+    local half = math.max(bx.right - bx.left, bx.bottom - bx.top) / 2
+    p.surface.request_to_generate_chunks({cx, cy}, math.ceil((half + config.START_DISTANCE + 140) / 32))
+  end
+  -- Vorlage der Schusslinien (scripts/lanes.lua): jeder Kampf beginnt mit den gespeicherten Linien
+  if lanes.enabled() then
+    for _, p in pairs{a, b} do
+      local enemy = p == a and b or a
+      if p.force.name ~= config.FORCE and lanes.template(p) then lanes.apply_template(p, enemy, box_of(f, enemy)) end
+    end
+  end
   for _, p in pairs{a, b} do
     local enemy = p == a and b or a
     if p.force.name ~= config.FORCE and enemy.hub and delay and delay > 0 then
@@ -1239,18 +1518,17 @@ local function brood(f, from, victim, def)
   local surface = victim.surface
   local box = box_of(f, victim)
   if box.right <= box.left then return end
-  -- Landezone: die Hälfte des Schiffs, die zum Fraktions-Schiff zeigt
-  local side = f.side and f.side[victim.index] or "north"
+  -- Landezone: die Hälfte des Schiffs, die zum Fraktions-Schiff zeigt (eine Schusslinie des Ziels)
+  local v = hit_dir(f, victim)
   local l, r, t, b = box.left, box.right, box.top, box.bottom
-  if side == "north" then b = (t + b) / 2 elseif side == "south" then t = (t + b) / 2
-  elseif side == "west" then r = (l + r) / 2 else l = (l + r) / 2 end
+  local mx, my = (l + r) / 2, (t + b) / 2
   local d = defense(f, victim)
   for _, name in pairs(names) do
     local cell
     for _ = 1, 20 do
       local x, y = math.floor(l + math.random() * (r - l)), math.floor(t + math.random() * (b - t))
-      local tile = surface.get_tile(x, y)
-      if tile.valid and tile.name ~= "empty-space" then cell = {x + 0.5, y + 0.5} break end
+      local tile = (x + 0.5 - mx) * v.x + (y + 0.5 - my) * v.y >= 0 and surface.get_tile(x, y)
+      if tile and tile.valid and tile.name ~= "empty-space" then cell = {x + 0.5, y + 0.5} break end
     end
     local pos = cell and surface.find_non_colliding_position(name, cell, 5, 0.5)
     if pos and #d.flak > 0 and math.random() < d.flak_chance * W.flak_pods then
@@ -1270,6 +1548,10 @@ end
 
 local function end_fight(k, f, message)
   fights()[k] = nil
+  -- Schusslinien gelten je Kampf
+  local ids = {}
+  for index in pairs(f.side or {}) do ids[#ids + 1] = index end  -- Indizes auch bei zerstörter Plattform
+  if #ids == 2 then lanes.clear_pair(ids[1], ids[2]) end
   for _, pin in pairs(f.pins or {}) do
     if pin.valid then pin.destroy() end
   end
@@ -1457,8 +1739,13 @@ function combat.tick()
               end
             end
             lootfly.send(other.hub, loot, nil, f.side and f.side[other.index])
+            -- Wrack nur, wenn noch mehr als WRECK.min_standing der Gebäude stehen (User 2026-12-05)
+            local intact = standing(f, hive_side)
             end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won" or "nomad-hive.fight-won")
-            ships.remove(hive_side)
+            -- Wrack zum Ausschlachten (scripts/wrecks.lua über combat.on_wreck, Händler ausgenommen)
+            if entry.trader or not (combat.on_wreck and combat.on_wreck(hive_side, other.force, intact)) then
+              ships.remove(hive_side)
+            end
             skills.on_defeat()
             if combat.on_won then combat.on_won(other.force, entry) end
           elseif other.force.name ~= config.FORCE and game.tick >= f.starts_at + config.FIRE_TICKS * 3
@@ -1494,18 +1781,19 @@ function combat.tick()
   if combat.after_tick then combat.after_tick() end
 end
 
--- Hive-Schild ausgefallen: dem Gegner im Kampf melden (die Hive selbst hat keine Spieler).
+-- Hive-Schild ausgefallen: dem Gegner im Kampf zeigen (die Hive selbst hat keine Spieler). Kein Chat mehr (User,
+-- 2026-12-05), nur ein kurzer Text am Schild; die Gefechtsleiste zeigt, wie viele Schilde noch stehen.
 shields.on_hive_fail = function(surface, position, overload)
   local platform = surface.platform
   if not platform then return end
-  local gps = string.format("[gps=%d,%d,%s]", math.floor(position.x), math.floor(position.y), surface.name)
+  local forces = {}
   for _, f in pairs(fights()) do
     local other = (f.a == platform and f.b) or (f.b == platform and f.a)
-    if other and other.valid then
-      if overload then config.tell(other.force, {"nomad-hive.hive-shield-overloaded", platform.name, overload, gps})
-      else config.tell(other.force, {"nomad-hive.hive-shield-failed", platform.name, gps}) end
-    end
+    if other and other.valid then forces[#forces + 1] = other.force end
   end
+  if #forces == 0 then return end
+  shields.flash(surface, position, overload and {"nomad-hive.shield-overloaded-short", overload}
+    or {"nomad-hive.shield-failed-short"}, forces)
 end
 
 -- Lage eines Kampfs aus Sicht von `own` gegen `enemy` (Kampf-Fenster).
@@ -1523,6 +1811,9 @@ function combat.fight_info(own, enemy)
   info.toughness = config.HUB_HP_MULT / config.HIVE_HUB_DAMAGE * combat.toughness(entry)
     * (enemy.force.name == config.FORCE and skills.hub_armor() or 1)
   info.turrets = enemy.surface.count_entities_filtered{type = TURRETS, force = enemy.force}
+  info.standing = standing(f, enemy)
+  info.wreck_ok = enemy.force.name == config.FORCE and not (entry and entry.trader) and config.opt("wrecks")
+    and info.standing and info.standing > config.WRECK.min_standing or nil
   info.own_turrets = own.surface.count_entities_filtered{type = TURRETS, force = own.force}
   local start = f.start_turrets and f.start_turrets[own.index] or info.own_turrets
   info.lost = math.max(0, start - info.own_turrets)

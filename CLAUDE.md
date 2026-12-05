@@ -12,13 +12,16 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - `test-ships/` = Space-Warfare-Blaupausen (studla_2, **ohne Lizenz**): nur lokal, nie veröffentlichen/zippen/pushen
   (`.gitignore`). Arten `sw-<name>`. config.resolve nimmt SW-Namen zuerst, sonst Generator-Klassen, sonst Platzhalter.
 - Grafiken: CMA Graphics 0.3.0 (CC0, graphics/cma/, Herkunft README.txt) → Namensnennung beim Veröffentlichen.
-  Eigene Grafiken per Python/Pillow in tools/gfx/ (Schildblase, cma_square.py für quadratische CMA-Bilder).
+  Eigene Grafiken per Python/Pillow in tools/gfx/ (Schildblase, cma_square.py für quadratische CMA-Bilder,
+  cma_rod.py: Schildgenerator als hoher Tesla-Turm, cma.machine{rod = true}).
 
 ## Arbeitsweise
 - Wie bei Nomad: eine Stufe auf einmal, danach sagen, was im Spiel zu testen ist (mit fertigen Befehlen).
 - Bugfixes sofort committen, Features erst nach Rückmeldung. Andere Claude-Sitzungen arbeiten parallel → nur eigene
   Hunks committen (ggf. `git hash-object` + `git update-index --cacheinfo`).
-- Generator (`tools/shipgen/`, erzeugt scripts/ship-designs.lua, scripts/base-designs.lua, locale/*/ship-designs.cfg)
+- Generator (seit 2026-12-05 mehr Vielfalt: Gruppen Schaltraum/Werkstatt/Schmelze/Nachschub/Werft, Bänder/Greifarme/
+  Kisten nach Stufe, TIER_PARTS; Schilde decken jedes Feld des Rumpfs ab: cover_shields setzt Generator-Paare gierig
+  vor den Geschützen, Radius 11 statt 12 als Rand) (`tools/shipgen/`, erzeugt scripts/ship-designs.lua, scripts/base-designs.lua, locale/*/ship-designs.cfg)
   gehört der Generator-Sitzung. `python tools/shipgen/shipgen.py`, Vorschau `preview.py` (Artifact „Hive-Werft“).
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
@@ -63,6 +66,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   shield-net.lua, mortar.lua, movers.lua, loot-fly.lua, hive-power.lua, ship-names.lua, hive-ships.lua (Bau).
 - Hive-Welt: hive-sites.lua (Orte, Basen, Abwehr), missions.lua, hive-growth.lua, hive-labs.lua, hive-skills.lua,
   threat.lua (Fertigung), invasions.lua, counter-strike.lua, progress.lua, erm-missions.lua, trader, satellites.lua.
+- Schiffsstatus-Sender nh-ship-status (scripts/ship-status.lua, ab Schaltungsnetz): Konstant-Kombinator, jede Sekunde
+  Ortsmarke gelandet, Stern All, Waffe Kampf, Totenkopf Gegner, Alarm Enterer (Symbole, nicht Buchstaben), Schildgenerator-Signal = Schild-%; Bau/Klon-Ereignisse, storage.nh_status.
 - Spieler: allies.lua (Truppen), ally-bar.lua, air-weapons.lua, turret-assist.lua, thud-land.lua (Hub-Leiste),
   slot-bar.lua, windows.lua (Hive-/Satelliten-Fenster), vault-gui.lua, start.lua, hive-weapons.lua.
 - data-final-fixes: hive-vehicles, ally-vehicles, airport, hive-growth, barracks-upgrades, Hive-Wissenschaft in Labore.
@@ -82,7 +87,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Truppen zuerst). Fernbeschuss (Artillerie/> 60 Felder) → Zerstörtrupp gegen den Schützen.
 - Basen wachsen per Baudrohnen: Mütter/Kolonien endlos (langsamer werdend), Missionen gedeckelt. Wiederaufbau
   zerstörter Gebäude erst nach 2 min, eines je 20 s (User: „repariert zu schnell“).
-- Hive-Entwicklung: Skilltree (4 Äste, 27 Stufen) wächst über Zeit, Chat-Meldung, abschaltbar.
+- Hive-Entwicklung: Skilltree (4 Äste, 30 Stufen) wächst über Zeit, Chat-Meldung, abschaltbar.
 - Hive-Labore in Basen mit Paketen aller Art/Qualität; beim Löschen einer Platz-Oberfläche wird Bodenbeute geborgen.
 - Beißer und Hive bekämpfen sich. Vulkanus-Würmer auf Plätzen erst ab Fortschritt 7.
 
@@ -95,15 +100,46 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   ERM-Fraktionstrupps (ERM selbst bleibt von der Hauptkarte fern: Nauvis = Beißer, ERM-Überfälle aus).
 
 ### Schiffskampf
-- Zwei echte Plattformen am selben Ort, Treffer per Skript, 10 s Vorwarnung; Beschuss immer von vorne (FIGHT_SIDE).
+- Zwei echte Plattformen am selben Ort, Treffer per Skript, 10 s Vorwarnung.
+- **Schusslinien** (scripts/lanes.lua, 2026-12-05, User): Gefechtsleiste Schalter „Fokus“ / „Breitseite“ (aktiver mit
+  ✔ und Farbe, User: „nicht klar, was gewählt ist“; ohne Waffe = alle) → Ansicht beim Gegner, `nh-lane-tool` bzw.
+  `nh-broadside-tool` in der Hand; Waffenwechsel in der Leiste ohne Kamerasprung. Linie ZIEHEN (2.1: event.position =
+  Start, cursor_position = Ende; Vorschau über send_pre_selection_events): ziehen = Art des Werkzeugs,
+  Umschalt+ziehen = die andere Art, rechts ziehen = Linie der Waffe löschen. Je Geschützart eine Linie (Farbe + Symbol).
+  Fokus: Schüsse entlang, Ziele über die Linie verteilt; Breitseite: Plätze über die Länge, quer von links der
+  Zugrichtung. Linien-Schüsse fliegen direction_only: treffen das erste Gebäude im Weg, sonst weiter bis aus dem Bild
+  (lane_shot, User). Auch direction_only-Geschosse enden am Zielpunkt → Ziel weit hinter das Schiff legen, echter
+  Punkt in shield_at (Schild/Punktabwehr). Von Süden (±45°) rastet ein. Linien je Kampf, nur eigene Force sieht sie.
+  Feuerleitung (User: „Gegner sollen auch so schießen, jede Kanone von anderen Winkeln“): Hive-Arten und Auto-Zielen
+  (Arten ohne eigene Linie, Automatik an) bekommen KI-Linien (lanes.ai_refresh, storage.nh_alines, Winkel ≤ 120°,
+  Gatling/Schrot meist Breitseite, sonst Fokus durch Geschütz/Hub, alle 25–45 s neu); Hive-Linien rot „!“ für den
+  Angegriffenen, eigene blass „A“. Hive-Taktik je Schiff/Gegner alle 60–120 s neu (User: „nicht immer gleich“):
+  mixed/focus (Kreuzfeuer auf ein Ziel)/broadside (eine Seite)/pincer/front. Vorlage (Knopf „Vorlage“, links speichern,
+  rechts löschen; storage.nh_lane_tpl, relativ zum Gegner-Rahmen): jeder Kampf beginnt damit (engage, nur freie
+  Geschütze). Waffen-Knöpfe: Streifen blau = Fokus-, orange = Breitseiten-Linie. Ohne Linie: von vorne (Spieler) bzw. lanes.side_dir (Rückfall). Weitere Arten (User): Sperrfeuer `nh-zone-tool` (Rechteck, Kreuzfeuer: je Geschütz zufälliger Winkel ≤ 120°, Schüsse landen im Rechteck), Schwenk
+  `nh-sweep-tool` (je Salve ein Durchgang in SWEEP_PASS 2 s, Richtung wechselt, dann Pause), Wechselfeuer = Schalter je Waffe (lanes.alternate, combat
+  launch_delay: Abschüsse über die Nachladezeit verteilt); Mülleimer löscht alle Linien des Schiffs. Auto-Linien („A“)
+  nur im Planmodus sichtbar (Werkzeug in der Hand/Linienart an), gezogene und Hive-Linien im Kampf immer.
+  Kampflinien (User): Hub-Knopf (immer, ohne Forschung; Vorlagen-Teil ab Auto-Zielen) links → Kampflinien-Fenster (scripts/lane-window.lua): Gruppen mit Anzahl je
+  Geschützart (storage.nh_lane_groups, Entwurf bis „Speichern“), Vorlage speichern/löschen; in der Gefechtsleiste
+  Gruppen-Knöpfe, Auswahl "grp:<id>" → eine Linie für die ganze Gruppe (l.group/l.label/l.kinds). nh-fight-lanes aus = alter Kampf. Stabiler Stand davor: tools/backup/kampf-frontal-2026-12-05/.
+- ERM-Knöpfe der Verknüpfungsleiste standardmäßig aus (scripts/erm-shortcuts.lua, Spieler-Einstellung nh-erm-shortcuts).
+  Einstellung nh-fight-lanes aus = alter Kampf (FIGHT_SIDE). Stabiler Stand davor: tools/backup/kampf-frontal-2026-12-05/.
+  Linien-Vorlage je Schiff: Knopf in der Hub-Leiste links unter dem Satelliten-Knopf (gui.lua → battlebar.add_tpl_button)
+  ab Auto-Zielen; nicht in der Gefechtsleiste, nicht oben am Rand (User).
+- Streuung (2026-12-05, User): keine Fehlschuss-Chance (HIT_CHANCE 1, „nicht genau statt nicht treffen“), nur Zielungenauigkeit AIM_WOBBLE 1,6 (Laser 0,9, Rayleigh, auch Railgun), SPREAD 3,5 (Streufeuer).
 - **Feuern per Klick**: Waffe in der Gefechtsleiste wählen, Ziele anklicken/einrahmen; Abklingzeit je Waffenart für
   beide Seiten (COMBAT_PACE 2). Auto-Zielen per Forschung (braucht die 3 Space-Age-Planetenpakete) oder Einstellung.
 - Ein Geschoss je Turm (Raketen, Kanonen, Laser …), Gatling/Schrot Streufeuer; Stärke je Turm (power_of) und Qualität
   wirken. Animationen wichtig (Spuren, sichtbare Geschosse). Flammenwerfer nur gegen Enterer. Spezialmunition echt.
 - Hubs: Leben ×5, immer abschießbar; Hive-Hubs nehmen doppelten Schaden (hält 2,5×). Hive-Schiff fällt mit seinem Hub.
+  Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei
-  zu viel Schaden auf einmal (15 s aus). Hive-Schilde wirken genauso. Blasen je Generator
+  zu viel Schaden auf einmal (8 s aus, User: „15 s zu lange“). Hive-Schilde wirken genauso.
+  **Schilde überladen** (Knopf Gefechtsleiste → nh-overcharge-tool, eigene Generatoren anklicken; config.SHIELD_OVERCHARGE:
+  6 s Treffer × 0,35 Energie, keine Überlast, Notstart; 40 s Pause). Schwere Hive-Schüsse (Railgun/Kanone/Mörser)
+  blinken HEAVY_WARN = 4 s vorher rot auf ihrer Linie (combat warn_heavy, Linie bleibt bis zum Schuss). Blasen je Generator
   von blau (voll) nach rot (leer), ausgefallen fast durchsichtig, eigene wie Hive-Schilde. Hive-Kraftwerke echt angeordnet; zerstört →
   Strom/Schilde weg.
 - Enterer: Drohnen von allen Seiten, Soldaten auf dem Fundament (abschaltbar).
@@ -122,6 +158,23 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   zufällige Zahlungsware. Kristalle/Organe verderben nicht mehr (data-final-fixes).
   Schiffe: statt Gebäude „Bergungsgut“ `nh-ship-salvage` (lootfly.expanders): je Stück zufällige Ware aus schon
   freigeschalteten Rezepten in zufälliger Qualität.
+- Wracks (scripts/wrecks.lua, 2026-12-05): besiegtes Hive-Schiff (nicht Händler) wird mit 10 % ein Wrack, nur wenn > 50 % der Gebäude stehen (WRECK.min_standing; Gefechtsleiste „Schiff n % intakt“), explodiert
+  nach 60 s (User). Raus aus ships.data, Geschütze/Nester disabled_by_script, Wertvolles markiert (gold = Hive-Waffe,
+  Qualitäts-Symbol). Wrack-Leiste oben → „Bergen“ → `nh-salvage-tool`; 3 Drohnen parallel. config.WRECK, nh-wrecks,
+  Remote wrecks/wreck_mark/wreck_always.
+- Bergung (scripts/salvage.lua): zerlegtes Gebäude = es selbst (Chance, Qualität bleibt, nur mit Rezept) oder Teil der
+  Rezept-Zutaten in derselben Qualität; Hive-eigene → Bergungsgut. Am Boden (Vorschlag 7): Hive-Gebäude, von Spieler-
+  Force zerstört → Bergungskiste `nh-salvage-crate` (60 %), je Stelle nur einmal (Wiederaufbau gibt nichts),
+  config.GROUND_SALVAGE, nh-ground-salvage; fly.salvage nimmt Kisten beim Löschen eines Orts mit.
+- Beute-Lager (scripts/loot-tab.lua, User): lootfly.store legt Beute in ein endloses Lager je Force (Knopf oben neben
+  Satellit) statt in den Hub; Hive-Kerne/-Daten weiter direkt (config.LOOT_TAB.direct). Klick = Stapel, Umschalt =
+  alles → Hub des Schiffs, auf dem man ist (sonst Inventar); Suche mit übersetzten Namen; Löschmodus. nh-loot-tab.
+- Schild-Ausfall/Überlast: kein Chat mehr (User), nur Text am Schild (shields.flash).
+- Überlast-Grenze je Generator × min(1, 4 / Generatoren auf dem Schiff), mindestens × 0,3 (User: „je mehr Generatoren,
+  desto weniger Kurzschluss verträgt der einzelne“), für alle Forces; SHIELD_OVERLOAD.ref/min_factor. Forschung nh-shield-grid-1..3 bzw. Hive-Entwicklung
+  „shield-grid“: je Stufe +2 Generatoren ohne Abzug, Untergrenze +0,1 (grid_ref/grid_min).
+- Überlast-Ausfall 15 s, Forschung nh-shield-reboot-1..10 je −1 s bis 5 s (ab Stufe 6 mit Planetenpaketen); Hive: 3 Stufen
+  je Schildregeneration (shields.down_time).
 - Satellit: Silo (Kiste) auf Plattformen, zu jedem freigeschalteten Ort schickbar (Treibstoff/Reisezeit nach
   Entfernung, Logik-Anschluss), Live-Sicht + Sektor-Scan, von Hand steuerbar, keine Lebensdauer, über Hive-Orten
   abschießbar, Upgrades (Optik, Antrieb, Scan, Signal, Treibstoff, Clusterbombe einmal je Satellit).
@@ -143,7 +196,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Soldaten, Drohnen, Fahrzeuge (aus Original-Zutaten), Robot-Army-Droiden, Flughafen (Aircraft, 1 → 5 Flugzeuge,
   begrenzte Munition, Nachladen + Heilen am Flughafen; Einzel-Anpassungen in ally-vehicles.lua AIR_TWEAKS, z. B.
   Fliegende Festung 500 statt 2000 Wolfram, Leben ×1,25). Kasernen-Upgrades: Tempo, Module, Produktivität, Qualität
-  als echte Effekte. Keine Soldaten im All.
+  als echte Effekte. Keine Soldaten im All – außer beim Entern: Besatzung (Bodeneinheiten) steigt aus, wehrt ab, steigt
+  nach 5 s Ruhe wieder ein (allies.sortie, storage.nh_sortie, config.ALLIES.sortie).
 - Truppen-Leiste neben der Hotbar: Auswahl je Art, Befehle Angriff (Ziele markieren wie im Schiffskampf), Patrouille,
   Halten (Position), Stopp, Folgen, Wache, Einsteigen, Aussteigen; Umschalt = anhängen. Mit ERM: wer zuletzt befiehlt,
   gewinnt (Nomad-Leiste bleibt sichtbar).
@@ -154,11 +208,17 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   können, wie er will“. Start: Nomad / Vanilla / Kolonisator-Flotte; optional Game Over beim Verlust des Mutterschiffs.
 - T.H.U.D von Anfang an (nh-early-thud). Feste Hub-Leiste im Bildschirm (Deck, Notlandung, Landeplatz, Landen).
 
+### Abhängigkeiten in Nomad
+- Nomad 1.1.4 (2026-12-05, wegen Nomad Hive): Schiffs-Quellen höherer Qualität haben mehr Ergiebigkeit, +30 % pro Stufe
+  (legendär 250 %), `scripts/sources.lua` in Nomad.
+
 ## Offen
 - Kolonisator-Start: echte Entwürfe statt Platzhalter-Schiffe (ships.build braucht force-Parameter).
 - Gebäude „einen Block höher als die Textur“: Screenshot vom User nötig.
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
+- **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
+  des Users vom 2026-12-05). Nächster Schritt: Stufe 0.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

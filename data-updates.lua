@@ -45,3 +45,10 @@ local HUB_HP_MULT = 5
 for _, hub in pairs(data.raw["space-platform-hub"] or {}) do
   hub.max_health = (hub.max_health or 10) * HUB_HP_MULT
 end
+
+-- Reaktoren (User, 2026-12-05: „Nuklearreaktoren sollten bisschen mehr aushalten, auf Hive-Schiffen und bei uns“):
+-- Leben ×3 (Kernreaktor 500 → 1500), für alle Forces.
+local REACTOR_HP_MULT = 3
+for _, r in pairs(data.raw["reactor"] or {}) do
+  if r.name:find("nuclear") then r.max_health = (r.max_health or 500) * REACTOR_HP_MULT end
+end

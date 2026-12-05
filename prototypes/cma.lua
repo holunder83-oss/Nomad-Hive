@@ -41,7 +41,11 @@ function cma.machine(name, opts)
   -- Quadratische Fassung (User 2026-12-04: „mach alles 4-eckig“, „das Feld soll ganz ausgefüllt sein“):
   -- tools/gfx/cma_square.py streckt das Bild senkrecht, bis die Bodenplatte genau die Grundfläche size x size füllt
   -- (Maße in cma-sprites/square.lua); Masten/Antennen ragen nach oben heraus.
-  local Q = opts.square ~= false and require("prototypes.cma-sprites.square")[name .. "/" .. tag]
+  -- Turm-Fassung (User 2026-12-05: Schildgenerator „dünner und höher, mehr blitzableiterig“): tools/gfx/cma_rod.py
+  -- verlängert die Spule, Maße in cma-sprites/rod.lua, Dateien *-rod-hr-*.png. Gleicher Aufbau wie die quadratische.
+  local rod = opts.rod and require("prototypes.cma-sprites.rod")[name .. "/" .. tag]
+  local Q = rod or (opts.square ~= false and require("prototypes.cma-sprites.square")[name .. "/" .. tag])
+  local kind = rod and "-rod-hr-" or "-sq-hr-"
   if Q then
     local size = opts.size or NATIVE[name]
     local qs = Q.scale * size
@@ -53,13 +57,13 @@ function cma.machine(name, opts)
       return layer
     end
     local G = {}
-    G.base = qsheet(prefix .. "-sq-hr-animation.png", Q.main)
-    G.emission = qsheet(prefix .. "-sq-hr-emission.png", Q.main, {draw_as_glow = true, blend_mode = "additive",
+    G.base = qsheet(prefix .. kind .. "animation.png", Q.main)
+    G.emission = qsheet(prefix .. kind .. "emission.png", Q.main, {draw_as_glow = true, blend_mode = "additive",
       tint = opts.glow})
-    G.shadow = {filename = dir .. prefix .. "-sq-hr-shadow.png", width = Q.shadow.width, height = Q.shadow.height,
+    G.shadow = {filename = dir .. prefix .. kind .. "shadow.png", width = Q.shadow.width, height = Q.shadow.height,
       shift = qshift(Q.shadow), scale = qs, draw_as_shadow = true, frame_count = 1, repeat_count = n,
       animation_speed = speed}
-    local idle = {filename = dir .. prefix .. "-sq-hr-idle.png", width = Q.idle.width, height = Q.idle.height,
+    local idle = {filename = dir .. prefix .. kind .. "idle.png", width = Q.idle.width, height = Q.idle.height,
       shift = qshift(Q.idle), scale = qs}
     G.idle_sprite = {layers = {idle,
       {filename = G.shadow.filename, width = G.shadow.width, height = G.shadow.height, shift = G.shadow.shift,

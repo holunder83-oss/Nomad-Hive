@@ -92,3 +92,18 @@ data:extend{{
   stack_size = 50,
   weight = 20 * 1000
 }}
+
+-- Bergungskiste (scripts/salvage.lua, User 2026-12-05 „Bergung am Boden“): bleibt nach zerstörten Hive-Gebäuden liegen,
+-- Inhalt = Gebäude oder Bauteile. Öffnen oder abbauen (Inhalt geht ins Inventar), Roboter können sie abräumen.
+local crate = table.deepcopy(data.raw.container["crash-site-chest-1"])
+crate.name = "nh-salvage-crate"
+crate.icons = {{icon = "__base__/graphics/icons/crash-site-chest.png", icon_size = 64},
+  {icon = "__base__/graphics/icons/iron-gear-wheel.png", icon_size = 64, scale = 0.28, shift = {8, 8}}}
+crate.icon = nil
+crate.flags = {"placeable-neutral", "placeable-off-grid", "not-blueprintable", "not-upgradable"}
+crate.minable = {mining_time = 0.4}
+crate.inventory_size = 24
+crate.max_health = 150
+crate.map_color = {r = 0.35, g = 1, b = 0.45}
+crate.order = "z[nomad-hive]-s[salvage-crate]"
+data:extend{crate}

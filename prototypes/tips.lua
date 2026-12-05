@@ -15,6 +15,7 @@ local tips = {
   {"controls", "b", after(6), "item/nh-hive-core", 1},
   {"discovery", "c", after(12), "item/nh-hive-core", 1},
   {"ship-combat", "d", any(research("space-platform"), after(45)), "item/gun-turret", 1},
+  {"fight-lanes", "d2", any(research("space-platform"), after(45)), "item/nh-lane-tool", 1},
   {"weapons", "e", any(research("rocketry"), research("nh-breaker-mortar"), after(90)), "item/rocket-turret", 1},
   {"loot", "f", any(research("nh-hive-analysis"), after(120)), "item/nh-hive-data", 1},
   {"threat", "g", any(research("foundry"), research("mech-armor"), research("nuclear-power"), after(60)),
@@ -35,6 +36,10 @@ local tips = {
   {"sat-bomb", "o2", research("nh-sat-cluster-bomb"), "item/nh-recon-satellite-bomb", 1},
   {"auto-targeting", "p", research("nh-auto-targeting"), "item/gun-turret", 1},
   {"trader", "q", after(90), "item/nh-hive-core", 1},
+  {"wrecks", "q2", after(60), "item/nh-ship-salvage", 1},
+  {"loot-tab", "q3", after(30), "item/nh-ship-salvage", 1},
+  {"ground-salvage", "q4", after(150), "entity/nh-salvage-crate", 1},
+  {"ship-status", "q5", research("circuit-network"), "item/nh-ship-status", 1},
   {"quality", "r", research("quality-module"), "item/nh-shield-generator", 1},
 }
 -- Fraktions-Schiffe nur mit Enemy Race Manager (scripts/faction-ships.lua)
@@ -50,7 +55,7 @@ local function icon_of(sprite)
       proto = proto or (data.raw[t] and data.raw[t][name])
     end
   else
-    proto = data.raw.unit[name] or data.raw["unit-spawner"][name]
+    proto = data.raw.unit[name] or data.raw["unit-spawner"][name] or data.raw.container[name]
   end
   if not proto then return nil end
   if proto.icons then return table.deepcopy(proto.icons) end

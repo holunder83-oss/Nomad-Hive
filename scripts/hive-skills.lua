@@ -14,6 +14,8 @@ skills.NODES = {
   {id = "shield-cap",    branch = "shields", per = 0.3,  icon = "item/nh-shield-generator"},
   {id = "shield-radius", branch = "shields", per = 2,    icon = "item/nh-shield-generator", req = {"shield-cap", 1}},
   {id = "shield-regen",  branch = "shields", per = 0.5,  icon = "item/nh-shield-battery", req = {"shield-cap", 2}},
+  -- Schildverbund (User, 2026-12-05): viele Generatoren vertragen mehr Überlast (shields.overload_limit)
+  {id = "shield-grid",   branch = "shields", per = 2,    icon = "item/nh-shield-generator", req = {"shield-radius", 1}},
   {id = "fire",          branch = "weapons", per = 0.08, icon = "item/gun-turret"},
   {id = "ground",        branch = "weapons", per = 0.15, icon = "item/rocket-turret", req = {"fire", 1}},
   {id = "armor",         branch = "armor",   per = 0.2,  icon = "entity/space-platform-hub"},
@@ -53,6 +55,7 @@ function skills.shield_radius_add() return skills.value("shield-radius") end
 function skills.shield_regen_mult() return 1 + skills.value("shield-regen") end
 -- Überlast: +0,1 je Regenerations-Stufe (höchstens 0,95)
 function skills.overload_add() return config.opt("hive-skills") and 0.1 * skills.level("shield-regen") or 0 end
+function skills.grid_level() return config.opt("hive-skills") and skills.level("shield-grid") or 0 end
 function skills.cooldown_mult() return 1 - skills.value("fire") end
 function skills.hub_armor() return 1 + skills.value("armor") end
 function skills.wave_add() return math.floor(skills.value("garrison")) end
@@ -74,7 +77,7 @@ end
 -- Wirkungstext eines Knotens auf Stufe lv (Parameter für [nomad-hive-skill-text]).
 local function effect_text(n, lv)
   local v = lv * n.per
-  if n.id == "shield-radius" or n.id == "garrison" then return {"nomad-hive-skill-text." .. n.id, tostring(math.floor(v))} end
+  if n.id == "shield-radius" or n.id == "garrison" or n.id == "shield-grid" then return {"nomad-hive-skill-text." .. n.id, tostring(math.floor(v))} end
   return {"nomad-hive-skill-text." .. n.id, tostring(math.floor(v * 100 + 0.5))}
 end
 skills.effect_text = effect_text

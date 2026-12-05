@@ -105,13 +105,23 @@ local config = {
   -- Gatling: Anteil der Kugeln, die auf ein Geschuetz/einen Hangar zielen (Rest: irgendein Gebaeude),
   -- Streuung um den Zielpunkt (Felder), zusaetzliche Startentfernung fuer zeitversetzte Ankunft (Dauerfeuer).
   MILITARY_CHANCE = 0.4,
-  SPREAD = 1.5,
+  SPREAD = 3.5,  -- 2026-12-05 (User: „alle eine größere Streuung“): 1,5 → 2,5; „noch zu genau“: → 3,5
   STAGGER = 25,
   SHOT_SPEED = 1.2,
   -- Treffsicherheit im All (User, 2026-12-03: „nicht 100 % treffsicher, nur etwa 70 %“), beide Seiten:
   -- Einzelgeschosse (Raketen, Kanonen, Laser/Plasma/Tesla) und Railgun gehen mit 1 − HIT_CHANCE daneben, MISS_DISTANCE
   -- Felder neben das Ziel (ins Leere oder auf ein anderes Gebäude). Streufeuer und Mörser streuen ohnehin.
-  HIT_CHANCE = 0.7,
+  -- 2026-12-05 (User: „alle eine größere Streuung“): 0,7 → 0,6; Laser jetzt auch, aber genauer (LASER_HIT_CHANCE).
+  -- 2026-12-05 (User: „mit weniger genau meinte ich nicht, dass Schüsse einfach nicht treffen, sondern dass sie nicht
+  -- genau sind“): keine feste Fehlschuss-Chance mehr (1 = aus), nur noch Zielungenauigkeit (AIM_WOBBLE).
+  HIT_CHANCE = 1,
+  LASER_HIT_CHANCE = 1,
+  -- Zielungenauigkeit (User, 2026-12-05: „Schiffskampf noch zu genau“): jeder Schuss zielt um den Zielpunkt herum,
+  -- Abstand normalverteilt (Rayleigh) mit Streumaß AIM_WOBBLE Felder: die meisten nah dran, wenige weit daneben
+  -- (~ 2,5 × AIM_WOBBLE höchstens). Liegt der Punkt nicht mehr auf dem Gebäude, fliegt der Schuss frei weiter und
+  -- trifft, was im Weg steht (oder nichts). Gilt auch für Schusslinien und Railgun (quer zur Schussrichtung).
+  AIM_WOBBLE = 1.6,
+  AIM_WOBBLE_LASER = 0.9,
   -- Tesla-Kettenblitz: Schaden am Ziel, Sprünge auf weitere Gebäude (Anzahl, Schaden, Reichweite), Strahl-Dauer
   TESLA = {damage = 120, bounces = 3, bounce_damage = 35, jump = 8, duration = 24, stun = 240},
   -- Waffen-Rollen (scripts/combat.lua): Punktabwehr je Gatling (Chance, höchstens), Flak je Schrot-Turm gegen
@@ -122,12 +132,12 @@ local config = {
     -- Scharfschütze (Takt, Schaden Stufe 1; +50 % je Stufe), Artillerie (Takt, Streuung, Tempo der Granate),
     -- Dauerstrahl (Treffer, Abstand in Ticks, Schaden je Treffer, ×beam_hub gegen Hubs), Thermo (Treffer, Brand)
     sniper_every = 360, sniper_damage = 600,
-    artillery_every = 600, artillery_spread = 3, artillery_speed = 1,
+    artillery_every = 600, artillery_spread = 4.5, artillery_speed = 1,
     beam_hits = 6, beam_gap = 20, beam_damage = 45, beam_hub = 2,
     thermal_damage = 120, burn_ticks = 5, burn_radius = 2.5, burn_damage = 25,
     -- Puls-Laser: Schüsse je Salve, Abstand (Ticks); Schaden je Schuss in prototypes/projectiles.lua (nh-pulse-bolt 50)
     pulse_shots = 3, pulse_gap = 6},
-  MISS_DISTANCE = {3, 8},
+  MISS_DISTANCE = {4, 10},
   -- Munition -> Geschoss und Anzahl pro Salve.
   AMMO_SHOTS = {
     ["firearm-magazine"] = {projectile = "nh-shot-firearm", count = 10, spray = true},
@@ -185,12 +195,19 @@ local config = {
   -- Schildgenerator: Speicher × und +1 Feld Radius je Stufe; Geschütze im Schiffskampf: Geschosse je Salve ×
   -- (ohne Mehrverbrauch); Satelliten-Silo: Treibstoff −8 % je Stufe; Satellit: Reise schneller, schwerer abzuschießen.
   QUALITY_BONUS = 0.3,
-  SHIELD_OVERLOAD = {limit = 0.6, cool = 0.12, down = 15},
+  SHIELD_OVERLOAD = {limit = 0.6, cool = 0.12, down = 15,  -- Ausfallzeit in s; Forschung nh-shield-reboot-1..10 je −down_step bis down_min
+    -- (User, 2026-12-05: „am Anfang 15 s, am Schluss 5 s, 10 Upgrade-Forschungen“). Hive: 3 Stufen je Schildregeneration.
+    down_step = 1, down_min = 5, down_levels = 10,
+    -- Viele Generatoren (User, 2026-12-05: „je mehr Generatoren, desto weniger Kurzschluss-Schaden verträgt der
+    -- einzelne“): Grenze × ref / Anzahl auf dem Schiff (bis ref volle Grenze), höchstens bis min_factor herunter.
+    -- Forschung „Schildverbund“ (nh-shield-grid-1..3) bzw. Hive-Entwicklung „Schildverbund“ (User: „erhöhbar mit
+    -- Forschung, für Hive und mich“): je Stufe grid_ref Generatoren mehr ohne Abzug und grid_min mehr Untergrenze.
+    ref = 4, min_factor = 0.3, grid_ref = 2, grid_min = 0.1},
 
   -- Mauerbrecher-Moerser: alle MORTAR_EVERY Ticks eine Granate (1 Munition), zielt auf eine Mauer des Gegners
   -- (sonst irgendein Ziel), schlaegt bis MORTAR_SPREAD Felder daneben ein. Schaden im Radius: Mauern/Tore viel.
   MORTAR_EVERY = 240,
-  MORTAR_SPREAD = 4,
+  MORTAR_SPREAD = 5,
   MORTAR_RADIUS = 3,
   MORTAR_WALL_DAMAGE = 300,
   MORTAR_OTHER_DAMAGE = 30,
@@ -232,6 +249,13 @@ local config = {
   HUB_TOUGHNESS = {},
   -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
   HIVE_SHIELD_REGEN = 1000000,
+  -- Schilde überladen (User, 2026-12-05: „Knopf Schilde überladen, eigene Schilde anklicken, ein paar Sekunden
+  -- überladen“): time Sekunden lang kostet jeder abgefangene Schadenspunkt nur cost × Energie und es gibt keine
+  -- Überlast; startet einen überlasteten Schild sofort neu. Danach cooldown Sekunden Pause je Generator.
+  SHIELD_OVERCHARGE = {time = 6, cooldown = 40, cost = 0.35},
+  -- Schwere Hive-Schüsse (Railgun, Kanone, Mörser) kündigen sich warn Sekunden vorher mit einer blinkenden roten
+  -- Linie an (User: Vorschlag 3 „Ankündigen, dann reagieren“).
+  HEAVY_WARN = 4,
   -- Hive-Entwicklung (scripts/hive-skills.lua): erste Stufe nach `first`, dann alle `every` Minuten (Häufigkeit und
   -- Zeitraffer gelten); jedes verlorene Hive-Schiff bringt die nächste `defeat` Minuten näher. 27 Stufen ≈ 30 h.
   HIVE_SKILLS = {first = {45, 75}, every = {55, 85}, defeat = 8},
@@ -264,7 +288,15 @@ local config = {
   -- und je Force, Wachradius um die Kaserne, ab dieser Entfernung (Felder) geht eine Einheit ohne Feind heim.
   -- capacity/capacity_step: Kaserne 25, +5 je Stufe nh-ally-capacity-n; airport: Flugzeuge je Flughafen (+1 je Stufe
   -- nh-ally-airport-slots-n).
-  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, per_force = 300, guard = 80, home_radius = 12, recall = 150},
+  -- Schiffsstatus-Sender (scripts/ship-status.lua): virtuelle Signale je Zustand. Symbole statt Buchstaben (User:
+  -- „gibt es diese Buchstaben nicht schon mit Bedeutung?“ – Buchstaben sind Standard vieler Gebäude, z. B. A Akku,
+  -- L/T/C Bahnhof, X/Y/Z/T Roboterhangar).
+  SHIP_STATUS = {signals = {L = "signal-map-marker", S = "signal-star", K = "signal-weapon", E = "signal-skull",
+    B = "signal-alarm"}},
+  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, per_force = 300, guard = 80, home_radius = 12, recall = 150,
+    -- Ausfall beim Entern (scripts/allies.lua): Feind-Einheit bis `range` Felder → Besatzung steigt aus; `calm` s
+    -- ohne Feind → wieder einsteigen.
+    sortie = {range = 80, calm = 5}},
   -- Munition eigener Flugzeuge (User, 2026-12-04: „begrenzte Munition, zurück zum Nachladen“): MG-Schuss und Zweitwaffe
   -- je Kategorie; leer → zurück zum Flughafen, dort je Sekunde `mg_per_second` Magazine (10 Schuss) und
   -- `sec_per_second` Zweitwaffen-Munition aus dem Eingang des Flughafens.
@@ -436,6 +468,22 @@ local config = {
   -- je Fortschrittsstufe (0–8). Stufe 0: legendär ~1 %, Stufe 8: ~12 %. Boss-Funde würfeln 3 Stufen besser.
   HIVE_WEAPON_QUALITY = {{"normal", 60, -6}, {"uncommon", 25, 0}, {"rare", 8, 2}, {"epic", 3, 2}, {"legendary", 1, 1.2}},
   HIVE_WEAPON_BOSS = 3,
+  -- Beute-Lager (scripts/loot-tab.lua): diese Sorten fliegen weiter direkt in den Hub (Automatik, Hive-Wissenschaft).
+  LOOT_TAB = {direct = {["nh-hive-core"] = true, ["nh-hive-data"] = true}},
+  -- Bergung am Boden (scripts/salvage.lua, User 2026-12-05): zerstörte Hive-Gebäude auf Planeten lassen mit `chance`
+  -- eine Bergungskiste liegen: Gebäude selbst mit `keep`, sonst `share` der Bauteile; Inhalt nur wenn `contents`.
+  -- Kisten im Umkreis `merge` werden zusammengelegt.
+  GROUND_SALVAGE = {chance = 0.6, keep = 0.1, share = {0.2, 0.45}, contents = false, hive_weapon = 0, merge = 4},
+  -- Wracks (scripts/wrecks.lua, User 2026-12-05): besiegte Hive-Schiffe werden mit `chance` zum Wrack und explodieren
+  -- nach `seconds` (boom_seconds Kettenexplosionen). Bergung: `parallel` Drohnen gleichzeitig, Dauer base_ticks +
+  -- ticks_per_tile × Fläche (höchstens max_ticks). Ausbeute (scripts/salvage.lua): Inhalt immer; Gebäude selbst mit
+  -- `keep` × (0,25 + 0,75 × Leben), sonst `share` der Bauteile; Hive-Waffen mit `hive_weapon`. max_marks = Markierungen.
+  WRECK = {chance = 0.1, seconds = 60, warn_seconds = 15, boom_seconds = 3, parallel = 3, base_ticks = 60,
+    ticks_per_tile = 15, max_ticks = 8 * 60, keep = 0.6, share = {0.4, 0.7}, hive_weapon = 0.35, damaged = 0.5,
+    max_queue = 80, max_marks = 60,
+    -- Wrack nur, wenn beim Sieg noch mehr als dieser Anteil der Gebäude steht (User 2026-12-05: „wenn noch mehr als
+    -- 50 % aller Gebäude stehen, kann es ein Wrack geben“) – gezielt den Hub knacken lohnt sich
+    min_standing = 0.5},
   -- Hive-Labore (scripts/hive-labs.lua, User 2026-12-04): Chance und Anzahl je Basis-Art (Außenposten leicht/mittel/
   -- schwer/boss, Missionen, Kolonien, Mütter), Pakete aller Art in gewürfelter Qualität. amount = je Sorte (× amount_mult,
   -- Biolabor × biolab_mult), kinds = Sorten je Labor. Biolabor: Chance + biolab_late ab biolab_tier.

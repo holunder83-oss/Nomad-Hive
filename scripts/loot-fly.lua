@@ -15,6 +15,8 @@ fly.expanders = {}
 -- freigeschaltet hat (Zwischenprodukte, Munition, Module, Gebäude …), Qualität nach Fortschritt wie bei Hive-Waffen.
 -- Gebäude 1–3 Stück, sonst 10–40 % eines Stapels.
 local progress = require("scripts.progress")
+local salvage = require("scripts.salvage")
+local loottab = require("scripts.loot-tab")
 local function salvage_pool(force)
   local pool, seen = {}, {}
   for name, recipe in pairs(force.recipes) do
@@ -94,7 +96,14 @@ function fly.normalize(list, force)
   return out
 end
 
-local function store(target, surface, at, it)
+local function store(target, surface, at, it, force)
+  -- Beute-Lager (scripts/loot-tab.lua): statt in den Hub ins endlose Lager der Force – auch wenn das Ziel (Hub,
+  -- Figur) unterwegs verschwunden ist (Force beim Abflug gemerkt)
+  force = (target and target.valid and target.force) or (force and game.forces[force])
+  if force and force.valid and loottab.takes(it.name) then
+    loottab.add(force, it.name, it.count, it.quality)
+    return
+  end
   local inv = inventory_of(target)
   local n = inv and inv.insert(it) or 0
   if n < it.count and surface and surface.valid then
@@ -135,7 +144,7 @@ function fly.send(target, items, from, side)
       x_scale = 1.2, y_scale = 1.2, render_layer = "air-object", visible = false}
     local glow = rendering.draw_light{sprite = "utility/light_small", target = spread, surface = target.surface,
       scale = 0.6, intensity = 0.8, color = {r = 1, g = 0.6, b = 0.3}, visible = false}
-    list[#list + 1] = {target = target, surface = target.surface, item = piece, from = spread, sprite = sprite,
+    list[#list + 1] = {target = target, force = target.force.name, surface = target.surface, item = piece, from = spread, sprite = sprite,
       glow = glow, start = game.tick + (i - 1) * STAGGER, last = {x = to.x, y = to.y}}
   end
   return true
@@ -155,7 +164,7 @@ function fly.on_tick(event)
       if t >= 1 then
         if f.sprite.valid then f.sprite.destroy() end
         if f.glow.valid then f.glow.destroy() end
-        store(f.target, f.surface, to, f.item)
+        store(f.target, f.surface, to, f.item, f.force)
         if f.surface.valid and helpers.is_valid_sound_path("utility/inventory_move") then
           f.surface.play_sound{path = "utility/inventory_move", position = to}
         end
@@ -238,8 +247,12 @@ function fly.deliver(surface, from, location, planet, items, is_target_force, op
     fly.wait(location, planet, items)
     return "waiting"
   end
-  if surface and surface.valid then
-    for _, it in ipairs(items) do
+  -- Niemand da und kein Ort zum Warten: ins Beute-Lager der ersten Force (User: „alle Beute ins Beute-Lager“),
+  -- nur was es nicht nimmt (Hive-Kerne/-Daten, Lager aus) fällt hin
+  for _, it in ipairs(items) do
+    if forces[1] and loottab.takes(it.name) then
+      loottab.add(forces[1], it.name, it.count, it.quality)
+    elseif surface and surface.valid then
       surface.spill_item_stack{position = from, stack = it, enable_looted = true, allow_belts = false}
     end
   end
@@ -263,6 +276,13 @@ function fly.salvage(surface, location, planet, is_target_force)
       total = total + st.count
       e.destroy()
     end
+  end
+  -- Bergungskisten (scripts/salvage.lua) gehören zur Bodenbeute
+  for _, it in pairs(salvage.collect_crates(surface)) do
+    local key = it.name .. "@" .. it.quality
+    if not sum[key] then sum[key] = {name = it.name, count = 0, quality = it.quality} order[#order + 1] = key end
+    sum[key].count = sum[key].count + it.count
+    total = total + it.count
   end
   if total == 0 then return 0 end
   local items = {}

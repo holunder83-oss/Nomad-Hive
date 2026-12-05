@@ -4,6 +4,7 @@
 -- (nur Einheiten, keine Nester) im Umkreis `guard` werden angegriffen, danach geht es heim.
 local config = require("scripts.config")
 local air = require("scripts.air-weapons")
+local movers = require("scripts.movers")
 
 local allies = {}
 
@@ -407,6 +408,97 @@ local function spawn(s, id, b, unit, radius, quality)
   return true
 end
 
+-- Ausfall beim Entern (User, 2026-12-05: „wenn ich geentert werde, sollen meine Truppen auch aussteigen, wenn das
+-- möglich ist“): Steht ein Feind (Enterer, Fraktions-Brut) auf dem eigenen Schiff, steigt die Besatzung der Kaserne
+-- aus – nur Bodeneinheiten (Soldaten, Drohnen, Droiden, Fahrzeug-Einheiten; keine Flugzeuge), auf Fundament neben der
+-- Kaserne. scripts/movers.lua schiebt sie zum Feind. Ist SORTIE.calm Sekunden lang kein Feind mehr in der Nähe,
+-- steigen sie wieder ein (eigene Kaserne, sonst eine andere auf dem Schiff mit Platz). storage.nh_sortie[unit] =
+-- {entity, barracks, key}; nicht in s.units (Leiste, Befehle und Höchstzahl bleiben unberührt).
+local function sorties()
+  storage.nh_sortie = storage.nh_sortie or {}
+  return storage.nh_sortie
+end
+
+local function can_sortie(unit)
+  local p = prototypes.entity[unit]
+  return p and p.type == "unit" and unit:sub(1, 6) ~= "nh-aa-"
+end
+
+local function sortie(id, b)
+  local e = b.entity
+  local surface = e.surface
+  local units = units_of()
+  local list = sorties()
+  local n = 0
+  for k, cnt in pairs(b.garrison) do
+    local item, q = gsplit(k)
+    local unit = units[item]
+    if unit and can_sortie(unit) then
+      while cnt > 0 do
+        local pos = surface.find_non_colliding_position(unit, e.position, 12, 0.5)
+        local tile = pos and surface.get_tile(pos.x, pos.y)
+        if not (tile and tile.valid and tile.name ~= "empty-space") then break end
+        local ent = surface.create_entity{name = unit, position = pos, force = e.force,
+          quality = q and prototypes.quality[q] and q or nil}
+        if not ent then break end
+        cnt, n = cnt - 1, n + 1
+        b.sortie_out = (b.sortie_out or 0) + 1
+        list[ent.unit_number] = {entity = ent, barracks = id, key = k}
+        movers.add(ent)
+      end
+      b.garrison[k] = cnt > 0 and cnt or nil
+    end
+  end
+  if n > 0 then
+    config.tell(e.force, {"nomad-hive.ally-sortie", n, string.format("[gps=%d,%d,%s]", e.position.x, e.position.y,
+      surface.name)})
+  end
+end
+
+local function foe_near(ent, range)
+  local f = ent.surface.find_nearest_enemy{position = ent.position, max_distance = range, force = ent.force}
+  return f and f.valid and f.type == "unit"
+end
+
+-- Jede Sekunde: Ausgestiegene zurück, wenn Ruhe ist.
+local function sortie_tick(s)
+  local list = storage.nh_sortie
+  if not list then return end
+  local c = config.ALLIES.sortie
+  for k, so in pairs(list) do
+    local ent = so.entity
+    local own = s.barracks[so.barracks]
+    if not ent.valid then
+      list[k] = nil
+      if own then own.sortie_out = math.max(0, (own.sortie_out or 1) - 1) end
+    elseif foe_near(ent, c.range) then
+      so.calm = nil
+    else
+      so.calm = (so.calm or 0) + 1
+      if so.calm >= c.calm then
+        local home = own
+        local item = gsplit(so.key)
+        -- eigene Kaserne: Platz ist schon reserviert (sortie_out); andere nur mit freiem Platz
+        local function room(b)
+          return b and b.entity.valid and b.entity.surface == ent.surface and fits(b.entity, item)
+            and (b == own or occupied(b) < cap_of(b.entity))
+        end
+        if not room(home) then
+          home = nil
+          for _, b in pairs(s.barracks) do if room(b) then home = b break end end
+        end
+        if home then
+          if own then own.sortie_out = math.max(0, (own.sortie_out or 1) - 1) end
+          home.garrison = home.garrison or {}
+          home.garrison[so.key] = (home.garrison[so.key] or 0) + 1
+          list[k] = nil
+          ent.destroy()
+        end
+      end
+    end
+  end
+end
+
 -- Jede Sekunde: Im All (User: „keine Truppen im All“) wandern fertige Items in die Besatzung der Kaserne
 -- (hoechstens `capacity`, voll → Kaserne stockt). Am Boden steigt zuerst die Besatzung aus (nach einer
 -- T.H.U.D-Landung), dann werden neue Items zu Einheiten – solange Kaserne und Force Platz haben.
@@ -431,6 +523,10 @@ local function release(s, id, b)
           end
         end
       end
+    end
+    if e.surface.platform and config.ALLIES.sortie and garrison_count(b) > 0
+      and foe_near(e, config.ALLIES.sortie.range) then
+      sortie(id, b)
     end
     local n = occupied(b)
     e.custom_status = {diode = n >= cap and defines.entity_status_diode.yellow or defines.entity_status_diode.green,
@@ -1152,6 +1248,7 @@ function allies.tick(tick)
     s.reboarded = nil
   end
   run_orders(s)
+  sortie_tick(s)
   -- Unterwegs: Tore in der Nähe laufender Truppen offen halten (Truppen ohne Befehl lassen sie zugehen).
   for _, u in pairs(s.units) do
     local ent = u.entity

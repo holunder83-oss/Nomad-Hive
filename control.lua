@@ -9,6 +9,7 @@ local battlebar = require("scripts.battle-bar")
 local movers = require("scripts.movers")
 local mortar = require("scripts.mortar")
 local shields = require("scripts.shields")
+local shipstatus = require("scripts.ship-status")
 local threat = require("scripts.threat")
 local sites = require("scripts.hive-sites")
 local turretassist = require("scripts.turret-assist")
@@ -31,6 +32,13 @@ local trader = require("scripts.trader")
 local start = require("scripts.start")
 local hivelabs = require("scripts.hive-labs")
 local skills = require("scripts.hive-skills")
+local wrecks = require("scripts.wrecks")
+local salvage = require("scripts.salvage")
+local loottab = require("scripts.loot-tab")
+local lanes = require("scripts.lanes")
+local lanewin = require("scripts.lane-window")
+local ermshortcuts = require("scripts.erm-shortcuts")
+combat.on_wreck = wrecks.start
 combat.on_won = function(force, entry)
   if entry and entry.trader then trader.on_won(force, entry) return end
   sites.on_won(force)
@@ -66,7 +74,12 @@ script.on_init(function()
   for _, f in pairs(game.forces) do shields_start(f) end
 end)
 script.on_event(defines.events.on_force_created, function(event) shields_start(event.force) end)
-script.on_event(defines.events.on_player_created, start.on_player_created)
+script.on_event(defines.events.on_player_created, function(event)
+  start.on_player_created(event)
+  ermshortcuts.on_player(event)
+end)
+script.on_event(defines.events.on_player_joined_game, ermshortcuts.on_player)
+script.on_event(defines.events.on_runtime_mod_setting_changed, ermshortcuts.on_setting)
 script.on_configuration_changed(function()
   hive_force()
   -- nach einer neuen Version einmal alle Oberflächen nach Kasernen absuchen (allies.rescan)
@@ -78,6 +91,7 @@ script.on_configuration_changed(function()
   sites.clear_all_demolishers()
   hiveweapons.rescan()
   for _, f in pairs(game.forces) do shields_start(f) end
+  ermshortcuts.apply_all()
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
@@ -91,7 +105,10 @@ local function timed(label, fn, ...)
 end
 
 script.on_nth_tick(config.FIRE_TICKS, function(event)
+  -- Schusslinien früherer Versionen wegräumen (Striche auf beiden Schiffen), einmal je Spielstand
+  if storage.nh_lane_migrated ~= 3 then lanes.migrate() storage.nh_lane_migrated = 3 end
   timed("combat", combat.tick)
+  lanes.visibility_tick()
   if storage.nh_prof and dmg_prof then
     log({"", "[nh-prof] damaged x", dmg_count, " ", dmg_prof})
     dmg_prof, dmg_count = nil, 0
@@ -103,6 +120,10 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   thudland.tick()
   trader.tick()
   trader.gui_tick()
+  wrecks.tick()
+  wrecks.gui_tick()
+  loottab.tick()
+  shipstatus.tick()
   start.tick()
   -- Die 5-Sekunden-Aufgaben laufen in verschiedenen Ticks (Leistung, User 2026-12-02: vorher alle im selben Tick).
   local phase = event.tick % 300
@@ -153,12 +174,23 @@ script.on_event(defines.events.on_gui_opened, function(event)
   end
 end)
 script.on_event(defines.events.on_gui_closed, function(event)
+  loottab.on_closed(event)
+  lanewin.on_closed(event)
   shieldnet.on_closed(event)
   thudland.on_closed(event)
 end)
 script.on_event(defines.events.on_gui_selected_tab_changed, windows.on_tab_changed)
+script.on_event(defines.events.on_string_translated, loottab.on_translated)
+script.on_event(defines.events.on_gui_text_changed, function(event)
+  if lanewin.on_value(event) then return end
+  loottab.on_text_changed(event)
+end)
+script.on_event(defines.events.on_gui_value_changed, function(event) lanewin.on_value(event) end)
 script.on_event(defines.events.on_gui_click, function(event)
+  if lanewin.on_click(event) then return end
   if allybar.on_click(event) then return end
+  if wrecks.on_click(event) then return end
+  if loottab.on_click(event) then return end
   if vaultgui.on_click(event) then return end
   if thudland.on_click(event) then return end
   if sats.on_click(event) then return end
@@ -182,16 +214,27 @@ for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter =
 died_filter[#died_filter + 1] = {filter = "type", type = "space-platform-hub"}
 local died_events = {{filter = "type", type = "lab"}}  -- Hive-Labore (nicht für Roboter-Bau, s. robot_filter)
 for _, f in pairs(died_filter) do died_events[#died_events + 1] = f end
+-- Bergung am Boden (scripts/salvage.lua): weitere Gebäudearten
+local power_names = {}
+for _, n in pairs(power.DIED_NAMES) do power_names[n] = true end
+for _, t in pairs(salvage.DIED_TYPES) do
+  if t ~= "lab" then died_events[#died_events + 1] = {filter = "type", type = t} end
+end
 script.on_event(defines.events.on_entity_died, function(event)
-  if event.entity.valid and event.entity.type == "space-platform-hub" then start.on_hub_died(event) return end
-  if event.entity.valid and event.entity.type == "lab" then hivelabs.on_died(event) return end
-  power.on_died(event)
+  local e = event.entity
+  if not e.valid then return end
+  if e.type == "space-platform-hub" then start.on_hub_died(event) return end
+  salvage.on_died(event, ships.is_target_force)  -- vor den Laboren: deren Beute leert das Labor
+  if not e.valid then return end
+  if e.type == "lab" then hivelabs.on_died(event) return end
+  if power_names[e.name] then power.on_died(event) end
 end, died_events)
+script.on_event(defines.events.on_surface_deleted, function(event) salvage.forget(event.surface_index) end)
 -- Hive-Labore: kein leerer Wiederaufbau durch Hive-Drohnen
 script.on_event(defines.events.on_post_entity_died, hivelabs.on_post_died, {{filter = "type", type = "lab"}})
 -- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden
 -- Planeten abzusuchen – Leistung, User 2026-12-02).
-local built_filter = {{filter = "type", type = "unit"}}
+local built_filter = {{filter = "type", type = "unit"}, {filter = "name", name = "nh-ship-status"}}
 local robot_filter = {}
 for _, n in pairs(allies.BARRACKS_NAMES) do
   built_filter[#built_filter + 1] = {filter = "name", name = n}
@@ -202,7 +245,9 @@ for _, n in pairs(hiveweapons.NAMES) do
   robot_filter[#robot_filter + 1] = {filter = "name", name = n}
 end
 for _, f in pairs(died_filter) do robot_filter[#robot_filter + 1] = f end
+robot_filter[#robot_filter + 1] = {filter = "name", name = "nh-ship-status"}
 local function on_built(event)
+  shipstatus.on_built(event)
   allies.on_built(event)
   hiveweapons.on_built(event)
 end
@@ -228,7 +273,9 @@ for _, n in pairs(hiveweapons.NAMES) do cloned_filter[#cloned_filter + 1] = {fil
 -- Wegsuche der Kasernen auf gelandeten Schiffen (Ausgang durchs Tor oder Rampe, scripts/allies.lua)
 script.on_event(defines.events.on_script_path_request_finished, function(event) allies.on_path(event) end)
 
+cloned_filter[#cloned_filter + 1] = {filter = "name", name = "nh-ship-status"}
 script.on_event(defines.events.on_entity_cloned, function(event)
+  shipstatus.on_built(event)
   allies.on_cloned(event)
   hiveweapons.on_built(event)
 end, cloned_filter)
@@ -244,15 +291,19 @@ local function on_aim(event, clear)
   else player.print({"nomad-hive.aim-set", n}) end
 end
 script.on_event(defines.events.on_player_selected_area, function(event)
+  if lanes.on_selected(event, "select") then return end
   if thudland.on_selected(event, false) then return end
   if battlebar.on_selected(event, false) then return end
+  if wrecks.on_selected(event, false) then return end
   if allybar.on_selected(event, false) then return end
   if sats.on_selected(event) then return end
   on_aim(event, false)
 end)
 script.on_event(defines.events.on_player_alt_selected_area, function(event)
+  if lanes.on_selected(event, "alt") then return end
   if thudland.on_selected(event, true) then return end
   if battlebar.on_selected(event, true) then return end
+  if wrecks.on_selected(event, true) then return end
   if allybar.on_selected(event, true) then return end
   on_aim(event, true)
 end)
@@ -368,6 +419,11 @@ end)
 
 -- Test-Aufrufe (fuer Headless-Tests und Konsole).
 remote.add_interface("nomad-hive", {
+  -- Wracks (Test): Zustand, Gebäude vormerken
+  wrecks = function() return wrecks.status() end,
+  wreck_always = function(on) storage.nh_wreck_always = on or nil end,
+  loot_tab = function(force) return loottab.report(game.forces[force or "player"]) end,
+  wreck_mark = function(id, max) return wrecks.mark_some(id, max) end,
   force = function() return hive_force() end,
 
   -- Hive-Schiff der Art `kind` am Ort `location`; gibt die Plattform zurueck.
@@ -442,6 +498,45 @@ remote.add_interface("nomad-hive", {
   found_colony = function(parent, mother) return sites.found_colony(parent, mother) end,  -- Test: wache Mütter, Kolonieschiffe
   allies_status = function() return allies.status() end,
   battle_bar = function(force) return battlebar.report(game.forces[force or "player"]) end,  -- Test: Gefechtsleiste
+  -- Test: Schusslinie ziehen – Geschütze `turrets` von Plattform `own` feuern auf `enemy` von {x,y} nach {x,y}
+  lane = function(own, enemy, from, to, turrets, mode, group)
+    if group then turrets = lanes.group_turrets(own)[group] or {} end
+    return lanes.add(own.force, own, enemy, from, to, turrets, mode, nil, group)
+  end,
+  -- Test: Kampflinien setzen ({{label, counts = {Art = n}}}), Rückgabe: Anzahl Geschütze je Kampflinie
+  lane_groups = function(own, list)
+    lanes.set_groups(own.index, list)
+    local out = {}
+    for id, l in pairs(lanes.group_turrets(own)) do out[id] = #l end
+    return out
+  end,
+  -- Test: Wechselfeuer für Geschützarten `names` auf Plattform `own` an/aus
+  lane_alternate = function(own, names, on) lanes.set_alternate(own.index, names, on) end,
+  lanes = function()
+    local out = {}
+    for _, l in pairs(storage.nh_plines or {}) do
+      local n = 0
+      for _ in pairs(l.turrets) do n = n + 1 end
+      out[#out + 1] = l.name .. ":" .. l.mode .. (l.auto and "(auto)" or "") .. "×" .. n
+    end
+    for k, set in pairs(storage.nh_alines or {}) do
+      for name, l in pairs(set) do
+        out[#out + 1] = "KI" .. k .. ":" .. name .. ":" .. l.mode .. "@" .. math.floor(math.deg(math.atan2(l.origin.x, -l.origin.y)))
+      end
+    end
+    for k, t in pairs(storage.nh_atactic or {}) do out[#out + 1] = "Taktik" .. k .. "=" .. t.kind end
+    table.sort(out)
+    return table.concat(out, " ")
+  end,
+  -- Test: Schusslinien-Vorlage von `own` gegen `enemy` speichern (clear = löschen); gibt Anzahl Linien zurück
+  -- Test: Schilde von `platform` im Umkreis r um (x, y) überladen → überladen, wartend, Wartezeit, ohne Energie
+  overcharge = function(platform, x, y, r)
+    return shields.overcharge(platform.surface, {x = x, y = y}, r or 3, platform.force)
+  end,
+  lane_template = function(own, enemy, clear)
+    if clear then lanes.clear_template(own) return 0 end
+    return lanes.save_template(own, enemy)
+  end,
   -- Test: Klick auf ein Feld der Gefechtsleiste (names = Liste von Turm-Namen)
   fire = function(platform, names, target) combat.fire(platform, names, target and (target.object_name and {target} or target)) end,
   -- Leistung messen: remote.call("nomad-hive", "profile", true) → je Sekunde Skriptzeit von Kampf/Invasionen im Log
@@ -533,5 +628,14 @@ remote.add_interface("nomad-hive", {
 
 -- Landeplatz wählen wie Thud (scripts/thud-land.lua): Klick mit der Vorschau, Zeiger geleert, Fernansicht verlassen
 script.on_event(defines.events.on_pre_build, thudland.on_pre_build)
-script.on_event(defines.events.on_player_cursor_stack_changed, thudland.on_cursor_changed)
+script.on_event(defines.events.on_player_cursor_stack_changed, function(event)
+  thudland.on_cursor_changed(event)
+  lanes.visibility_tick()
+end)
+-- Schusslinien ziehen (scripts/lanes.lua): Rechts ziehen = löschen, Vorschau während des Ziehens
+script.on_event(defines.events.on_player_reverse_selected_area, function(event) lanes.on_selected(event, "delete") end)
+script.on_event(defines.events.on_player_alt_reverse_selected_area, function(event) lanes.on_selected(event, "delete") end)
+script.on_event(defines.events.on_player_start_selected_area, lanes.on_preview)
+script.on_event(defines.events.on_player_change_selected_area, lanes.on_preview)
+script.on_event(defines.events.on_player_cancel_selected_area, lanes.on_cancel)
 script.on_event(defines.events.on_player_controller_changed, thudland.on_controller_changed)

@@ -9,7 +9,7 @@ local BLUE = {r = 0.45, g = 0.7, b = 1, a = 1}
 
 -- Grafiken aus CMA Graphics (CC0, User 2026-12-03): Schildgenerator = Field Emitter Mk2 mit blauem Leuchten,
 -- Schild-Akku = Capacitor Bank Mk1, Schild-Kondensator = Capacitor Bank Mk3 (Leuchten steigt beim Laden).
-local GEN = cma.machine("field-emitter", {variant = "mk2", direction = "north", size = 3, glow = BLUE})
+local GEN = cma.machine("field-emitter", {variant = "mk2", direction = "north", size = 3, glow = BLUE, rod = true})
 local BAT = {
   ["nh-shield-battery"] = cma.machine("capacitor-bank", {variant = "mk1", size = 2}),
   ["nh-shield-capacitor"] = cma.machine("capacitor-bank", {variant = "mk3", size = 3})
@@ -68,6 +68,7 @@ data:extend{
     dying_explosion = "radar-explosion",
     collision_box = {{-1.4, -1.4}, {1.4, 1.4}},
     selection_box = {{-1.5, -1.5}, {1.5, 1.5}},
+    drawing_box_vertical_extension = 4,  -- hoher Turm (cma_rod): nicht abschneiden, wenn der Fuß außerhalb des Bildes ist
     damaged_trigger_effect = acc.damaged_trigger_effect,
     energy_source = {type = "electric", buffer_capacity = "200kJ", usage_priority = "secondary-input",
       input_flow_limit = "200kW", output_flow_limit = "0W"},
@@ -145,6 +146,27 @@ for level = 1, 3 do
   data:extend{
     tech("nh-shield-radius-" .. level, T.with(T.big(SHIELD), "range"),
       {{type = "nothing", effect_description = {"nomad-hive.effect-shield-radius", "2"}}}, prev_r, 500 * level)
+  }
+  -- Schildverbund (User, 2026-12-05): viele Generatoren auf einem Schiff vertragen mehr Überlast (shields.overload_limit)
+  local prev_g = level > 1 and {"nh-shield-grid-" .. (level - 1)} or {"nh-shield-capacity-1"}
+  data:extend{
+    tech("nh-shield-grid-" .. level, T.with(T.big(SHIELD), "count"),
+      {{type = "nothing", effect_description = {"nomad-hive.effect-shield-grid", "2", "10"}}}, prev_g, 600 * level)
+  }
+end
+
+-- Schild-Neustart (User, 2026-12-05: „Überlastungszeit am Anfang 15 s, am Schluss 5 s, 10 Upgrade-Forschungen“):
+-- je Stufe 1 s kürzer (shields.down_time). Ab Stufe 6 zusätzlich die drei Planetenpakete.
+local LATE_PACKS = table.deepcopy(BASE_PACKS)
+for _, p in pairs{"metallurgic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack"} do
+  LATE_PACKS[#LATE_PACKS + 1] = {p, 1}  -- Space Age ist Pflicht
+end
+for level = 1, 10 do
+  local prev = level > 1 and {"nh-shield-reboot-" .. (level - 1)} or {"nh-shield-generator"}
+  data:extend{
+    tech("nh-shield-reboot-" .. level, T.with(T.big(SHIELD), "speed"),
+      {{type = "nothing", effect_description = {"nomad-hive.effect-shield-reboot", "1"}}}, prev,
+      300 * level, level > 5 and LATE_PACKS or nil)
   }
 end
 

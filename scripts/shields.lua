@@ -30,9 +30,9 @@ local function stats(surface)
 end
 local function smooth(old, new) return old * 0.9 + new * 0.1 end
 
-local function levels(force, prefix)
+local function levels(force, prefix, max)
   local n = 0
-  for i = 1, 3 do
+  for i = 1, max or 3 do
     local t = force.technologies[prefix .. i]
     if t and t.researched then n = i end
   end
@@ -67,8 +67,24 @@ end
 function shields.gen_radius(g)
   return shields.radius(g.entity.force) + qlevel(g.entity) + (g.entity.name == CORE and CORE_RADIUS or 0)
 end
+-- Zahl der Schildgeneratoren auf der Fläche (aus dem 10-s-Zwischenspeicher von generators()).
+local function gen_count(surface)
+  local cache = storage.shield_surfaces and storage.shield_surfaces[surface.index]
+  return cache and #cache.ids or 1
+end
+
+-- Stufen „Schildverbund“: Forschung (Spieler) bzw. Hive-Entwicklung (Hive).
+function shields.grid_level(force)
+  if force.name == config.FORCE then return skills.grid_level() end
+  return levels(force, "nh-shield-grid-")
+end
+
 function shields.overload_limit(g)
-  local limit = g.entity.name == CORE and CORE_OVERLOAD or config.SHIELD_OVERLOAD.limit
+  local o = config.SHIELD_OVERLOAD
+  local lv = shields.grid_level(g.entity.force)
+  local ref, floor = o.ref + o.grid_ref * lv, math.min(1, o.min_factor + o.grid_min * lv)
+  local share = math.max(floor, math.min(1, ref / math.max(1, gen_count(g.entity.surface))))
+  local limit = (g.entity.name == CORE and CORE_OVERLOAD or o.limit) * share
   if g.entity.force.name == config.FORCE then limit = math.min(0.95, limit + skills.overload_add()) end
   return limit
 end
@@ -213,6 +229,9 @@ end
 
 -- `amount` Schaden am Ort abfangen; gibt den Rest zurueck.
 -- `mult`: Schildkosten je Schadenspunkt × mult (Plasma = Schildbrecher).
+local function overcharged(g) return (g.over_until or 0) > game.tick end
+shields.overcharged = overcharged
+
 -- Einschlag-Bild auf der Blase (Funke + Welle). Mit `delay` erst, wenn das Geschoss ankommt (User, 2026-12-05: „die
 -- Anzeige kommt 2–3 s zu spät“ – der Schild zahlte beim Abschuss, das Geschoss war da noch unterwegs).
 local function hit_fx(surface, g, at)
@@ -253,10 +272,11 @@ end
 local function take(surface, force, position, amount, mult, fx_at, fx_delay)
   local g = cover(surface, force, position)
   if not g then return amount end
-  local cost = config.SHIELD_JOULES * (mult or 1)
+  local over = overcharged(g)
+  local cost = config.SHIELD_JOULES * (mult or 1) * (over and config.SHIELD_OVERCHARGE.cost or 1)
   local absorb = math.min(amount, g.buf / cost)
   g.buf = g.buf - absorb * cost
-  g.heat = (g.heat or 0) + absorb * cost
+  if not over then g.heat = (g.heat or 0) + absorb * cost end
   local st = stats(surface)
   st.hit_acc = st.hit_acc + absorb * config.SHIELD_JOULES
   queue_fx(surface, g, fx_at or position, fx_delay or 0)
@@ -267,10 +287,9 @@ local function take(surface, force, position, amount, mult, fx_at, fx_delay)
     if force.name == config.FORCE then
       if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position) end
     else
-      config.tell(force, {"nomad-hive.shield-failed", string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x),
-        math.floor(g.entity.position.y), surface.name)})
+      shields.flash(surface, g.entity.position, {"nomad-hive.shield-failed-short"}, {force})
     end
-  elseif g.heat > shields.gen_capacity(g) * shields.overload_limit(g) then
+  elseif not over and (g.heat or 0) > shields.gen_capacity(g) * shields.overload_limit(g) then
     shields.overload(surface, g, force)
   end
   return amount - absorb
@@ -302,7 +321,8 @@ function shields.intercept(surface, attacker, from, to, projectile, share, speed
   local g = cover(surface, force, to_p)
   if not g then return nil end
   local mult = projectile:find("plasma") and config.WEAPONS.plasma_shield or 1
-  if g.buf < amount * config.SHIELD_JOULES * mult then return nil end
+  local over = overcharged(g) and config.SHIELD_OVERCHARGE.cost or 1
+  if g.buf < amount * config.SHIELD_JOULES * mult * over then return nil end
   -- Eintritt in den Kreis auf der Linie from → to
   local c, r = g.entity.position, shields.gen_radius(g)
   local fx, fy = from.x or from[1], from.y or from[2]
@@ -426,20 +446,80 @@ local function fill(g)
 end
 function shields.tint_of(g) return bubble_tint(true, fill(g)) end
 
--- Überlast: Schild bricht für SHIELD_OVERLOAD.down Sekunden zusammen, der Speicher bleibt.
+-- ===== Schilde überladen (config.SHIELD_OVERCHARGE) =====
+local OVER_TINT = {r = 0.85, g = 1, b = 1, a = 0.95}
+
+-- Wie lange (s) der Generator `g` noch nicht wieder überladen werden kann (0 = bereit).
+function shields.overcharge_wait(g)
+  return math.max(0, math.ceil(((g.over_ready or 0) - game.tick) / 60))
+end
+
+-- Eigene Generatoren von `force` im Umkreis `radius` um `position` überladen. Gibt (überladen, wartend, kürzeste
+-- Wartezeit in s, ohne Energie) zurück.
+function shields.overcharge(surface, position, radius, force)
+  local o = config.SHIELD_OVERCHARGE
+  local n, waiting, wait, empty = 0, 0, nil, 0
+  for _, g in pairs(generators(surface)) do
+    local e = g.entity
+    local p = e.position
+    if e.force == force and (p.x - position.x) ^ 2 + (p.y - position.y) ^ 2 <= radius * radius then
+      local w = shields.overcharge_wait(g)
+      if w > 0 then
+        waiting = waiting + 1
+        wait = math.min(wait or w, w)
+      elseif not powered(g) or g.buf < config.SHIELD_JOULES then
+        empty = empty + 1
+      else
+        g.over_until = game.tick + o.time * 60
+        g.over_ready = game.tick + (o.time + o.cooldown) * 60
+        -- Notstart: ein überlasteter Schild ist sofort wieder da
+        g.failed, g.down_until, g.heat = false, nil, 0
+        n = n + 1
+        rendering.draw_text{text = {"nomad-hive.shield-overcharged-short", o.time}, surface = surface,
+          target = {p.x, p.y - 2}, forces = {force}, color = {r = 0.6, g = 1, b = 1}, scale = 1.6,
+          alignment = "center", time_to_live = o.time * 60}
+        rendering.draw_animation{animation = "nh-shield-collapse", surface = surface, target = e, animation_frame = 0,
+          animation_speed = 0.35, time_to_live = 45, sprite_width = shields.gen_radius(g) / BUBBLE_IMAGE_RADIUS,
+          sprite_height = shields.gen_radius(g) / BUBBLE_IMAGE_RADIUS, render_layer = "air-object",
+          tint = {r = 0.6, g = 1, b = 1, a = 1}}
+      end
+    end
+  end
+  return n, waiting, wait, empty
+end
+
+-- Ausfallzeit nach Überlast (s): 15 s, je Forschungsstufe „Schild-Neustart“ 1 s weniger, mindestens 5 s. Die Hive
+-- zählt je Stufe ihrer Entwicklung „Schildregeneration“ drei Forschungsstufen (höchstens 9 → 6 s).
+function shields.down_time(force)
+  local o = config.SHIELD_OVERLOAD
+  local lv
+  if force.name == config.FORCE then
+    lv = math.min(o.down_levels, 3 * (config.opt("hive-skills") and skills.level("shield-regen") or 0))
+  else
+    lv = levels(force, "nh-shield-reboot-", o.down_levels)
+  end
+  return math.max(o.down_min, o.down - o.down_step * lv)
+end
+
+-- Überlast: Schild bricht für shields.down_time Sekunden zusammen, der Speicher bleibt.
 function shields.overload(surface, g, force)
-  local down = config.SHIELD_OVERLOAD.down
+  local down = shields.down_time(g.entity.force)
   g.failed = true
   g.down_until = game.tick + down * 60
   g.heat = 0
   shields.collapse(surface, g.entity, force)
-  local gps = string.format("[gps=%d,%d,%s]", math.floor(g.entity.position.x), math.floor(g.entity.position.y),
-    surface.name)
   if force.name == config.FORCE then
     if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position, down) end
   else
-    config.tell(force, {"nomad-hive.shield-overloaded", down, gps})
+    shields.flash(surface, g.entity.position, {"nomad-hive.shield-overloaded-short", down}, {force})
   end
+end
+
+-- Schild aus/überlastet (User, 2026-12-05: „es braucht nicht jedes Mal eine Chat-Nachricht“): kurzer Text am Schild
+-- statt Chat, sichtbar für `forces`.
+function shields.flash(surface, position, text, forces)
+  rendering.draw_text{text = text, surface = surface, target = {position.x, position.y - 2}, forces = forces,
+    color = {r = 1, g = 0.45, b = 0.3}, scale = 1.6, alignment = "center", time_to_live = 180}
 end
 
 function shields.collapse(surface, entity, force)
@@ -452,6 +532,29 @@ function shields.collapse(surface, entity, force)
     tint = {r = 1, g = 0.25, b = 0.15, a = 1}}
 end
 
+-- Zustand am Generator (User, 2026-12-05: „Schildzustand der feindlichen Schilde beim Drüberfahren unten rechts in
+-- den Infos“): custom_status erscheint im Info-Feld des Gebäudes – für eigene wie Hive-Schilde.
+local D = defines.entity_status_diode
+local function set_status(g)
+  local e = g.entity
+  local pct = math.floor(fill(g) * 100 + 0.5)
+  local s
+  if g.down_until and g.down_until > game.tick then
+    s = {diode = D.red, label = {"nomad-hive.shield-state-over", math.ceil((g.down_until - game.tick) / 60), pct}}
+  elseif not powered(g) then
+    s = {diode = D.red, label = {"nomad-hive.shield-state-nopower", pct}}
+  elseif g.failed then
+    s = {diode = D.red, label = {"nomad-hive.shield-state-empty", pct, math.floor(config.SHIELD_RESTART * 100)}}
+  elseif overcharged(g) then
+    s = {diode = D.green, label = {"nomad-hive.shield-state-overcharged", pct,
+      math.ceil((g.over_until - game.tick) / 60)}}
+  else
+    local load = math.floor(100 * math.min(1, (g.heat or 0) / (shields.gen_capacity(g) * shields.overload_limit(g))))
+    s = {diode = load >= 60 and D.yellow or D.green, label = {"nomad-hive.shield-state-ok", pct, load}}
+  end
+  pcall(function() e.custom_status = s end)
+end
+
 function shields.draw(platform)
   if not (platform.valid and platform.surface) then return end
   storage.nh_bubbles = storage.nh_bubbles or {}
@@ -460,10 +563,11 @@ function shields.draw(platform)
   for _, g in pairs(generators(platform.surface)) do
     local size = shields.gen_radius(g) / BUBBLE_IMAGE_RADIUS
     local ok = not g.failed and powered(g) and g.buf > 0
+    set_status(g)
     local key = g.entity.unit_number
     local obj = storage.nh_bubbles[key]
     if obj and obj.valid then
-      obj.color = bubble_tint(ok, fill(g))
+      obj.color = overcharged(g) and OVER_TINT or bubble_tint(ok, fill(g))
       -- überlastet: Blase blinkt
       obj.blink_interval = (g.down_until and g.down_until > game.tick) and 8 or 0
       obj.time_to_live = ttl

@@ -58,6 +58,7 @@ local function build_collapsed(player, platform)
     col.add{type = "sprite-button", sprite = "item/nh-recon-satellite", style = "tool_button",
       tooltip = {"nomad-hive.win-open-sat", #sats.report(player.force)}, tags = {nh = "win_sat"}}
   end
+  battlebar.add_tpl_button(col, player, platform)
   -- Händler am selben Ort (User, 2026-12-04: „eigener Knopf wie Satelliten und Schild“)
   local tp = trader.platform()
   if tp and tp.space_location and platform.space_location and tp.space_location.name == platform.space_location.name
@@ -110,6 +111,7 @@ function gui.build(player)
     inner.add{type = "label", caption = {"nomad-hive.gui-head-satellites"}, style = "caption_label"}
     inner.add{type = "button", caption = {"nomad-hive.win-open-sat", #report}, tags = {nh = "win_sat"}}
   end
+  battlebar.add_tpl_button(inner, player, platform)
   local back = trader.return_in()
   if back then inner.add{type = "label", caption = {"nomad-hive.trader-returns", back}} end
   local list = enemies_here(platform)
@@ -233,8 +235,12 @@ function gui.on_click(event)
     if player then gui.build(player) end
     return
   end
-  if tags.nh == "bb_fire" or tags.nh == "bb_all" or tags.nh == "bb_view" then
-    if player then battlebar.on_click(event, player) end
+  if tags.nh == "bb_fire" or tags.nh == "bb_all" or tags.nh == "bb_view" or tags.nh == "bb_lanes"
+    or tags.nh == "bb_over" or tags.nh == "bb_tpl" or tags.nh == "bb_clear" or tags.nh == "bb_alt" or tags.nh == "bb_grp" then
+    if player then
+      battlebar.on_click(event, player)
+      if tags.nh == "bb_tpl" then gui.build(player) end
+    end
     return
   end
   if tags.nh == "trade" or tags.nh == "trader_buy" or tags.nh == "trader_close" or tags.nh == "trader_dismiss" then

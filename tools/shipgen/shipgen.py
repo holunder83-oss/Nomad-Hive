@@ -72,6 +72,15 @@ ENT = {
     "storage-chest": (1, 1, False), "passive-provider-chest": (1, 1, False), "recycler": (2, 4, True),
     "foundry": (5, 5, True), "electromagnetic-plant": (4, 4, True), "cryogenic-plant": (5, 5, True),
     "biochamber": (3, 3, True), "centrifuge": (3, 3, True), "display-panel": (1, 1, False),
+    # Mehr Vielfalt (User, 2026-12-05: „der Generator soll mehr verschiedene Gebäude nutzen“ – lohnt sich beim Bergen
+    # der Wracks): Werkstatt, Schmelze, Nachschub, Schaltraum, Werft
+    "assembling-machine-1": (3, 3, True), "assembling-machine-2": (3, 3, True),
+    "transport-belt": (1, 1, False), "fast-transport-belt": (1, 1, False), "turbo-transport-belt": (1, 1, False),
+    "inserter": (1, 1, True), "long-handed-inserter": (1, 1, True), "bulk-inserter": (1, 1, True),
+    "stack-inserter": (1, 1, True), "iron-chest": (1, 1, False), "requester-chest": (1, 1, False),
+    "buffer-chest": (1, 1, False), "active-provider-chest": (1, 1, False),
+    "arithmetic-combinator": (1, 2, True), "decider-combinator": (1, 2, True), "selector-combinator": (1, 2, True),
+    "constant-combinator": (1, 1, False), "power-switch": (2, 2, False), "programmable-speaker": (1, 1, True),
     "boiler": (3, 2, False),
     "steam-engine": (3, 5, True),
     # Basen
@@ -162,7 +171,9 @@ DRAIN = {"bob-laser-turret-2": 35, "bob-laser-turret-3": 40, "bob-laser-turret-4
          "assembling-machine-3": 15, "chemical-plant": 10, "fast-inserter": 5, "roboport": 100, "beacon": 480,
          "foundry": 2500, "electromagnetic-plant": 2000, "cryogenic-plant": 1500, "recycler": 180, "centrifuge": 350,
          "biochamber": 500, "radar": 300, "small-lamp": 5, "lab": 60,
-         "electric-furnace": 180}
+         "electric-furnace": 180, "assembling-machine-1": 75, "assembling-machine-2": 150, "inserter": 13,
+         "long-handed-inserter": 20, "bulk-inserter": 20, "stack-inserter": 20, "arithmetic-combinator": 1,
+         "decider-combinator": 1, "selector-combinator": 1, "programmable-speaker": 2}
 SOLAR_KW = 60
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -719,6 +730,57 @@ def place_interior(ship, rng, name, n_pairs, target, min_d=3, max_tries=None):
     return placed
 
 
+# Schildradius im Spiel: config.SHIELD_RADIUS = 12 um die Generatormitte (normale Qualität), getroffen wird die Mitte
+# eines Gebäudes. Etwas Abstand, damit auch Gebäude am Rand sicher drin sind.
+SHIELD_COVER_R = 11.0
+SHIELD_NAMES = {"nh-shield-generator"} | {n for n in MOD_SUPPORT if n.startswith("shield-generators-")}
+
+
+def uncovered_tiles(ship):
+    gens = [(e["u"] + e["w"] / 2, e["v"] + e["h"] / 2) for e in ship.ents if e["name"] in SHIELD_NAMES]
+    r2 = SHIELD_COVER_R ** 2
+    return [c for c in ship.tiles
+            if not any((c[0] + 0.5 - gu) ** 2 + (c[1] + 0.5 - gv) ** 2 <= r2 for gu, gv in gens)]
+
+
+def cover_shields(ship, rng, max_extra=20, first="nh-shield-generator"):
+    """Weitere Generator-Paare, bis jedes Feld des Rumpfs unter einer Blase liegt (gierig: jedes Paar dorthin, wo es
+    die meisten ungeschützten Felder abdeckt; Paare sind gespiegelt). False = geht nicht."""
+    w, h, _ = ENT["nh-shield-generator"]
+    r2 = SHIELD_COVER_R ** 2
+    R = int(SHIELD_COVER_R) + 1
+    for _ in range(max_extra):
+        left = uncovered_tiles(ship)
+        if not left:
+            return True
+        rows = {}
+        for (tu, tv) in left:
+            rows.setdefault(tv, []).append(tu + 0.5)
+        best, best_gain = None, 0
+        for u in range(ship.u0, -w + 1):
+            for v in range(ship.v0, ship.v1 + 1):
+                if not (ship.free(u, v, w, h) and ship.free(-u - w, v, w, h)):
+                    continue
+                cu, cm, cv = u + w / 2, -u - w / 2, v + h / 2
+                gain = 0
+                for tv in range(int(cv) - R, int(cv) + R + 1):
+                    us = rows.get(tv)
+                    if not us:
+                        continue
+                    dy2 = (tv + 0.5 - cv) ** 2
+                    if dy2 > r2:
+                        continue
+                    for tu in us:
+                        if (tu - cu) ** 2 + dy2 <= r2 or (tu - cm) ** 2 + dy2 <= r2:
+                            gain += 1
+                if gain > best_gain:
+                    best, best_gain = (u, v), gain
+        name = first if not any(e["name"] in SHIELD_NAMES for e in ship.ents) else "nh-shield-generator"
+        if not best or not ship.put(name, best[0], best[1]):
+            return False
+    return not uncovered_tiles(ship)
+
+
 def place_collectors(ship, rng, n_pairs):
     """Asteroiden-Sammler an der Bugkante (Deko), schauen nach aussen."""
     cands = []
@@ -1224,6 +1286,22 @@ CLUSTERS = {
                      ("steel-chest", 1, 4, NORTH)], "mitte", 3, True),
     "recycling":   ([("recycler", 0, 0, NORTH), ("fast-inserter", 2, 1, WEST), ("steel-chest", 3, 1, NORTH)],
                     "heck", 2, False),
+    # Mehr Vielfalt (2026-12-05)
+    "schaltraum":  ([("arithmetic-combinator", 0, 0, NORTH), ("decider-combinator", 1, 0, NORTH),
+                     ("selector-combinator", 2, 0, NORTH), ("constant-combinator", 3, 0, NORTH),
+                     ("constant-combinator", 3, 1, NORTH), ("power-switch", 4, 0, NORTH),
+                     ("programmable-speaker", 0, 2, NORTH), ("small-lamp", 1, 2, NORTH)], "bug", 1, False),
+    "werkstatt":   ([("assembling-machine-2", 0, 0, NORTH), ("inserter", 3, 1, EAST), ("iron-chest", 4, 1, NORTH),
+                     ("long-handed-inserter", 5, 1, EAST), ("assembling-machine-1", 7, 0, NORTH)], "mitte", 1, True),
+    "schmelze":    ([("electric-furnace", 0, 0, NORTH), ("bulk-inserter", 3, 1, EAST), ("steel-chest", 4, 1, NORTH),
+                     ("bulk-inserter", 5, 1, EAST), ("electric-furnace", 6, 0, NORTH)], "heck", 2, True),
+    "nachschub":   ([("requester-chest", 0, 0, NORTH), ("buffer-chest", 1, 0, NORTH),
+                     ("active-provider-chest", 2, 0, NORTH), ("stack-inserter", 0, 1, SOUTH),
+                     ("bulk-inserter", 2, 1, SOUTH), ("iron-chest", 0, 2, NORTH), ("iron-chest", 1, 2, NORTH),
+                     ("steel-chest", 2, 2, NORTH)], "mitte", 2, False),
+    "werft":       ([("assembling-machine-3", 0, 0, NORTH), ("stack-inserter", 3, 1, EAST),
+                     ("requester-chest", 4, 1, NORTH), ("stack-inserter", 5, 1, EAST),
+                     ("assembling-machine-3", 6, 0, NORTH)], "mitte", 3, True),
 }
 # Kennzeichen je Rolle (zuerst gesetzt), dazu 1–2 zufällige weitere nach Stufe
 ROLE_CLUSTERS = {
@@ -1234,7 +1312,8 @@ ROLE_CLUSTERS = {
 CLUSTER_DE = {"bruecke": "Kommandobrücke", "drohnendeck": "Drohnendeck", "munitionslager": "Munitionslager",
               "waffenschmiede": "Waffenschmiede", "railgunwerk": "Railgun-Werk", "energiebank": "Energiebank",
               "forschung": "Forschungsdeck", "aufbereitung": "Uran-Aufbereitung", "brutkammer": "Brutkammer",
-              "recycling": "Recycling"}
+              "recycling": "Recycling", "schaltraum": "Schaltraum", "werkstatt": "Werkstatt", "schmelze": "Schmelze",
+              "nachschub": "Nachschub", "werft": "Werft"}
 
 
 def place_cluster(ship, rng, key):
@@ -1271,7 +1350,7 @@ def place_character(ship, rng, role, t, has_plant):
         wanted.append("bruecke")
     extra = [k for k in CLUSTERS if k not in wanted and k not in ("signal", "bruecke")]
     rng.shuffle(extra)
-    wanted += extra[:1 + t // 3]
+    wanted += extra[:2 + t // 2]  # mehr Gruppen je Schiff (Vielfalt, 2026-12-05)
     if not has_plant:  # Solar-Schiffe: nur sparsame Gruppen (Brücke ohne Radar)
         wanted = ["signal" if k == "bruecke" else k for k in wanted]
         wanted = [k for k in wanted if sum(DRAIN.get(n, 0) for n, *_ in CLUSTERS[k][0]) <= 120]
@@ -1438,6 +1517,14 @@ def generate(cls, shape, role, seed, theme="vanilla"):
             continue
         place_cargo_bays(ship, rng, rng.randint(0, min(4, t)))
         reserve_walls(ship, ARMOR[role] if t >= 2 or role == "festung" else 0)
+        # Schilde ab der Korvette (User, 2026-12-03: „mehr Schilde ab allen Stufen nach Scout“) – zuerst, solange der
+        # Rumpf frei ist (User, 2026-12-05: „Schilde sollen das ganze Schiff bedecken“): Grund-Paare über die Länge,
+        # dann gierig weitere, bis jedes Feld unter einer Blase liegt; sonst neuer Grundriss.
+        if t >= 2:
+            first = SHIELD_BY_TIER[t] if rng.random() < 0.6 else "nh-shield-generator"
+            if not cover_shields(ship, rng, first=first):
+                FAILS[sys._getframe().f_lineno] = FAILS.get(sys._getframe().f_lineno, 0) + 1
+                continue
         want = archetype_loadout(loadout(cls, role, rng), t, rng, theme, role)
         for name in TURRETS:
             place_turrets(ship, rng, name, want.get(name, 0), role)
@@ -1471,20 +1558,7 @@ def generate(cls, shape, role, seed, theme="vanilla"):
             place_interior(ship, rng, "nh-hangar", (want["nh-hangar"] + 1) // 2, (0, 8), min_d=2)
         if t >= 3:
             place_turrets(ship, rng, "repair-turret", 2, role, front_bias=0.0, max_md=5)
-        # Schilde ab der Korvette (User, 2026-12-03: „mehr Schilde ab allen Stufen nach Scout“): Generator-Paare über
-        # die Länge verteilt (Bug, Heck, bei großen Schiffen auch Mitte), Akkus dazu, ab Zerstörer ein Kondensator.
         if t >= 2:
-            pairs = SHIELD_PAIRS[t]
-            length = ship.v1 - ship.v0
-            spots = [0.3, 0.7] if pairs == 2 else ([0.2, 0.5, 0.8] if pairs >= 3 else [0.5])
-            for k, f in enumerate(spots):
-                sg_name = SHIELD_BY_TIER[t] if (k == 0 and rng.random() < 0.6) else "nh-shield-generator"
-                place_interior(ship, rng, sg_name, 1, (-7, ship.v0 + f * length), min_d=3)
-            # kein Platz an den Wunschstellen: irgendwo innen, sonst neuer Grundriss (ab Korvette immer Schilde)
-            if not any("shield-generator" in e["name"] for e in ship.ents):
-                if not place_interior(ship, rng, "nh-shield-generator", 1, (-6, 0), min_d=2):
-                    FAILS[sys._getframe().f_lineno] = FAILS.get(sys._getframe().f_lineno, 0) + 1
-                    continue
             place_interior(ship, rng, "nh-shield-battery", SHIELD_BATTERIES[t], (0, 4), min_d=3)
             if t >= 4:
                 place_interior(ship, rng, "nh-shield-capacitor", 1, (0, 8), min_d=3)
@@ -1493,7 +1567,8 @@ def generate(cls, shape, role, seed, theme="vanilla"):
         ship.character = place_character(ship, rng, role, t, bool(plant))
         # wenig Deko: die Fabrik ist jetzt echt (Munitionsstraße, Triebwerks-Versorgung)
         place_deco(ship, rng, {"festung": 0.05, "traeger": 0.08}.get(role, 0.06) + 0.01 * t,
-                   ["storage-tank", "cargo-bay", "steel-chest"] + (["radar", "assembling-machine-3"] if plant else []),
+                   ["storage-tank", "cargo-bay", "steel-chest", "iron-chest", "requester-chest", "constant-combinator"] +
+                   (["radar", "assembling-machine-3", "assembling-machine-2", "electric-furnace"] if plant else []),
                    radar=bool(plant))
         demand = sum(DRAIN.get(e["name"], 0) for e in ship.ents)
         rear = (0, ship.v1 - 6)
@@ -1513,8 +1588,26 @@ def generate(cls, shape, role, seed, theme="vanilla"):
         if errs or n_weapons < 2:
             FAILS[sys._getframe().f_lineno] = FAILS.get(sys._getframe().f_lineno, 0) + 1
             continue
+        tier_parts(ship, t)
         return ship, attempt
     return None, None
+
+
+# Bänder, Greifarme und Kisten nach Schiffsstufe (User, 2026-12-05: „mehr verschiedene Gebäude“): kleine Schiffe gelb,
+# große Turbo – sieht unterschiedlich aus und gibt beim Bergen passendere Teile. Gleiche Größe, nach validate().
+TIER_PARTS = {
+    "express-transport-belt": {1: "transport-belt", 2: "fast-transport-belt", 3: "express-transport-belt",
+                               4: "turbo-transport-belt", 5: "turbo-transport-belt"},
+    "fast-inserter": {4: "bulk-inserter", 5: "stack-inserter"},
+    "steel-chest": {1: "iron-chest"},
+}
+
+
+def tier_parts(ship, t):
+    for e in ship.ents:
+        alt = TIER_PARTS.get(e["name"], {}).get(t)
+        if alt:
+            e["name"] = alt
 
 
 def ship_stats(ship):

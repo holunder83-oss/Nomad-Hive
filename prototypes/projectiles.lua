@@ -101,9 +101,20 @@ fire_control.order = "z[nomad-hive]-a[fire-control]"
 fire_control.select = {border_color = {r = 1, g = 0.25, b = 0.1}, cursor_box_type = "entity", mode = {"any-entity"}}
 fire_control.alt_select = {border_color = {r = 0.6, g = 0.6, b = 0.6}, cursor_box_type = "entity", mode = {"nothing"}}
 
+-- Bergungswerkzeug für Wracks (scripts/wrecks.lua): Klick/Rahmen = vormerken, Rechtsklick = abwählen.
+local salvage_tool = table.deepcopy(targeting)
+salvage_tool.name = "nh-salvage-tool"
+salvage_tool.icon = nil
+salvage_tool.icons = {{icon = "__base__/graphics/icons/wooden-chest.png", icon_size = 64},
+  {icon = "__base__/graphics/icons/iron-gear-wheel.png", icon_size = 64, scale = 0.28, shift = {-7, 7}}}
+salvage_tool.order = "z[nomad-hive]-a[salvage-tool]"
+salvage_tool.select = {border_color = {r = 0.35, g = 1, b = 0.45}, cursor_box_type = "copy", mode = {"any-entity"}}
+salvage_tool.alt_select = {border_color = {r = 0.6, g = 0.6, b = 0.6}, cursor_box_type = "not-allowed", mode = {"any-entity"}}
+
 data:extend{
   bolt,
   fire_control,
+  salvage_tool,
   -- Plasma = Schildbrecher: eigene Schadensart, die Schilde kosten plasma_shield-mal so viel (scripts/shields.lua)
   {type = "damage-type", name = "nh-plasma"},
   tinted("nh-plasma-bolt", {r = 0.8, g = 0.35, b = 1, a = 1}, 2, "explosion", 120, "nh-plasma"),

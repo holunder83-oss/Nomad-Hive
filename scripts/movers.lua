@@ -1,6 +1,6 @@
 -- Bewegung im All: Auf Plattformen bewegen sich Einheiten nicht von selbst (keine Schwerkraft, wie bei der
 -- Spielfigur). Das Skript schiebt Hive-Drohnen und -Soldaten jeden Tick ein Stueck zum naechsten Gegner,
--- bis er in Schussweite ist. Soldaten laufen nur ueber Fundament.
+-- bis er in Schussweite ist. Soldaten laufen nur ueber Fundament, Flieger (is_flying) auch durch den Raum.
 
 local config = require("scripts.config")
 
@@ -24,10 +24,18 @@ local function radius(target)
   return box and math.min(box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y) / 2 or 0
 end
 
+-- Flieger (User 2026-12-05: „Lass die Flugeinheiten frei fliegen“): Hive-Drohne (Ebene nh_drone) und ERM-Flieger
+-- (Mutalisk, Scout, Bomber … Ebene flying, ERM getFlyingCollisionMask) werden auch über leeren Raum geschoben.
+local function is_flying(unit)
+  local mask = unit.prototype.collision_mask
+  local layers = mask and mask.layers or {}
+  return unit.name == "nh-drone" or layers.flying or layers.nh_drone or false
+end
+
 -- Einheit auf einer Plattform anmelden.
 function movers.add(unit)
   if unit and unit.valid and unit.surface.platform then
-    local flying = unit.name == "nh-drone"
+    local flying = is_flying(unit)
     local stop = math.min(flying and config.DRONE_STOP or config.SOLDIER_STOP, reach(unit) * 0.8)
     list()[unit.unit_number] = {unit = unit, flying = flying, reach = stop}
   end
