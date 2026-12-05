@@ -82,7 +82,7 @@ for key, d in data["designs"].items():
              "size": d["_size"], "stats": d["_stats"], "tiles": tiles, "ents": ents, "bp": d["_blueprint"],
              "fight": fights.get(key), "fire": d.get("fire_rate"), "boarding": d.get("boarding"),
              "weight": d.get("weight"), "theme": d.get("_theme"), "layout": d.get("_layout"),
-             "character": d.get("character"), "vehicles": d.get("vehicles"), "mission": d.get("mission"),
+             "character": d.get("character"), "faction": d.get("faction"), "vehicles": d.get("vehicles"), "mission": d.get("mission"),
              "station": d.get("station"), "groups": d.get("_groups"), "loot": [[it["name"], it["count"]] for it in d.get("loot", [])]}
     if d.get("class") == "base" and d.get("mission"):
         t = d["mission"]
