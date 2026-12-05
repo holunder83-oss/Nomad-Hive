@@ -369,6 +369,19 @@ local function admin(command)
   if player and not player.admin then player.print({"nomad-hive.command-admin"}) return nil end
   return player
 end
+-- /nh-fleet [klasse] [anzahl]: Verband sofort an den Ort deines Schiffs (Test), z. B. „/nh-fleet destroyer 4“.
+commands.add_command("nh-fleet", {"nomad-hive.command-fleet"}, function(command)
+  local player = admin(command)
+  if not player then return end
+  local platform = player.surface.platform
+  if not (platform and platform.space_location) then player.print({"nomad-hive.command-no-platform"}) return end
+  local cls, count = (command.parameter or ""):match("^%s*(%S*)%s*(%d*)")
+  cls = (cls ~= "" and cls) or "corvette"
+  local kind = config.resolve(cls:find(":") and cls or ("class:" .. cls)) or config.resolve(cls)
+  if not kind then player.print({"nomad-hive.command-fleet-bad", cls}) return end
+  local p = ships.spawn(kind, platform.space_location.name, player.force)
+  if p then fleet.extend(p, math.max(1, math.min(tonumber(count) or 3, 12))) end
+end)
 -- /nh-trader: Händler sofort an den Ort deines Schiffs holen (Test).
 commands.add_command("nh-trader", {"nomad-hive.command-trader"}, function(command)
   local player = admin(command)
@@ -637,8 +650,15 @@ remote.add_interface("nomad-hive", {
   intel_add = function(force, source, planet) return intel.add(game.forces[force or "player"], source or "radio", {planet = planet}) end,
   finds = function(parent) return finds.status(parent) end,  -- Stufe 4: Funde eines Platzes
   -- Flottenkampf testen: Verband aus n Schiffen (Hauptschiff `kind`) an `location`
-  spawn_fleet = function(kind, location, n)
-    local p = ships.spawn(config.resolve(kind or "class:corvette") or kind, location or "nauvis")
+  -- Ort weggelassen: wo ein Schiff der Force `force_name` (Standard player) im Orbit steht, sonst Nauvis.
+  spawn_fleet = function(kind, location, n, force_name)
+    local force = game.forces[force_name or "player"]
+    if not location and force then
+      for _, pf in pairs(force.platforms) do
+        if pf.valid and pf.space_location then location = pf.space_location.name break end
+      end
+    end
+    local p = ships.spawn(config.resolve(kind or "class:corvette") or kind, location or "nauvis", force)
     if p and (n or 3) > 1 then fleet.extend(p, n or 3) end
     return p and p.index
   end,
