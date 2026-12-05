@@ -101,6 +101,9 @@ local function try_restart(g, cap)
   if g.failed and g.buf >= cap * config.SHIELD_RESTART and (g.down_until or 0) <= game.tick then
     g.failed = false
     g.down_until = nil
+    -- Bugfix (User, 2026-12-05: „wenn Hive-Schilde mal kaputt gehen, fangen sie danach keine Kugeln mehr ab“): Hitze
+    -- vom Leerschießen blieb stehen → der neu gestartete Schild überlastete beim ersten Treffer gleich wieder.
+    g.heat = 0
   end
 end
 
