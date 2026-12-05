@@ -1303,6 +1303,8 @@ CLUSTERS = {
                      ("requester-chest", 4, 1, NORTH), ("stack-inserter", 5, 1, EAST),
                      ("assembling-machine-3", 6, 0, NORTH)], "mitte", 3, True),
 }
+# Decks, die nur ihre Rolle bekommt (specialgen.py: Frachtraum, Koloniedeck …), nie als Zufalls-Extra
+ROLE_ONLY = set()
 # Kennzeichen je Rolle (zuerst gesetzt), dazu 1–2 zufällige weitere nach Stufe
 ROLE_CLUSTERS = {
     "jaeger": ["munitionslager", "bruecke"], "belagerer": ["waffenschmiede", "munitionslager"],
@@ -1348,7 +1350,7 @@ def place_character(ship, rng, role, t, has_plant):
     wanted = list(ROLE_CLUSTERS.get(role, []))
     if "bruecke" not in wanted:
         wanted.append("bruecke")
-    extra = [k for k in CLUSTERS if k not in wanted and k not in ("signal", "bruecke")]
+    extra = [k for k in CLUSTERS if k not in wanted and k not in ("signal", "bruecke") and k not in ROLE_ONLY]
     rng.shuffle(extra)
     wanted += extra[:2 + t // 2]  # mehr Gruppen je Schiff (Vielfalt, 2026-12-05)
     if not has_plant:  # Solar-Schiffe: nur sparsame Gruppen (Brücke ohne Radar)
@@ -1843,6 +1845,11 @@ def main():
         designs[key] = entry
         report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
                       f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
+    # Sonder-Schiffe (Zivile, Haendler, Kopfgeldjaeger, Kolonie-/Landungsschiffe), eigener Zufall (specialgen.py)
+    import specialgen
+    sdesigns, srep = specialgen.build(args.seed)
+    designs.update(sdesigns)
+    report += srep
     # Fraktions-Schiffe (ERM: Zerg, Protoss, Rote Armee), eigener Zufall (Hive-Entwuerfe bleiben gleich)
     import factiongen
     fdesigns, frep = factiongen.build(args.seed)
@@ -1857,6 +1864,11 @@ def main():
     fbases, fbrep = factionbases.build(args.seed)
     bases.update(fbases)
     report += fbrep
+    # Funde auf Hive-Plaetzen (Dorf, Absturzstelle, Lager, Schmuggler, Brutstaette), eigener Zufall (findgen.py)
+    import findgen
+    fdbases, fdrep = findgen.build(args.seed)
+    bases.update(fdbases)
+    report += fdrep
     write_lua(os.path.join(MOD, "scripts", "base-designs.lua"), bases, args.seed)
     write_locale({**designs, **bases})
     designs = {**designs, **bases}

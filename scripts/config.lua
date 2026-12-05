@@ -565,7 +565,8 @@ local config = {
   -- bounty_every Minuten (Zeitraffer gilt), Klasse nach Fortschritt (bounty_class: ab Stufe), bleiben bounty_stay min.
   REPUTATION = {min = -100, max = 100, kill = -30, rescue = 15, recover_per_hour = 6, bounty_below = -40,
     price_bad = 0.5, price_good = 0.1, bounty_every = {30, 50}, bounty_first = {5, 10}, bounty_stay = 20,
-    bounty_class = {{0, "class:frigate"}, {3, "class:destroyer"}, {6, "class:cruiser"}}, bounty_loot = 3},
+    bounty_class = {{0, {"class:bounty-frigate", "class:frigate"}}, {3, {"class:bounty-destroyer", "class:destroyer"}},
+      {6, {"class:bounty-cruiser", "class:cruiser"}}}, bounty_loot = 3},
   TRADER = {
     title = "Händler",
     first = {90, 150}, every = {180, 240}, stay = 60, min_stay = 5 * 3600, warn = 5,
@@ -719,6 +720,23 @@ function config.tier(t)
 end
 
 -- Wartezeiten durch den Zeitraffer der Einstellung `nh-time-scale` teilen (Test: z. B. 60 = 60-mal schneller).
+-- Zufälliger Entwurf, dessen Feld `field` den Wert `value` hat (true = gesetzt), z. B. pick_design("civil",
+-- "freighter") – Sonder-Schiffe aus tools/shipgen/specialgen.py. nil, wenn es keinen gibt.
+local by_field = {}
+function config.pick_design(field, value)
+  local key = field .. "=" .. tostring(value)
+  local l = by_field[key]
+  if not l then
+    l = {}
+    for name, def in pairs(config.SHIPS) do
+      if def[field] ~= nil and (value == true or def[field] == value) then l[#l + 1] = name end
+    end
+    table.sort(l)
+    by_field[key] = l
+  end
+  return #l > 0 and l[math.random(#l)] or nil
+end
+
 -- Alters-Bonus einer Kolonie (Stufe 6): nur lebende Kolonien (nicht Mütter, nicht Missionen). Liest storage direkt,
 -- damit auch Module ohne hive-sites (invasions) ihn nutzen können.
 function config.colony_age_bonus(parent)

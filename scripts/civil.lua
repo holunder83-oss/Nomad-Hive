@@ -87,8 +87,10 @@ local function spots()
 end
 
 -- Kleiner Entwurf (Platzhalter aus den vorhandenen Klassen, bis der Generator eigene Zivil-Entwürfe liefert).
-local function pick_design()
-  return config.resolve(config.CIVIL.classes[math.random(#config.CIVIL.classes)]) or config.resolve("class:scout")
+-- Eigener Entwurf je Art (Generator specialgen.py: civil = freighter/liner/explorer/salvager), sonst Hive-Ersatz
+local function pick_design(kind)
+  return config.pick_design("civil", kind) or config.pick_design("civil", true)
+    or config.resolve(config.CIVIL.classes[math.random(#config.CIVIL.classes)]) or config.resolve("class:scout")
 end
 
 local function cargo(force, kind)
@@ -108,7 +110,7 @@ function civil.spawn(location, kind)
   end
   local c = config.CIVIL
   kind = kind or c.kinds[math.random(#c.kinds)]
-  local design = pick_design()
+  local design = pick_design(kind)
   if not design then return nil, "no-design" end
   local force = civil.setup()
   local platform = ships.spawn(design, location, nil, {title = TITLE[kind] or "Frachter", invader = true, force = force})

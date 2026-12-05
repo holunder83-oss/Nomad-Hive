@@ -400,7 +400,7 @@ def entry(g, key, race, size, title, title_en, seed):
     return e
 
 
-def build(seed, per_size=4):
+def build(seed, per_size=7):  # 7 je Größe (2026-12-05, vorher 4: mehr Vielfalt bei den Außenposten)
     """Alle Fraktions-Basen und -Lager: {name: Entwurf}, Bericht."""
     master = random.Random(seed * 104729 + 31)
     out, report = {}, []

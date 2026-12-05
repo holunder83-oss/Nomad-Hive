@@ -967,7 +967,7 @@ local function colonize_tick()
         local parent = slots[math.random(#slots)]
         -- je ship_grow gegründeten Kolonien eine Klasse größer (Stufe 6)
         local grown = math.min(cfg.ship_max, 2 + math.floor((st.founded_count or 0) / cfg.ship_grow))
-        local kind = pick(config.TIERS[grown]) or pick(cfg.ship)
+        local kind = pick({"class:colony-" .. grown, config.TIERS[grown]}) or pick(cfg.ship)
         local p = kind and ships.spawn(kind, sites.location(parent), nil, {invader = true, title = "Kolonieschiff"})
         if p then
           st.ships[p.index] = {platform = p, parent = parent, mother = m, land_at = game.tick + config.ticks(cfg.travel),

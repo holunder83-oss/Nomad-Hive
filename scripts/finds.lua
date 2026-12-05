@@ -107,48 +107,96 @@ end
 
 local BUILD = {}
 
-function BUILD.village(f, surface, force)
-  local civil = game.forces[config.CIVIL_FORCE] or "neutral"
-  local market = place(surface, "market", f.pos, civil)
-  if market then
-    market.destructible = true
-    for _, it in pairs(loot_for(force, config.FINDS.village_offers, false)) do
-      local price = math.random(1, 3)
-      pcall(market.add_market_item, {price = {{name = math.random() < 0.5 and "nh-hive-core" or "nh-hive-data",
-        count = price}}, offer = {type = "give-item", item = it.name, count = it.count, quality = it.quality}})
-    end
-    f.market = market
+-- Anlage aus dem Generator (tools/shipgen/findgen.py, role "find-<art>") an f.pos bauen: Bäume/Felsen weg, Gebäude
+-- unter `force`. Gibt die gebauten Gebäude zurück oder nil (kein Entwurf → einfache Ersatz-Anlage unten).
+local function layout(f, surface, kind, force)
+  local name = config.pick_design("role", "find-" .. kind)
+  local def = name and config.SHIPS[name]
+  if not def then return nil end
+  config.unpack(def)
+  local r = ships.extent(def)
+  local area = {{f.pos.x - r, f.pos.y - r}, {f.pos.x + r, f.pos.y + r}}
+  for _, e in pairs(surface.find_entities_filtered{area = area, type = {"tree", "simple-entity", "cliff"}}) do
+    if e.valid then e.destroy() end
   end
-  for _, name in pairs{"stone-furnace", "stone-furnace", "wooden-chest", "small-lamp", "assembling-machine-1",
-    "small-electric-pole", "wooden-chest"} do
-    place(surface, name, {x = f.pos.x + math.random(-10, 10), y = f.pos.y + math.random(-10, 10)}, civil, 14)
-  end
-  -- belagert: Hive-Trupp greift das Dorf an
-  if math.random() < config.FINDS.siege_chance then
-    local units = {}
-    for i = 1, config.FINDS.siege_units do
-      local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
-      local u = place(surface, name, {x = f.pos.x + 60, y = f.pos.y + math.random(-15, 15)}, config.FORCE, 10)
-      if u then units[#units + 1] = u end
+  -- direkt setzen (ships.build durchsuchte für Munition/Strom die ganze Planetenoberfläche)
+  local out = {}
+  for _, p in pairs(def.entities or {}) do
+    local n = p.name
+    if not prototypes.entity[n] and p.alt then n = p.alt end
+    if prototypes.entity[n] then
+      local ok, e = pcall(surface.create_entity, {name = n, position = {f.pos.x + (p.u or 0), f.pos.y + (p.v or 0)},
+        direction = p.direction, force = force, raise_built = false})
+      if ok and e then out[#out + 1] = e end
     end
-    -- Angriff erst, wenn eine Figur in der Nähe ist (update) – sonst fiele das Dorf, bevor jemand landen kann
-    f.siege = {units = units}
+  end
+  f.design = name
+  return out
+end
+
+local function of_type(ents, types)
+  local out = {}
+  for _, e in pairs(ents) do if e.valid and types[e.type] then out[#out + 1] = e end end
+  return out
+end
+
+local CHESTS = {container = true}
+
+local function siege(f, surface)
+  -- belagert: Hive-Trupp wartet, Angriff erst, wenn eine Figur in der Nähe ist (update)
+  if math.random() >= config.FINDS.siege_chance then return end
+  local units = {}
+  for i = 1, config.FINDS.siege_units do
+    local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+    local u = place(surface, name, {x = f.pos.x + 60, y = f.pos.y + math.random(-15, 15)}, config.FORCE, 10)
+    if u then units[#units + 1] = u end
+  end
+  f.siege = {units = units}
+end
+
+local function stock(market, force)
+  market.destructible = true
+  for _, it in pairs(loot_for(force, config.FINDS.village_offers, false)) do
+    pcall(market.add_market_item, {price = {{name = math.random() < 0.5 and "nh-hive-core" or "nh-hive-data",
+      count = math.random(1, 3)}}, offer = {type = "give-item", item = it.name, count = it.count, quality = it.quality}})
   end
 end
 
-function BUILD.crash(f, surface, force)
-  local ship = place(surface, "crash-site-spaceship", f.pos, "neutral", 16)
-  if ship then
-    local items = loot_for(force, 2, false)
-    items[#items + 1] = {name = "nh-ship-salvage", count = math.random(2, 6)}
-    if prototypes.item["nh-ally-soldier"] then
-      items[#items + 1] = {name = "nh-ally-soldier", count = math.random(config.FINDS.survivors[1], config.FINDS.survivors[2])}
+function BUILD.village(f, surface, force)
+  local civil = game.forces[config.CIVIL_FORCE] or game.forces.neutral
+  local ents = layout(f, surface, "village", civil)
+  if ents then
+    for _, e in pairs(ents) do
+      if e.valid and e.name == "market" then stock(e, force) f.market = e end
+      if e.valid and e.type == "container" and math.random() < 0.5 then fill(e, loot_for(force, 1, false)) end
     end
-    fill(ship, items)
+  else
+    local market = place(surface, "market", f.pos, civil)
+    if market then stock(market, force) f.market = market end
+    for _, name in pairs{"stone-furnace", "stone-furnace", "wooden-chest", "small-lamp", "small-electric-pole"} do
+      place(surface, name, {x = f.pos.x + math.random(-10, 10), y = f.pos.y + math.random(-10, 10)}, civil, 14)
+    end
   end
-  for i = 1, 4 do
-    place(surface, "crash-site-spaceship-wreck-small-" .. math.random(1, 6),
-      {x = f.pos.x + math.random(-12, 12), y = f.pos.y + math.random(-12, 12)}, "neutral", 10)
+  siege(f, surface)
+end
+
+function BUILD.crash(f, surface, force)
+  local items = loot_for(force, 2, false)
+  items[#items + 1] = {name = "nh-ship-salvage", count = math.random(2, 6)}
+  if prototypes.item["nh-ally-soldier"] then
+    items[#items + 1] = {name = "nh-ally-soldier", count = math.random(config.FINDS.survivors[1], config.FINDS.survivors[2])}
+  end
+  local ents = layout(f, surface, "crash", game.forces.neutral)
+  if ents then
+    -- Überlebende und Bergungsgut im Wrack, Zufallsbeute in den Rettungskisten
+    for _, e in pairs(ents) do
+      if e.valid and e.name == "crash-site-spaceship" then fill(e, items) items = {} end
+    end
+    for _, e in pairs(ents) do
+      if e.valid and e.name:find("^crash%-site%-chest") then fill(e, loot_for(force, 1, false)) end
+    end
+  else
+    fill(place(surface, "crash-site-spaceship", f.pos, "neutral", 16), items)
   end
   for _ = 1, 3 do
     pcall(surface.create_entity, {name = "crash-site-fire-flame", force = "neutral",
@@ -157,28 +205,43 @@ function BUILD.crash(f, surface, force)
 end
 
 function BUILD.camp(f, surface, force)
-  for _ = 1, math.random(2, 4) do
-    local chest = place(surface, math.random() < 0.5 and "wooden-chest" or "iron-chest",
-      {x = f.pos.x + math.random(-6, 6), y = f.pos.y + math.random(-6, 6)}, "neutral", 8)
-    fill(chest, loot_for(force, 1, false))
+  local ents = layout(f, surface, "camp", game.forces.neutral)
+  if ents then
+    for _, c in pairs(of_type(ents, CHESTS)) do
+      if math.random() < 0.6 then fill(c, loot_for(force, 1, false)) end
+    end
+  else
+    for _ = 1, math.random(2, 4) do
+      fill(place(surface, "wooden-chest", {x = f.pos.x + math.random(-6, 6), y = f.pos.y + math.random(-6, 6)},
+        "neutral", 8), loot_for(force, 1, false))
+    end
   end
   if math.random() < config.FINDS.camp_guard then hive_guns(surface, f.pos, 2) end
 end
 
 function BUILD.smuggler(f, surface, force)
-  for _ = 1, math.random(2, 3) do
-    local chest = place(surface, "steel-chest", {x = f.pos.x + math.random(-5, 5), y = f.pos.y + math.random(-5, 5)},
-      "neutral", 8)
-    fill(chest, loot_for(force, 2, true))
+  local ents = layout(f, surface, "smuggler", game.forces.neutral)
+  if ents then
+    local chests = of_type(ents, CHESTS)
+    for i, c in pairs(chests) do
+      if i % 3 == 1 then fill(c, loot_for(force, 2, true)) end
+    end
+  else
+    for _ = 1, math.random(2, 3) do
+      fill(place(surface, "steel-chest", {x = f.pos.x + math.random(-5, 5), y = f.pos.y + math.random(-5, 5)},
+        "neutral", 8), loot_for(force, 2, true))
+    end
   end
   local bounty = game.forces[config.BOUNTY_FORCE]
   if bounty then hive_guns(surface, f.pos, 3, bounty) end
 end
 
 function BUILD.brood(f, surface, force)
-  local b = place(surface, "nh-barracks", f.pos, config.FORCE, 12)
+  local ents = layout(f, surface, "brood", game.forces[config.FORCE])
+  local core
+  for _, e in pairs(ents or {}) do if e.valid and e.name == "nh-barracks" then core = e end end
+  f.core = core or place(surface, "nh-barracks", f.pos, config.FORCE, 12)
   f.guns = hive_guns(surface, f.pos, 2)
-  f.core = b
   f.grow_at = game.tick + config.ticks(config.FINDS.brood_every * 3600)
 end
 

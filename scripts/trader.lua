@@ -353,6 +353,9 @@ end
 -- Das größte Kreuzer-Design (nach Ausdehnung) als Händlerschiff.
 local kind_cache
 local function trader_kind()
+  -- eigene Händler-Kreuzer aus dem Generator (specialgen.py), sonst der größte Kreuzer
+  local own = config.pick_design("trader", true)
+  if own then return own end
   if kind_cache and config.SHIPS[kind_cache] then return kind_cache end
   local best, size
   for name, def in pairs(config.SHIPS) do

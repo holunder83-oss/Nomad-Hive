@@ -31,7 +31,7 @@ function fleet.size(kind, opts)
   local c = config.FLEET
   local n = weighted(c.size)
   local def = config.SHIPS[kind] or {}
-  if opts.heavy or (CLASS_INDEX[def.class or ""] or 0) >= c.heavy_class then
+  if opts.heavy or (CLASS_INDEX[def.size_class or def.class or ""] or 0) >= c.heavy_class then
     n = n + math.random(c.heavy_extra[1], c.heavy_extra[2])
   end
   if opts.boss then n = n + math.random(c.boss_extra[1], c.boss_extra[2]) end
@@ -42,7 +42,7 @@ end
 -- Begleitschiff zum Hauptschiff `kind`: gleiche oder etwas kleinere Klasse, Fraktionen bleiben unter sich.
 local function escort(kind)
   local def = config.SHIPS[kind] or {}
-  local top = CLASS_INDEX[def.class or ""] or 2
+  local top = CLASS_INDEX[def.size_class or def.class or ""] or 2
   local t = math.random(math.max(1, top - config.FLEET.escort_below), top)
   if def.faction then return factions.pick(def.faction, t) end
   return config.resolve(config.TIERS[t])

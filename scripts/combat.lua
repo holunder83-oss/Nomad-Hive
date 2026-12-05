@@ -239,7 +239,7 @@ end
 function combat.toughness(entry)
   if not entry then return 1 end
   local def = config.SHIPS[entry.kind] or {}
-  return config.HUB_TOUGHNESS[entry.station and "station" or (def.class or "")] or 1
+  return config.HUB_TOUGHNESS[entry.station and "station" or (def.size_class or def.class or "")] or 1
 end
 
 local aimed
@@ -1676,9 +1676,9 @@ local function ship_loot(kind, entry, other, player_won)
   local def = config.SHIPS[kind] or {}
   local loot = {}
   for _, item in pairs(def.loot or {}) do loot[#loot + 1] = item end
-  local cores = not entry.station and config.CLASS_LOOT[def.class or ""]
+  local cores = not entry.station and config.CLASS_LOOT[def.size_class or def.class or ""]
   if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
-  if player_won and not entry.station and def.class == "cruiser" and math.random() < config.HIVE_WEAPON_DROPS.cruiser then
+  if player_won and not entry.station and (def.size_class or def.class) == "cruiser" and math.random() < config.HIVE_WEAPON_DROPS.cruiser then
     local w = config.random_hive_weapon()
     if w then loot[#loot + 1] = {name = w, count = 1, quality = config.hive_weapon_quality(progress.tier(other.force))} end
   end
@@ -1807,7 +1807,7 @@ function combat.tick()
             if not (entry.civil or entry.bounty or entry.fleet) then
               for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
               -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
-              local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].class or ""]
+              local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].size_class or config.SHIPS[entry.kind].class or ""]
               if cores then loot[#loot + 1] = {name = "nh-hive-core", count = cores} end
               -- Kreuzer-Wrack: Chance auf eine Hive-Waffe (Fund, User 2026-12-04)
               if player_won and not entry.station and config.SHIPS[entry.kind].class == "cruiser"

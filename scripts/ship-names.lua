@@ -33,7 +33,7 @@ local FACTION = {zerg = "Zerg-Brutschiff", toss = "Protoss-Träger", redarmy = "
 function names.title(kind)
   local def = config.SHIPS[kind] or {}
   if def.faction then return FACTION[def.faction] or "Fraktions-Schiff" end
-  return CLASS[def.class or ""] or KIND[kind] or "Hive-Schiff"
+  return CLASS[def.class or ""] or CLASS[def.size_class or ""] or KIND[kind] or "Hive-Schiff"
 end
 
 -- `title` (optional): Titel statt der Klasse, z. B. „Wachstation“, „Kolonieschiff“, „Landungsschiff“.

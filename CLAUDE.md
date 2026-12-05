@@ -23,6 +23,12 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Kisten nach Stufe, TIER_PARTS; Schilde decken jedes Feld des Rumpfs ab: cover_shields setzt Generator-Paare gierig
   vor den Geschützen, Radius 11 statt 12 als Rand) (`tools/shipgen/`, erzeugt scripts/ship-designs.lua, scripts/base-designs.lua, locale/*/ship-designs.cfg)
   gehört der Generator-Sitzung. `python tools/shipgen/shipgen.py`, Vorschau `preview.py` (Artifact „Hive-Werft“).
+  Seit 2026-12-05 (User: „alle möglichen Sachen generieren“) zusätzlich: `specialgen.py` Sonder-Schiffe mit eigenen
+  Klassen (civil, trader, bounty-frigate/-destroyer/-cruiser, colony-2..4, landing-2..4; Feld size_class = Hive-Größe
+  für Zähigkeit/Kerne/Verbände) und Rollen-Decks (Frachtraum, Passagier-, Mess-, Bergungs-, Handels-, Kolonie-,
+  Landedeck; ROLE_ONLY = nie Zufalls-Extra), Felder civil=<art>/trader/bounty/colony_ship/landing_ship; `findgen.py`
+  Fund-Anlagen (role find-village/-crash/-camp/-smuggler/-brood); Fraktionen verdoppelt (36 Schiffe je Rasse, 7 Basen
+  je Größe). Mod wählt über config.pick_design(feld, wert) bzw. "class:<klasse>", Ersatz bleibt als Rückfall.
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
 - Meldungen immer über `config.tell(target, msg, opts)` (Stufe aus Schlüssel, Einstellung nh-messages).
@@ -230,7 +236,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   keine Kerne/Wracks/skills.on_defeat; wehrloser Angreifer → Zivil flieht. Kontakt-Fenster (Ansehen/Ignorieren/
   Angreifen), Notruf bei Hive-Angriff, Kampf-Fenster listet Zivile. Einstellung nh-civil-ships, CIVIL in config.
   Remote spawn_civil/spawn_random/civil_status, Hive-Fenster-Knöpfe „Zufälliges Schiff“/„Zivilschiff“.
-  Entwürfe noch Platzhalter (class scout/corvette) → Generator-Sitzung um Rolle „civil“ bitten.
+  Entwürfe aus specialgen.py (civil=freighter/liner/explorer/salvager).
 - Stufe 2: Aufträge (civil.make_jobs an Planeten mit Plätzen, Funk-Fenster „Annehmen“ → sites.open_job, Bezahlung als
   site.extra_loot in missions.finish), erster Auftrag im Hive-Fenster (Abschnitt „Aufträge“, FIRST_JOB: Silo + 3
   Satelliten), storage.nh_intel (Spurenbuch, Grundlage Stufe 3). Einstellung nh-civil-missions: an = mission_tick öffnet

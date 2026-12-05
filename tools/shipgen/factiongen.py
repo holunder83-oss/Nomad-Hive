@@ -76,11 +76,12 @@ for _race, _boxes in BOXES.items():
 # Klassen: gleiche Stufen wie die Hive-Schiffe, etwas breiter (Fraktions-Gebaeude sind gross).
 CLASSES = {
     #            Laenge/Halbbreite in 2er-Bloecken, Stufe, Feuerrate, Verweildauer (min), Entwuerfe je Fraktion
-    "scout":     dict(L=(9, 11), HW=(5, 6), tier=1, fire=0.4, minutes=6, count=3),
-    "corvette":  dict(L=(11, 13), HW=(6, 7), tier=2, fire=0.55, minutes=7, count=4),
-    "frigate":   dict(L=(13, 16), HW=(7, 9), tier=3, fire=0.7, minutes=8, count=4),
-    "destroyer": dict(L=(16, 19), HW=(9, 10), tier=4, fire=0.85, minutes=9, count=4),
-    "cruiser":   dict(L=(19, 23), HW=(10, 12), tier=5, fire=1.0, minutes=10, count=3),
+    # (verdoppelt 2026-12-05, User: „ERM-Außenposten und -Schiffe“ – mehr Vielfalt, auch für Verbände)
+    "scout":     dict(L=(9, 11), HW=(5, 6), tier=1, fire=0.4, minutes=6, count=6),
+    "corvette":  dict(L=(11, 13), HW=(6, 7), tier=2, fire=0.55, minutes=7, count=8),
+    "frigate":   dict(L=(13, 16), HW=(7, 9), tier=3, fire=0.7, minutes=8, count=8),
+    "destroyer": dict(L=(16, 19), HW=(9, 10), tier=4, fire=0.85, minutes=9, count=8),
+    "cruiser":   dict(L=(19, 23), HW=(10, 12), tier=5, fire=1.0, minutes=10, count=6),
 }
 
 # Je Fraktion: Rumpfformen, Triebwerke/Mauern, Waffen (Name, Anteil, ab Stufe), Herz je Stufe, Nebengebaeude.
