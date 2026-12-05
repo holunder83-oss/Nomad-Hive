@@ -69,7 +69,7 @@ local function prod_bonus(parent, force)
   if force and sites.is_mother(parent) and not force.is_space_location_unlocked(sites.location(parent)) then
     return 0
   end
-  return def.prod_bonus or def.tier_bonus or 0
+  return (def.prod_bonus or def.tier_bonus or 0) + config.colony_age_bonus(parent)
 end
 
 -- Name eines Hives in Meldungen: Mütter mit ihrem Ortsnamen, Kolonien „Hive (Nauvis 2)“.
@@ -247,7 +247,7 @@ local function idle_done(t)
   local st = per and per[t.hive]
   if not st then return end
   st.busy = false
-  local bonus = (config.SITES[t.hive] or {}).tier_bonus or 0
+  local bonus = ((config.SITES[t.hive] or {}).tier_bonus or 0) + config.colony_age_bonus(t.hive)
   st.next_at = game.tick + math.floor(config.often(config.ticks(rand_minutes(config.IDLE.pause))) * (1 - config.IDLE.faster * bonus) * skills.build_mult())
 end
 

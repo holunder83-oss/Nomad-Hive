@@ -514,6 +514,7 @@ remote.add_interface("nomad-hive", {
   end,
   site_status = function(parent) return sites.status(parent) end,
   colony_status = function() return sites.colony_status() end,
+  colony_age = function(parent) return {age = config.colony_age_bonus(parent), bonus = sites.bonus(parent)} end,  -- Stufe 6
   found_colony = function(parent, mother) return sites.found_colony(parent, mother) end,  -- Test: wache Mütter, Kolonieschiffe
   allies_status = function() return allies.status() end,
   battle_bar = function(force) return battlebar.report(game.forces[force or "player"]) end,  -- Test: Gefechtsleiste

@@ -223,7 +223,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
-  des Users vom 2026-12-05). Stufe 0–4 fertig. Stufe 5 gebaut (wartet auf Test im Spiel), nächster Schritt: Stufe 6.
+  des Users vom 2026-12-05). Stufe 0–6 gebaut (5 und 6 warten auf Test im Spiel). Danach: Flottenkämpfe (Abschnitt im Bauplan).
 - Zivilschiffe (Stufe 1, scripts/civil.lua): Force nh-civil (config.CIVIL_FORCE, Waffenruhe mit allen außer Hive),
   ships.spawn(..., {force}), entry.civil. config.is_ai(force) = Hive oder Zivil → feuert selbst, Hub als Ziel, Schilde
   ohne Akkus (combat/shields). Hive-Angreifer greifen Zivile an (combat.tick). Zivil-Abschuss: nur Ladung (early_loot),
@@ -258,6 +258,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (kein Racheschiff), site.wipe; nach 12 s Figuren aufs Schiff im Orbit (teleport). Bodenbeute nur mit nh-swarm-salvage
   (site.swarm_no_salvage in delete_site_surface). nh-swarm an = cleanup_tick räumt Missions-Plätze nicht mehr still.
   config.SWARM, Remote swarm_now/swarm_call/swarm_status.
+- Stufe 6 Kolonien stärker: config.colony_age_bonus(parent) = +1 Stärke-Stufe je COLONY.age_every (120 min,
+  Zeitraffer) bis age_max 3, nur lebende Kolonien. Wirkt über sites.bonus (Gegenschlag, Depots), threat.prod_bonus
+  (Schiffe, Fertigungspausen), invasions (Wellen/Fahrzeuge) und site.growth.bonus (Wachstum, Meldung colony-stronger).
+  Kolonieschiffe je COLONY.ship_grow gegründeten Kolonien eine TIERS-Klasse größer (st.founded_count). Remote colony_age.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

@@ -395,7 +395,11 @@ local config = {
   COLONY = {first = {120, 180}, again = {240, 360}, travel = 10 * 3600, cooldown = 6 * 60 * 3600,
     max_per_planet = 2,  -- höchstens 2 Kolonien je Planet: ein Platz bleibt für Missionen
     seed = {"class:scout", "scout"}, station = {"class:scout", "scout"}, ship = {"class:corvette", "raider"},
-    scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6},
+    scan_every = 5 * 3600, base_chance = 0.02, per_radar = 0.03, max_chance = 0.6,
+    -- Kolonien werden mit dem Alter stärker (Bauplan Stufe 6, User 2026-12-05): alle age_every Minuten (Zeitraffer gilt)
+    -- +1 Stärke-Stufe bis age_max – wirkt auf Wachstum, Abwehr, Gegenschläge, Fahrzeug-Depots, Invasionen und Schiffe.
+    -- Kolonieschiffe: je ship_grow gegründeten Kolonien eine Klasse größer (config.TIERS), höchstens ship_max.
+    age_every = 120, age_max = 3, ship_grow = 2, ship_max = 4},
   -- Missionen (Hive-Signal Alpha … Zeta): solange eine Mutter lebt, öffnet sich alle `every` Minuten (Zeitraffer
   -- gilt; erste nach `first`) ein freier Platz mit einem Hive-Vorposten (seed/station), sichtbar für alle.
   -- Zerstört → Beute (BASE_LOOT + loot), Ort weg, nach `cooldown` wieder frei. Höchstens `max_open` gleichzeitig.
@@ -710,6 +714,16 @@ function config.tier(t)
 end
 
 -- Wartezeiten durch den Zeitraffer der Einstellung `nh-time-scale` teilen (Test: z. B. 60 = 60-mal schneller).
+-- Alters-Bonus einer Kolonie (Stufe 6): nur lebende Kolonien (nicht Mütter, nicht Missionen). Liest storage direkt,
+-- damit auch Module ohne hive-sites (invasions) ihn nutzen können.
+function config.colony_age_bonus(parent)
+  local site = parent and storage.nh_sites and storage.nh_sites[parent]
+  if not (site and site.founded_at and not site.destroyed and (site.role or "colony") == "colony") then return 0 end
+  for _, m in pairs(config.MOTHERS) do if m == parent then return 0 end end
+  local c = config.COLONY
+  return math.min(c.age_max, math.floor((game.tick - site.founded_at) / config.ticks(c.age_every * 3600)))
+end
+
 function config.ticks(t)
   local scale = settings.global["nh-time-scale"] and settings.global["nh-time-scale"].value or 1
   return math.max(60, math.floor(t / scale))

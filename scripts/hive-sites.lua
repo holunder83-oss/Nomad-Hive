@@ -49,7 +49,7 @@ local function def_of(parent)
 end
 
 -- Stärke-Stufe eines Hive-Orts (tier_bonus der Basis)
-function sites.bonus(parent) return def_of(parent).tier_bonus or 0 end
+function sites.bonus(parent) return (def_of(parent).tier_bonus or 0) + config.colony_age_bonus(parent) end
 
 function sites.is_mother(parent)
   for _, m in pairs(config.MOTHERS) do if m == parent then return true end end
@@ -557,10 +557,27 @@ function sites.tick()
     end
     local surface = site.surface
     local valid = surface and surface.valid
-    if valid then growth.tick(surface, site) end
+    if valid then
+      -- Kolonie älter geworden → stärker (Stufe 6): Wachstum schneller, Meldung an alle, die sie kennen
+      local age = config.colony_age_bonus(parent)
+      if age > (site.age_bonus or 0) then
+        site.age_bonus = age
+        if site.growth then
+          local base = def_of(parent).tier_bonus or 0
+          site.growth.bonus = base + age
+          site.growth.max = math.max(site.growth.max or 0, config.GROWTH.max + config.GROWTH.max_per_tier * (base + age))
+        end
+        for _, f in pairs(target_forces_now()) do
+          if f.is_space_location_unlocked(sites.location(parent)) then
+            config.tell(f, {"nomad-hive.colony-stronger", config.loc_name(sites.location(parent)), age})
+          end
+        end
+      end
+      growth.tick(surface, site)
+    end
     if valid and site.base_built and not site.destroyed then
       local at, r = site.base_at or {x = 0, y = 0}, (site.no_land or 60) + 20
-      veh.depot_tick(surface, def_of(parent).tier_bonus or 0, site.base_at,
+      veh.depot_tick(surface, sites.bonus(parent), site.base_at,
         (site.no_land or 60) + config.DEFENCE.watch, site.vehicles, {{at.x - r, at.y - r}, {at.x + r, at.y + r}})
     end
     if site.alerted or (site.check_at or 0) <= game.tick then
@@ -948,7 +965,9 @@ local function colonize_tick()
       end
       if #slots > 0 then
         local parent = slots[math.random(#slots)]
-        local kind = pick(cfg.ship)
+        -- je ship_grow gegründeten Kolonien eine Klasse größer (Stufe 6)
+        local grown = math.min(cfg.ship_max, 2 + math.floor((st.founded_count or 0) / cfg.ship_grow))
+        local kind = pick(config.TIERS[grown]) or pick(cfg.ship)
         local p = kind and ships.spawn(kind, sites.location(parent), nil, {invader = true, title = "Kolonieschiff"})
         if p then
           st.ships[p.index] = {platform = p, parent = parent, mother = m, land_at = game.tick + config.ticks(cfg.travel),
@@ -968,6 +987,7 @@ local function colonize_tick()
       st.ships[index] = nil
       ships.remove(cs.platform)
       found(cs.parent, cs.mother, "colony")
+      st.founded_count = (st.founded_count or 0) + 1
     end
   end
 end

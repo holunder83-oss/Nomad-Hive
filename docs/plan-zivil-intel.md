@@ -98,7 +98,7 @@ Stand: scripts/finds.lua, alle sieben Arten, aufgedeckt beim Kartieren, Kartenma
   Schmuggler-Versteck (nur bei schlechtem Ruf).
 - Kartensymbole (chart_tag) für gefundene Funde.
 
-## Stufe 5 – Hive-Schwarm (Ablauf eines Platzes) – GEBAUT 2026-12-05
+## Stufe 5 – Hive-Schwarm (Ablauf eines Platzes) – FERTIG (38589e0)
 
 Stand: scripts/swarm.lua wie unten; Einheiten statt eigener Effekte, Evakuierung per thud.take_off + Teleport.
 
@@ -111,7 +111,7 @@ Stand: scripts/swarm.lua wie unten; Einheiten statt eigener Effekte, Evakuierung
 - Bodenbeute: wird nicht mehr automatisch geborgen, wenn der Schwarm kommt (Einstellung).
 - Ersetzt das heutige automatische Aufräumen (cleanup_tick) bei aktiver Einstellung.
 
-## Stufe 6 – Kolonien stärker
+## Stufe 6 – Kolonien stärker – GEBAUT 2026-12-05
 
 - Kolonien wachsen über die heutige Grenze hinaus (hive-growth endless + Stufe steigt mit Alter): mehr Abwehr,
   größere Kolonieschiffe, stärkere Invasionen (threat/invasions mit Kolonie-Alter skalieren). /balance danach.

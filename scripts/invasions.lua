@@ -741,7 +741,7 @@ function inv.start(force, t)
   local cfg = config.INVASION
   local surface = game.surfaces[t.planet]
   if not (surface and surface.valid and not surface.platform) then return false, "no-surface" end
-  local bonus = (config.SITES[t.hive] or config.SITES[(t.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0
+  local bonus = ((config.SITES[t.hive] or config.SITES[(t.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0) + config.colony_age_bonus(t.hive)
   local name = config.loc_name(t.planet)
 
   if t.invasion == "pods" then
@@ -809,7 +809,7 @@ function inv.tick()
       if not o.landed then
         if game.tick >= o.land_at then
           o.landed = true
-          local bonus = (config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0
+          local bonus = ((config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0) + config.colony_age_bonus(o.hive)
           -- Kasernen um das Schiff (weich: mehr), Überlebende beim Absturz.
           local count = o.crash and 1 or (2 + math.floor(bonus / 2))
           for k = 1, count do
@@ -855,11 +855,11 @@ function inv.tick()
           end
             end
           end
-          local bonus_d = (config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0
+          local bonus_d = ((config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0) + config.colony_age_bonus(o.hive)
           local fresh = veh.depot_tick(surface, bonus_d, nil, nil, nil, area)
           if #fresh > 0 then attack(surface, track(fresh), o.at) end
           if game.tick >= o.next_wave then
-            local bonus = (config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0
+            local bonus = ((config.SITES[o.hive] or config.SITES[(o.hive or ""):match("^(.+)%-%d+$") or ""] or {}).tier_bonus or 0) + config.colony_age_bonus(o.hive)
             o.next_wave = game.tick + cfg.wave_every
             local units = {}
             local alive = surface.count_entities_filtered{type = "unit", force = config.FORCE, area = area}
