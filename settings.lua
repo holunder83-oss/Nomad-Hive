@@ -97,8 +97,3 @@ data:extend{
 -- Meldungen im Chat je Spieler (User, 2026-12-04): alle, nur wichtige oder nur Alarme (config.tell).
 data:extend{{type = "string-setting", name = "nh-messages", setting_type = "runtime-per-user", default_value = "all",
   allowed_values = {"all", "important", "alarms"}, order = "a"}}
--- ERM-Knöpfe in der Verknüpfungsleiste (scripts/erm-shortcuts.lua): standardmäßig aus (User 2026-12-05)
-if mods["enemyracemanager"] then
-  data:extend{{type = "bool-setting", name = "nh-erm-shortcuts", setting_type = "runtime-per-user",
-    default_value = false, order = "b"}}
-end

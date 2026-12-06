@@ -1,5 +1,7 @@
--- ERM-Knöpfe in der Verknüpfungsleiste rechts neben der Hotbar (User, 2026-12-05: „sind bei default an, schalte
--- diese aus“): standardmäßig ausgeblendet, je Spieler einschaltbar (Einstellung nh-erm-shortcuts).
+-- ERM-Knöpfe in der Verknüpfungsleiste. Erst (2026-12-05) per set_shortcut_available gesperrt – Fehler: der User
+-- meinte nur den Sichtbarkeits-Haken in der Leisten-Auswahl („nicht, dass sie gar nicht mehr brauchbar sind“, 2026-12-06).
+-- Den Haken können Mods nicht setzen (keine Schnittstelle), also bleiben die Knöpfe benutzbar; ausblenden macht der
+-- Spieler über den Haken. Hier wird nur die alte Sperre in bestehenden Spielständen wieder aufgehoben.
 local M = {}
 
 local NAMES = {"erm-detail-window-toggle", "erm-air-raid-radar-overlay", "erm-army-window-toggle",
@@ -7,10 +9,8 @@ local NAMES = {"erm-detail-window-toggle", "erm-air-raid-radar-overlay", "erm-ar
 
 function M.apply(player)
   if not (player and player.valid) then return end
-  local s = settings.get_player_settings(player)["nh-erm-shortcuts"]
-  local on = s and s.value or false
   for _, name in pairs(NAMES) do
-    if prototypes.shortcut[name] then pcall(player.set_shortcut_available, name, on) end
+    if prototypes.shortcut[name] then pcall(player.set_shortcut_available, name, true) end
   end
 end
 
@@ -20,8 +20,6 @@ end
 
 function M.on_player(event) M.apply(game.get_player(event.player_index)) end
 
-function M.on_setting(event)
-  if event.setting == "nh-erm-shortcuts" and event.player_index then M.apply(game.get_player(event.player_index)) end
-end
+function M.on_setting() end
 
 return M
