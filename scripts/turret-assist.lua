@@ -53,12 +53,32 @@ local function best_target(turret, hive)
   return best
 end
 
+-- Leistung (2026-12-06, je Basis ~0,2–0,5 ms): nur Geschütze der Spieler-Forces suchen; ein Gebiet ohne eigene
+-- Geschütze wird IDLE Ticks lang übersprungen (storage.nh_assist_idle).
+local IDLE = 1800
+local function player_forces(hive)
+  local out = {}
+  for _, f in pairs(game.forces) do
+    if f ~= hive and f.name ~= "enemy" and f.name ~= "neutral" and not config.is_ai(f) and f.is_enemy(hive) then
+      out[#out + 1] = f
+    end
+  end
+  return out
+end
+
 function assist.tick()
   local hive = game.forces[config.FORCE]
   if not hive then return end
+  local forces = player_forces(hive)
+  if #forces == 0 then return end
+  storage.nh_assist_idle = storage.nh_assist_idle or {}
+  local idle = storage.nh_assist_idle
   for _, a in pairs(areas()) do
-    local list = a.surface.find_entities_filtered{type = TYPES,
+    local key = a.surface.index .. ":" .. math.floor(a.at.x) .. ":" .. math.floor(a.at.y)
+    if (idle[key] or 0) > game.tick then goto next_area end
+    local list = a.surface.find_entities_filtered{type = TYPES, force = forces,
       area = {{a.at.x - a.r, a.at.y - a.r}, {a.at.x + a.r, a.at.y + a.r}}}
+    if #list == 0 then idle[key] = game.tick + IDLE else idle[key] = nil end
     local n = 0
     for _, t in pairs(list) do
       if t.valid and t.force ~= hive and t.force.is_enemy(hive) then
@@ -71,6 +91,7 @@ function assist.tick()
         if n >= PER_AREA then break end
       end
     end
+    ::next_area::
   end
 end
 

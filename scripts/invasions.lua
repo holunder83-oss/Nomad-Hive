@@ -5,6 +5,7 @@
 -- Gelandete/abgestürzte Schiffe sind Vorposten (storage.nh_outposts): Munition unbegrenzt, Wellen aufs nächste
 -- Ziel, zerstört (keine Geschütze, keine Kaserne) = etwas Beute.
 
+local prof = require("scripts.prof")
 local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
@@ -308,9 +309,9 @@ inv.nearest_target = function(surface, from, max) return (nearest_target(surface
 
 
 function inv.regroup()
-  relations()
-  nest_alert()
-  veh.tick(inv.nearest_target)
+  prof.timed("r:relations", relations)
+  prof.timed("r:nest_alert", nest_alert)
+  prof.timed("r:veh", veh.tick, inv.nearest_target)
   -- Einheiten um Vorposten (auch die, die deren Kasernen von selbst ausspucken) dazunehmen.
   for _, o in pairs(storage.nh_outposts or {}) do
     if o.surface and o.surface.valid then

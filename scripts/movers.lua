@@ -59,13 +59,18 @@ end
 function movers.on_tick(event)
   local all = storage.movers
   if not all or next(all) == nil then return end
-  local refresh = event.tick % 30 == 0
+  -- Zielsuche je Einheit alle 30 Ticks, über die Ticks verteilt (vorher alle im selben Tick: Spitze beim Entern)
+  local slot = event.tick % 30
   for id, m in pairs(all) do
     local unit = m.unit
     if not unit.valid then
       all[id] = nil
     else
-      if refresh or not (m.target and m.target.valid) then retarget(m) end
+      -- ohne Ziel höchstens alle 15 Ticks neu suchen (vorher jeden Tick, solange kein Gegner in Reichweite war)
+      if id % 30 == slot or (not (m.target and m.target.valid) and (m.retry or 0) <= event.tick) then
+        retarget(m)
+        if not m.target then m.retry = event.tick + 15 end
+      end
       local target = m.target
       if target and target.valid then
         local p, t = unit.position, target.position

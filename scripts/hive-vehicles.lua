@@ -3,6 +3,7 @@
 -- sites.defend mitgeschickt. Spinnen sind echte Fahrzeuge der Hive: Autopilot zum nächsten Ziel, zielen selbst,
 -- Munition und Brennstoff füllt das Skript nach. Mit `home` bleiben sie an der Leine (Wachen einer Hive-Basis).
 
+local prof = require("scripts.prof")
 local config = require("scripts.config")
 local air = require("scripts.air-weapons")
 
@@ -159,7 +160,7 @@ function veh.tick(find)
     if not (e and e.valid) then
       table.remove(list_, i)
     else
-      refill(e)
+      prof.timed("vh:refill", refill, e)
       local target = s.target
       if (not (target and target.valid) or not e.autopilot_destination) and (s.search_at or 0) <= game.tick then
         -- Wachen suchen nur im Umkreis ihrer Leine (von der Spinne aus: Leine + Abstand zur Basis).
@@ -168,13 +169,14 @@ function veh.tick(find)
           local hx, hy = e.position.x - s.home.x, e.position.y - s.home.y
           max = s.leash + math.sqrt(hx * hx + hy * hy)
         end
-        target = find(e.surface, e.position, max)
-        -- nichts gefunden: 15 s Pause bis zur nächsten Suche
-        if not target then s.search_at = game.tick + 900 end
+        target = prof.timed("vh:find", find, e.surface, e.position, max)
         if target and s.home then
           local dx, dy = target.position.x - s.home.x, target.position.y - s.home.y
           if dx * dx + dy * dy > s.leash * s.leash then target = nil end
         end
+        -- Leistung (2026-12-06: bis 12 ms je Durchlauf): nichts (Brauchbares) gefunden → 15 s Pause; mit Ziel erst
+        -- nach 10 s wieder suchen (vorher jede 5 s, sobald die Spinne angekommen war, auch mit lebendem Ziel)
+        s.search_at = game.tick + (target and 600 or 900)
         s.target = target
         if target then
           -- Nicht auf das Ziel, sondern davor stehen bleiben (Waffenreichweite).
