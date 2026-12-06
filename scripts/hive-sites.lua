@@ -1014,6 +1014,7 @@ local function reveal_missions()
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.planet_of(m)) and not f.is_space_location_unlocked(location) then
           f.unlock_space_location(location)
+          sites.chart_landing(f, m)
           config.tell(f, {"nomad-hive.colony-mission-opened", config.loc_name(location)})
           f.play_sound{path = "utility/new_objective"}
         end
@@ -1024,6 +1025,7 @@ local function reveal_missions()
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.planet_of(m)) and not f.is_space_location_unlocked(location) then
           f.unlock_space_location(location)
+          sites.chart_landing(f, m)
           config.tell(f, {"nomad-hive.mission-opened", config.loc_name(location)})
           local def = site.base_kind and config.SHIPS[site.base_kind]
           if def and def.mission then
@@ -1128,6 +1130,7 @@ function sites.open_at(m, tier, chain, kind)
   missions.start(m, site, kind)
   local def = site.base_kind and config.SHIPS[site.base_kind]
   for _, f in pairs(forces()) do
+    if f.is_space_location_unlocked(sites.planet_of(m)) then sites.chart_landing(f, m) end
     if op and f.is_space_location_unlocked(sites.planet_of(m)) then
       f.unlock_space_location(sites.location(m))
       config.tell(f, {"nomad-hive.outpost-opened", {"nomad-hive.outpost-diff-" .. op}, config.loc_name(sites.location(m)),
@@ -1145,6 +1148,25 @@ function sites.open_at(m, tier, chain, kind)
     end
   end
   return site
+end
+
+-- Landezone (User 2026-12-06: „Landen geht nicht ohne Satellit“): Hive-Plätze sind unkartiert, in schwarzem Gebiet
+-- lässt sich kein Landeplatz wählen. Beim Öffnen eines Einsatzes wird für jede Force mit dem Planeten ein Feld
+-- LANDING_PATCH groß direkt vor der Sperrzone kartiert (auf der Seite zur Kartenmitte). Mehr zeigt der Satellit.
+local LANDING_PATCH = 96
+function sites.chart_landing(force, m)
+  local site = data()[m]
+  local surface = site and site.surface
+  if not (surface and surface.valid and site.base_at) then return end
+  local at = site.base_at
+  local d = math.sqrt(at.x * at.x + at.y * at.y)
+  local ux, uy = d > 1 and -at.x / d or 1, d > 1 and -at.y / d or 0
+  local r = (site.no_land or 60) + LANDING_PATCH / 2 + 8
+  local c = {x = at.x + ux * r, y = at.y + uy * r}
+  local h = LANDING_PATCH / 2
+  force.chart(surface, {{c.x - h, c.y - h}, {c.x + h, c.y + h}})
+  site.landing_patch = c
+  return c
 end
 
 -- Freier Platz für einen Auftrag/eine Spur: am Planeten `planet`, sonst an irgendeinem, den `force` erreicht.
