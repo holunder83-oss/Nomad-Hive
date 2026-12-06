@@ -535,7 +535,7 @@ local function trace(f, shooter, turret, kind)
   -- Raketen und Granaten fliegen sichtbar vom Turm weg Richtung Gegner (nur Grafik, kein Schaden).
   local fx = FX[kind]
   if fx and prototypes.entity[fx] then
-    local tx, ty = edge(f, shooter, tp.x, tp.y, d, v)
+    local tx, ty = edge(f, shooter, tp.x, tp.y, config.START_DISTANCE, v)
     surface.create_entity{name = fx, position = tp, target = {tx, ty}, speed = 0.8, max_range = 200}
   end
   if kind == "laser" or kind == "plasma" or kind == "tesla" then
