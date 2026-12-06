@@ -776,7 +776,7 @@ local function state(player, event)
   local enemy
   if own and own.valid then
     for _, e in pairs(lanes.enemies_of(own)) do
-      if e.index == st.enemy then enemy = e end
+      if e.valid and e.index == st.enemy then enemy = e end
     end
   end
   if not (enemy and enemy.valid) then return nil end

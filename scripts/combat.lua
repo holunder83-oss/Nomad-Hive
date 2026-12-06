@@ -41,7 +41,9 @@ end
 lanes.enemies_of = function(platform)
   local out = {}
   for _, f in pairs(fights()) do
-    if f.a == platform then out[#out + 1] = f.b elseif f.b == platform then out[#out + 1] = f.a end
+    -- gelöschte Plattform (Kampf noch nicht aufgeräumt) nicht liefern: Aufrufer lesen .index/.surface
+    local o = (f.a == platform and f.b) or (f.b == platform and f.a) or nil
+    if o and o.valid then out[#out + 1] = o end
   end
   return out
 end
