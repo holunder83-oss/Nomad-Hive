@@ -14,6 +14,17 @@ local gui = {}
 
 local NAME = "nh_combat"
 
+-- Hat die Plattform Geschütze/Brutnester? Zwischengespeichert 10 s je Plattform.
+local ARMED_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "turret", "unit-spawner"}
+local armed_cache = {}
+local function armed(p)
+  local c = armed_cache[p.index]
+  if c and game.tick - c.at < 600 then return c.v end
+  local v = p.surface.count_entities_filtered{type = ARMED_TYPES, limit = 1} > 0
+  armed_cache[p.index] = {at = game.tick, v = v}
+  return v
+end
+
 local function enemies_here(platform)
   local list = {}
   if not (platform and platform.valid and platform.space_location) then return list end
@@ -21,7 +32,8 @@ local function enemies_here(platform)
     -- Zivilschiffe (Waffenruhe) auch: man kann sie ansehen und angreifen (scripts/civil.lua)
     if force ~= platform.force and (not force.get_cease_fire(platform.force) or force.name == config.CIVIL_FORCE) then
       for _, p in pairs(force.get_space_platforms(platform.space_location)) do
-        if p.valid and p.hub then list[#list + 1] = p end
+        -- ohne Waffen nicht anzeigen (User 2026-12-06), außer es kämpft gerade mit uns
+        if p.valid and p.hub and (armed(p) or combat.in_fight(p)) then list[#list + 1] = p end
       end
     end
   end
