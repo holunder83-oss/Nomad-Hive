@@ -384,18 +384,14 @@ end
 -- Einheit auf ein Ziel: das Gebäude selbst angreifen, unterwegs auf alles reagieren; geht das nicht, hinlaufen und
 -- dort das Gebiet angreifen. Einzeln statt als Gruppe: Gruppen der ERM-Forces blieben im Test mit Angriffsbefehl
 -- stehen (Zustand „greift an“, keine Bewegung), Einzelbefehle laufen.
+-- Fix 2026-12-06 (User: „Protoss und Rote Armee schienen meine Gebäude nicht anzugreifen“): mit dem Befehl
+-- „dieses Gebäude angreifen“ blieben ERM-Einheiten neben dem Ziel stehen (Ofen im Test 10 s ohne Schaden);
+-- „Gebiet angreifen“ um das Ziel greift sofort an.
 function erm.order(u, target)
   local c = u.commandable
-  local ok = pcall(c.set_command, {type = defines.command.attack, target = target,
+  if not c then return end
+  pcall(c.set_command, {type = defines.command.attack_area, destination = target.position, radius = 12,
     distraction = defines.distraction.by_anything})
-  if not ok then
-    c.set_command{type = defines.command.compound, structure_type = defines.compound_command.return_last,
-      commands = {
-        {type = defines.command.go_to_location, destination = target.position, radius = 8,
-          distraction = defines.distraction.by_anything},
-        {type = defines.command.attack_area, destination = target.position, radius = 30,
-          distraction = defines.distraction.by_anything}}}
-  end
 end
 
 function erm.raid_loot(race, tier)

@@ -706,7 +706,22 @@ function inv.early_tick()
       table.remove(st.raids, i)  -- nach 30 min vergessen (Einheiten irren sonst ewig)
     elseif r.landed >= r.pods or game.tick > r.since + 2 * 3600 then
       local alive = false
-      for _, u in pairs(r.units) do if u.valid then alive = true break end end
+      for _, u in pairs(r.units) do if u.valid then alive = true r.last = u.position break end end
+      -- Fix 2026-12-06 (User: „Beute kam, als noch Gegner lebten“): ERM ersetzt/erzeugt Einheiten selbst (im Test ein
+      -- Zergling mehr als abgeworfen) – die zählten nicht. Einheiten der Rasse in der Nähe gehören zum Trupp.
+      if r.race and erm.RACES[r.race] then
+        local near = r.surface.find_entities_filtered{force = erm.RACES[r.race].force, type = "unit",
+          position = r.last or r.at, radius = 150}
+        local known = {}
+        for _, u in pairs(r.units) do if u.valid and u.unit_number then known[u.unit_number] = true end end
+        for _, u in pairs(near) do
+          if not known[u.unit_number] then
+            r.units[#r.units + 1] = u
+            if r.target and r.target.valid then erm.order(u, r.target) end
+          end
+          alive = true
+        end
+      end
       -- Fraktions-Trupp: Ziel weg → alle aufs nächste; einzelne ohne Befehl (Ziel erreicht, zerstreut) dazu
       if alive and r.race then
         local live, idle = {}, {}
@@ -718,8 +733,24 @@ function inv.early_tick()
         end
         if not (r.target and r.target.valid) then
           r.target = erm.send(r.surface, r.race, live, nearest_target(r.surface, live[1].position))
-        elseif #idle > 0 then
-          erm.send(r.surface, r.race, idle, r.target)
+        else
+          -- hängt fest: Ziel 15 s ohne Schaden und niemand bewegt sich → nächstes Ziel vom Trupp aus
+          local hp = r.target.health
+          local moved = false
+          r.pos = r.pos or {}
+          for _, u in pairs(live) do
+            local p, q = u.position, r.pos[u.unit_number]
+            if not q or math.abs(p.x - q.x) + math.abs(p.y - q.y) > 0.5 then moved = true end
+            r.pos[u.unit_number] = {x = p.x, y = p.y}
+          end
+          if not moved and hp == r.last_hp then r.stuck = (r.stuck or 0) + 1 else r.stuck = 0 end
+          r.last_hp = hp
+          if r.stuck >= 3 then
+            r.stuck = 0
+            r.target = erm.send(r.surface, r.race, live, nearest_target(r.surface, live[1].position, {[r.target.unit_number or 0] = true}))
+          elseif #idle > 0 then
+            erm.send(r.surface, r.race, idle, r.target)
+          end
         end
       end
       if not alive then
