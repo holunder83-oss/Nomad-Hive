@@ -1698,6 +1698,14 @@ end
 -- explodieren, Beute fliegt rüber. Erst wenn alle gefallen sind, meldet der echte Hub „besiegt“ (Sieg-Zweig unten).
 -- Der echte Hub bleibt stehen (sonst verschwände die Plattform), wird aber unverwundbar.
 local function fleet_tick(f, hive_side, other, entry)
+  -- Radar/Fernsicht: weit entfernte Begleiter lagen auf Chunks, die beim Kartieren in fleet.spawn noch nicht erzeugt
+  -- waren (User 2026-12-06: „rote Radar-Ansicht abgeschnitten, man sieht nicht alle Schiffe“) → im Kampf dreimal
+  -- im Abstand von 5 s nachkartieren
+  local fl = entry.fleet
+  if (fl.charted or 0) < 3 and game.tick >= (fl.chart_at or 0) and other.force.valid then
+    other.force.chart_all(hive_side.surface)
+    fl.charted, fl.chart_at = (fl.charted or 0) + 1, game.tick + 300
+  end
   local down = storage.nh_fleet_down or {}
   local hub_down = storage.nh_hub_down and storage.nh_hub_down[hive_side.index]
   local player_won = not config.is_ai(other.force)
