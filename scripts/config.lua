@@ -109,6 +109,8 @@ local config = {
   -- die Hive hat unbegrenzt). Geschosse kommen von oben, START_DISTANCE Felder ueber dem Ziel-Schiff.
   FIRE_TICKS = 60,
   START_DISTANCE = 30,
+  -- Länge der Mündungsspur je Schuss (Felder ab Turm, combat trace).
+  TRACE_REACH = 6,
   -- Gatling: Anteil der Kugeln, die auf ein Geschuetz/einen Hangar zielen (Rest: irgendein Gebaeude),
   -- Streuung um den Zielpunkt (Felder), zusaetzliche Startentfernung fuer zeitversetzte Ankunft (Dauerfeuer).
   MILITARY_CHANCE = 0.4,

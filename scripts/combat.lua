@@ -523,11 +523,13 @@ local function trace(f, shooter, turret, kind)
     -- Mündungsfeuer zeigt zum Gegner (gerichtete Explosionen brauchen ein Ziel).
     surface.create_entity{name = t.muzzle, position = tp, target = {tp.x + v.x * 2, tp.y + v.y * 2}}
   end
-  local d = config.START_DISTANCE
+  -- Nur ein kurzer Mündungsstreifen (User 2026-12-07, Screenshot: „was sind all diese Linien, sieht schlimm aus“):
+  -- früher bis START_DISTANCE hinter den Schiffsrand – mit schrägen Schusslinien liefen sie quer über den Bildschirm.
+  -- Das echte Geschoss fliegt ohnehin sichtbar.
+  local reach = config.TRACE_REACH or 6
   for _ = 1, t.lines or 1 do
-    local j = math.random(-3, 3)
-    local tx, ty = edge(f, shooter, tp.x - v.y * j, tp.y + v.x * j, d, v)
-    local to = {tx, ty}
+    local j = math.random(-10, 10) / 10
+    local to = {tp.x + v.x * reach - v.y * j, tp.y + v.y * reach + v.x * j}
     rendering.draw_line{color = t.color, width = t.width, from = tp, to = to, surface = surface, time_to_live = t.ttl}
   end
   -- Raketen und Granaten fliegen sichtbar vom Turm weg Richtung Gegner (nur Grafik, kein Schaden).
