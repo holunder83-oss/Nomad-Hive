@@ -19,7 +19,9 @@ data:extend{
   {
     type = "unit-spawner",
     name = "nh-barracks",
-    icon = "__base__/graphics/icons/roboport.png",
+    -- rot getönt + Kennzeichen (QoL 2026-12-06: Kaserne und Hangar waren dasselbe Roboport-Bild)
+    icons = {{icon = "__base__/graphics/icons/roboport.png", icon_size = 64, tint = {r = 1, g = 0.35, b = 0.3}},
+      {icon = "__core__/graphics/icons/entity/character.png", icon_size = 64, scale = 0.3, shift = {8, 8}, floating = true}},
     flags = {"placeable-player", "placeable-enemy", "not-repairable"},
     subgroup = "enemies",
     order = "z[nomad-hive]-s[barracks]",
@@ -100,6 +102,8 @@ end
 -- Drohnen-Hangar: steht auf Feindschiffen (Roboport-Look), schickt Drohnen.
 local hangar = table.deepcopy(data.raw["unit-spawner"]["nh-barracks"])
 hangar.name = "nh-hangar"
+hangar.icons = {{icon = "__base__/graphics/icons/roboport.png", icon_size = 64, tint = {r = 1, g = 0.35, b = 0.3}},
+  {icon = "__base__/graphics/icons/destroyer.png", icon_size = 64, scale = 0.3, shift = {8, 8}, floating = true}}
 hangar.order = "z[nomad-hive]-s[hangar]"
 hangar.max_health = 800
 hangar.healing_per_tick = 0

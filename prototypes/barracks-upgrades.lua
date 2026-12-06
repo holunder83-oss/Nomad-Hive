@@ -7,6 +7,8 @@
 --   Qualität:       nh-ally-quality-1..5, je +5 % Qualität (local_effect, wie ein Qualitätsmodul)
 --   Kapazität:      nh-ally-capacity-1..5, je +5 Truppen je Kaserne (25 → 50, scripts/allies.lua cap_of)
 --   Stellplätze:    nh-ally-airport-slots-1..6, je +4 Flugzeuge je Flughafen (1 → 25), nur mit Flughafen
+--   Enterkapseln:   nh-ally-pod-count-1..5 je +1 Abwurfstation je Schiff (1 → 6), nh-ally-pod-load-1..5 je +5
+--                   Ladeplätze je Kapsel (10 → 35); muss zu config.ALLIES.pod passen (User 2026-12-06)
 -- Alle brauchen Hive-Wissenschaft (Entscheidung des Users: alle Nomad-Hive-Upgrades).
 
 local T = require("prototypes.tech-icons")
@@ -59,6 +61,11 @@ local function icon(kind)
     return T.with(T.big("__nomad-hive__/graphics/cma/icons/signal-mast-mk2-tech.png"), "capacity")
   end
   if kind == "capacity" then return T.with(BARRACKS, "capacity") end
+  if kind == "pod-count" or kind == "pod-load" then
+    local pod = {{icon = "__base__/graphics/icons/cargo-pod.png", icon_size = 64, scale = 2},
+      {icon = "__core__/graphics/icons/entity/character.png", icon_size = 64, scale = 1.1, shift = {-40, 40}}}
+    return T.with(pod, kind == "pod-count" and "count" or "capacity")
+  end
   if kind == "modules" then
     local out = table.deepcopy(BARRACKS)
     out[#out + 1] = {icon = MODULE, icon_size = 64, scale = 0.7, shift = {-40, 40}}
@@ -104,6 +111,12 @@ if AIRPORT then
   LINES["airport-slots"] = {levels = 6, first = {"nh-ally-airport", "nh-hive-analysis"},
     counts = {400, 800, 1200, 1600, 2000, 2400}, packs = {RGBM, RGBM, RGBP, RGBP, RGBPU, RGBPU}, step = 4}
 end
+
+-- Enterkapseln (scripts/allies.lua pod_limits): Raumplattform nötig, man entert im All
+LINES["pod-count"] = {levels = 5, first = {"nh-pod-station"}, counts = {300, 600, 1000, 1500, 2000},
+  packs = {RGBM, RGBM, RGBP, RGBPU, RGBPU}}
+LINES["pod-load"] = {levels = 5, first = {"nh-pod-station"}, counts = {200, 400, 600, 900, 1300},
+  packs = {RGBM, RGBM, RGBP, RGBP, RGBPU}, step = 5}
 
 local techs = {}
 for kind, line in pairs(LINES) do

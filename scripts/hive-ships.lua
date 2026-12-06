@@ -3,6 +3,7 @@
 local config = require("scripts.config")
 local power = require("scripts.hive-power")
 local shipnames = require("scripts.ship-names")
+local menace = require("scripts.menace")
 
 local ships = {}
 
@@ -249,6 +250,8 @@ function ships.spawn(kind, location, target_force, opts)
   platform.paused = true
   -- Fraktions-Schiffe: manche Geschütze/Nester in Qualität (Schiffsstufe 1–5 ≈ Fortschritt 1–8)
   local bopts = def.faction and {tier = math.floor(def.tier * 1.6)} or nil
+  -- Bedrohung: höhere ERM-Stufe der Fraktions-Gebäude (scripts/menace.lua)
+  if bopts and menace.erm_levels() > 0 then bopts.level = 1 + menace.erm_levels() end
   if opts.force then bopts = bopts or {} bopts.force = opts.force end
   ships.build(platform.surface, def, nil, bopts)
   ships.data()[platform.index] = {
@@ -267,6 +270,7 @@ end
 -- Hive-Schiff entfernen (besiegt oder abgezogen).
 function ships.remove(platform)
   if not (platform and platform.valid) then return end
+  if ships.on_remove then ships.on_remove(platform) end  -- eigene Enterer zurückholen (allies.recall, control.lua)
   ships.data()[platform.index] = nil
   local surface = platform.surface
   platform.destroy()

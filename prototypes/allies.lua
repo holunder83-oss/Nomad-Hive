@@ -19,6 +19,9 @@ local function blue(anim)
   return copy
 end
 
+-- eigene Drohne: Farbton gedreht (tools/gfx/hue_icon.py), Tint allein machte das rote Bild nur dunkel (QoL 2026-12-06)
+local DRONE_ICON = "__nomad-hive__/graphics/icons/ally-drone.png"
+
 local function ally_unit(source, name, order)
   local u = table.deepcopy(data.raw.unit[source])
   u.name = name
@@ -38,6 +41,7 @@ end
 
 local soldier = ally_unit("nh-soldier", "nh-ally-soldier", "a")
 local drone = ally_unit("nh-drone", "nh-ally-drone", "b")
+drone.icon, drone.icons = nil, {{icon = DRONE_ICON, icon_size = 64}}
 drone.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}
 
 local port = data.raw.roboport["roboport"]
@@ -46,7 +50,6 @@ local port = data.raw.roboport["roboport"]
 local ARRAY = require("prototypes.cma").machine("logistics-hub", {variant = "mk1", size = 4, glow = BLUE})
 local BARRACKS_ICON = {{icon = ARRAY.icon, icon_size = 64}}
 local CHAR_ICON = "__core__/graphics/icons/entity/character.png"
-local DRONE_ICON = "__base__/graphics/icons/destroyer.png"
 
 local barracks = {
   type = "assembling-machine",
@@ -84,7 +87,7 @@ local function token(name, icon, order)
   return {
     type = "item",
     name = name,
-    icons = {{icon = icon, tint = BLUE}},
+    icons = {{icon = icon, tint = icon ~= DRONE_ICON and BLUE or nil}},
     subgroup = "nh-allies",
     order = order,
     stack_size = 10,
@@ -167,7 +170,7 @@ data:extend{
   {
     type = "technology",
     name = "nh-ally-drone",
-    icons = T.item(DRONE_ICON, BLUE),
+    icons = T.item(DRONE_ICON),
     effects = {{type = "unlock-recipe", recipe = "nh-ally-drone"}},
     prerequisites = {"nh-ally-barracks", "laser", "battery"},
     unit = {count = 200, ingredients = {{"automation-science-pack", 1}, {"logistic-science-pack", 1},

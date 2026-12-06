@@ -14,11 +14,14 @@ local gate = data.raw.gate and data.raw.gate["gate"]
 if not gate then return end
 
 local function layer(race) return "nh_gate_" .. race end
+-- Tönung je Rasse fürs Icon (QoL 2026-12-06: die drei Tore glichen sich und dem normalen Tor)
+local GATE_TINT = {zerg = {r = 0.75, g = 0.45, b = 1}, toss = {r = 1, g = 0.85, b = 0.35}, redarmy = {r = 1, g = 0.4, b = 0.35}}
 
 for _, race in pairs(RACES) do
   data:extend{{type = "collision-layer", name = layer(race)}}
   local g = table.deepcopy(gate)
   g.name = "nh-faction-gate-" .. race
+  g.icons, g.icon = {{icon = "__base__/graphics/icons/gate.png", icon_size = 64, tint = GATE_TINT[race]}}, nil
   g.localised_name = {"entity-name.gate"}
   g.localised_description = {"entity-description.nh-faction-gate"}
   g.placeable_by = {item = "gate", count = 1}

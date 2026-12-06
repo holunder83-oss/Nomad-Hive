@@ -25,7 +25,9 @@ local function battery(name, size, capacity, input, scale)
   b.icon = nil
   b.icons = {{icon = G.icon, icon_size = 64}}
   b.minable = {mining_time = 0.3, result = name}
-  b.fast_replaceable_group = nil
+  -- Schild-Akku (2×2) ersetzt einen normalen Akku per Drüberbauen und umgekehrt (QoL 2026-12-06); der 3×3-Kondensator
+  -- hat kein gleich großes Gegenstück
+  b.fast_replaceable_group = size == 2 and (acc.fast_replaceable_group or "accumulator") or nil
   b.next_upgrade = nil
   local h = size / 2
   b.collision_box = {{-h + 0.1, -h + 0.1}, {h - 0.1, h - 0.1}}
@@ -96,7 +98,8 @@ end
 local BASE_PACKS = {{"automation-science-pack", 1}, {"logistic-science-pack", 1}, {"chemical-science-pack", 1},
   {"space-science-pack", 1}}
 
-local SHIELD = "__base__/graphics/technology/energy-shield-equipment.png"
+-- Schildgenerator-Turm statt persönlichem Schild (QoL 2026-12-06), tools/gfx/hue_icon.py tech_from_sprite
+local SHIELD = "__nomad-hive__/graphics/cma/icons/field-emitter-mk2-tech.png"
 local function tech(name, icons, effects, prerequisites, count, packs)
   return {
     type = "technology", name = name,
@@ -161,12 +164,16 @@ local LATE_PACKS = table.deepcopy(BASE_PACKS)
 for _, p in pairs{"metallurgic-science-pack", "electromagnetic-science-pack", "agricultural-science-pack"} do
   LATE_PACKS[#LATE_PACKS + 1] = {p, 1}  -- Space Age ist Pflicht
 end
+-- User 2026-12-06: „gegen Schluss teurer, ab Stufe 5 Hive-Wissenschaft“ → Menge wächst mit Stufe^1,6 (300 … ~12000),
+-- ab Stufe 6 zusätzlich Hive-Pakete (Einstellung nh-hive-science aus → data-final-fixes nimmt sie wieder heraus).
+local HIVE_PACKS = table.deepcopy(LATE_PACKS)
+HIVE_PACKS[#HIVE_PACKS + 1] = {"nh-hive-science-pack", 1}
 for level = 1, 10 do
   local prev = level > 1 and {"nh-shield-reboot-" .. (level - 1)} or {"nh-shield-generator"}
   data:extend{
     tech("nh-shield-reboot-" .. level, T.with(T.big(SHIELD), "speed"),
       {{type = "nothing", effect_description = {"nomad-hive.effect-shield-reboot", "1"}}}, prev,
-      300 * level, level > 5 and LATE_PACKS or nil)
+      math.floor(300 * level ^ 1.6 / 50 + 0.5) * 50, level > 5 and HIVE_PACKS or nil)
   }
 end
 

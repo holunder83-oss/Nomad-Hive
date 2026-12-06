@@ -105,6 +105,7 @@ local function undraw(l)
   l.draw = nil
 end
 
+local draw
 local function drop(id)
   local all, of = lines()
   local l = all[id]
@@ -114,6 +115,12 @@ local function drop(id)
     if of[u] == id then of[u] = nil end
   end
   all[id] = nil
+  -- Bündel: der Rest wird neu gezeichnet (die Zeichnung hängt am ersten noch stehenden Mitglied)
+  if l.bundle then
+    for _, m in pairs(all) do
+      if m.bundle == l.bundle then draw(m) break end
+    end
+  end
 end
 
 local function color_of(name, alpha)
@@ -199,16 +206,39 @@ local function planners(force)
   return out
 end
 
+-- Spieler, die automatische Linien ausgeblendet haben (User 2026-12-06, Screenshot voller Linien: „Checkbox
+-- ‚automatische Feuerlinien ausblenden‘ im Kampffenster“): Gefechtsleiste ps.hide_auto. Gilt für eigene Auto-Linien
+-- und die Linien der Gegner (rot „!“); gezogene Linien und die Warnung vor schweren Schüssen bleiben.
+local function hides(p)
+  local ps = storage.nh_battle_bar and storage.nh_battle_bar[p.index]
+  return ps and ps.hide_auto
+end
+local function hostile_viewers(force)
+  local out = {}
+  for _, p in pairs(force.connected_players) do
+    if not hides(p) then out[#out + 1] = p end
+  end
+  return out
+end
+
 local function apply_vis(l, cache)
-  -- nur die eigenen Auto-Linien (Auto-Zielen); gezogene Fokus-/Breitseiten-Linien und Hive-Linien bleiben im Kampf
-  -- immer sichtbar (User: „Breitseite und Fokus sind im Kampf immer zu sehen“)
-  if not l.auto or l.hostile then return end
+  -- eigene Auto-Linien (Auto-Zielen) nur im Planmodus; gezogene Fokus-/Breitseiten-Linien immer (User: „Breitseite
+  -- und Fokus sind im Kampf immer zu sehen“); Hive-Linien immer, außer für Spieler mit „ausblenden“
+  if not l.auto then return end
   local force = game.forces[l.show or l.force]
   if not force then return end
-  local list = cache and cache[force.index]
+  local ck = (l.hostile and "h" or "a") .. force.index
+  local list = cache and cache[ck]
   if not list then
-    list = planners(force)
-    if cache then cache[force.index] = list end
+    if l.hostile then
+      list = hostile_viewers(force)
+    else
+      list = {}
+      for _, p in pairs(planners(force)) do
+        if not hides(p) then list[#list + 1] = p end
+      end
+    end
+    if cache then cache[ck] = list end
   end
   for _, o in pairs(l.draw or {}) do
     if o.valid then
@@ -231,7 +261,79 @@ function lanes.visibility_tick()
   end
 end
 
-local function draw(l)
+-- Bündel (User 2026-12-06: „wenn mehr als 5 Arten Waffen in einer Feuerlinie sind, mach einen dicken Balken mit
+-- den Pfeilen, statt jede einzeln anzuzeigen“): Linien einer Ziehung mit mehr als BUNDLE_MAX Geschützarten liegen
+-- aufeinander (l.bundle = Kennung); gezeichnet wird ein dicker Balken mit Pfeilen und einer Reihe Symbole, am ersten
+-- noch stehenden Mitglied (kleinste id). Wirkung bleibt je Art (eigene Linie).
+local BUNDLE_MAX = 5
+local BUNDLE_ARROWS = 10
+local function draw_bundle(key)
+  local all = lines()
+  local members, lead = {}, nil
+  for id, m in pairs(all) do
+    if m.bundle == key then
+      undraw(m)
+      members[#members + 1] = m
+      if not lead or id < lead.id then lead = m end
+    end
+  end
+  if not lead then return end
+  table.sort(members, function(a, b) return a.name < b.name end)
+  local l = lead
+  local surface = game.surfaces[l.surface]
+  local force = game.forces[l.show or l.force]
+  if not (surface and force) then return end
+  local color = {r = 1, g = 0.85, b = 0.35, a = l.auto and 0.45 or 0.75}
+  local f, t, o = l.from, l.to, l.origin
+  local dx, dy = t.x - f.x, t.y - f.y
+  local len = math.max(0.01, math.sqrt(dx * dx + dy * dy))
+  local ux, uy = dx / len, dy / len
+  local forces = {force}
+  local out = {}
+  local function line(a, b, w)
+    out[#out + 1] = rendering.draw_line{color = color, width = w, from = a, to = b, surface = surface, forces = forces}
+  end
+  local function arrow(tip, vx, vy, size, w)
+    local hx, hy = tip.x - vx * size, tip.y - vy * size
+    local px, py = -vy * size * 0.6, vx * size * 0.6
+    line({hx + px, hy + py}, tip, w)
+    line({hx - px, hy - py}, tip, w)
+  end
+  line(f, t, 10)
+  if l.mode == "broadside" then
+    -- Pfeile quer von der Herkunftsseite, gleichmäßig über die Länge (nicht je Geschütz)
+    for i = 1, BUNDLE_ARROWS do
+      local p = {x = f.x + dx * (i - 0.5) / BUNDLE_ARROWS, y = f.y + dy * (i - 0.5) / BUNDLE_ARROWS}
+      line({x = p.x + o.x * 4, y = p.y + o.y * 4}, p, 4)
+      arrow(p, -o.x, -o.y, 1.4, 4)
+    end
+  elseif l.mode == "sweep" then
+    arrow(t, ux, uy, 2.2, 6)
+    arrow(f, -ux, -uy, 2.2, 6)
+  else
+    arrow(t, ux, uy, 2.6, 7)
+  end
+  -- Symbole aller Arten in einer Reihe quer zur Herkunftsseite, darunter die Gesamtzahl
+  local n = 0
+  for _, m in pairs(members) do n = n + count(m.turrets) end
+  local bx, by = f.x + o.x * 2.5, f.y + o.y * 2.5
+  local qx, qy = -o.y, o.x
+  for i, m in ipairs(members) do
+    local k = (i - (#members + 1) / 2) * 1.1
+    if prototypes.entity[m.name] then
+      out[#out + 1] = rendering.draw_sprite{sprite = "entity/" .. m.name, target = {bx + qx * k, by + qy * k},
+        surface = surface, forces = forces, x_scale = 0.5, y_scale = 0.5}
+    end
+  end
+  out[#out + 1] = rendering.draw_text{text = (l.auto and "A " or "") .. #members .. " × " .. n,
+    target = {bx + o.x * 1.4, by + o.y * 1.4 - 0.5}, surface = surface, forces = forces, color = color, scale = 1.5,
+    alignment = "center"}
+  l.draw = out
+  apply_vis(l)
+end
+
+draw = function(l)
+  if l.bundle then return draw_bundle(l.bundle) end
   undraw(l)
   local surface = game.surfaces[l.surface]
   local force = game.forces[l.show or l.force]
@@ -586,7 +688,8 @@ function lanes.save_template(own, enemy)
   local list = {}
   for _, l in pairs(storage.nh_plines or {}) do
     if l.own == own.index and l.enemy == enemy.index then
-      list[#list + 1] = {name = l.name, group = l.group, mode = l.mode, from = rel(l.from, b), to = rel(l.to, b)}
+      list[#list + 1] = {name = l.name, group = l.group, mode = l.mode, from = rel(l.from, b), to = rel(l.to, b),
+        bundle = l.bundle}
     end
   end
   if #list == 0 then return 0 end
@@ -605,6 +708,8 @@ function lanes.apply_template(own, enemy, box)
   if not (tpl and box and own.valid and enemy.valid) then return 0 end
   local n = 0
   local grouped = lanes.group_turrets(own)
+  -- Bündel kommen wieder als ein Aufruf (alle Arten zusammen → wieder ein Bündel)
+  local bundles, order = {}, {}
   for _, e in pairs(tpl) do
     local turrets = {}
     local pool = e.group and (grouped[e.group] or {})
@@ -616,9 +721,20 @@ function lanes.apply_template(own, enemy, box)
       end
     end
     if #turrets > 0 then
-      lanes.add(own.force, own, enemy, abs(e.from, box), abs(e.to, box), turrets, e.mode, nil, e.group)
-      n = n + 1
+      local key = e.bundle and ("b" .. e.bundle) or (#order + 1)
+      local b = bundles[key]
+      if not b then
+        b = {e = e, turrets = {}}
+        bundles[key] = b
+        order[#order + 1] = key
+      end
+      for _, t in pairs(turrets) do b.turrets[#b.turrets + 1] = t end
     end
+  end
+  for _, key in ipairs(order) do
+    local b = bundles[key]
+    lanes.add(own.force, own, enemy, abs(b.e.from, box), abs(b.e.to, box), b.turrets, b.e.mode, nil, b.e.group)
+    n = n + 1
   end
   return n
 end
@@ -662,9 +778,11 @@ function lanes.add(force, own, enemy, from, to, turrets, mode, auto, group)
   table.sort(order)
   local all, of = lines()
   local n = 0
+  -- Mehr als BUNDLE_MAX Arten: ein Bündel (dicker Balken statt vieler Linien), ohne Versatz
+  local bundle = not g and mode ~= "zone" and #order > BUNDLE_MAX and ((storage.nh_pline_next or 0) + 1) or nil
   for i, name in ipairs(order) do
     -- Versatz quer zur Linie: 0, +0,8, −0,8, +1,6 …
-    local k = mode == "zone" and 0 or (i % 2 == 0 and 1 or -1) * math.floor(i / 2) * 0.8
+    local k = (mode == "zone" or bundle) and 0 or (i % 2 == 0 and 1 or -1) * math.floor(i / 2) * 0.8
     local dx, dy = to2.x - from.x, to2.y - from.y
     local len = math.max(0.01, math.sqrt(dx * dx + dy * dy))
     local px, py = -dy / len * k, dx / len * k
@@ -672,7 +790,8 @@ function lanes.add(force, own, enemy, from, to, turrets, mode, auto, group)
     local id = storage.nh_pline_next
     local l = {force = force.name, own = own.index, enemy = enemy.index, surface = enemy.surface.index,
       from = {x = from.x + px, y = from.y + py}, to = {x = to2.x + px, y = to2.y + py}, origin = origin,
-      mode = mode, name = name, auto = auto or nil, turrets = {}, slot_i = mode == "zone" and (i - 1) or nil}
+      mode = mode, name = name, auto = auto or nil, turrets = {}, slot_i = mode == "zone" and (i - 1) or nil,
+      id = id, bundle = bundle}
     if g then
       l.group, l.label, l.kinds = g.id, g.label, {}
       for _, t in pairs(groups[name]) do l.kinds[t.name] = true end

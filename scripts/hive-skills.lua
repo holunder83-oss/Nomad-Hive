@@ -6,6 +6,8 @@
 -- Die Werte lesen shields, combat, threat, hive-growth und hive-sites über skills.value(id).
 
 local config = require("scripts.config")
+local loottab = require("scripts.loot-tab")
+local menace = require("scripts.menace")
 
 local skills = {}
 
@@ -41,6 +43,56 @@ end
 function skills.level(id)
   local s = storage.nh_skills
   return s and s.levels[id] or 0
+end
+
+-- Verdeckter Baum (User, 2026-12-05: „den Hive-Skilltree verdecken“): Jede Force sieht einen Knoten erst, wenn sie
+-- ihn mit Hive-Daten entschlüsselt hat (Hive-Fenster, Reiter Hive; config.HIVE_SKILLS.decode). Bis dahin meldet
+-- der Chat nur, dass sich die Hive entwickelt hat, nicht was.
+function skills.known(force, id)
+  local k = storage.nh_skill_known
+  return k and k[force.index] and k[force.index][id] or false
+end
+
+-- Hive-Daten (jede Qualität) aus Inventar des Spielers, dem Hub, auf dem er steht, und dem Beute-Lager.
+local function take_data(player, count)
+  local invs = {}
+  local main = player.get_main_inventory()
+  if main then invs[#invs + 1] = main end
+  local p = player.surface.platform
+  if p and p.hub and p.hub.valid and p.force == player.force then
+    invs[#invs + 1] = p.hub.get_inventory(defines.inventory.hub_main)
+  end
+  local have = 0
+  for _, inv in pairs(invs) do
+    for _, it in pairs(inv.get_contents()) do
+      if it.name == "nh-hive-data" then have = have + it.count end
+    end
+  end
+  local stored = loottab.count(player.force, "nh-hive-data")
+  have = have + stored
+  if have < count then return false, have end
+  local left = count - loottab.take(player.force, "nh-hive-data", math.min(count, stored))
+  for _, inv in pairs(invs) do
+    for _, it in pairs(inv.get_contents()) do
+      if left > 0 and it.name == "nh-hive-data" then
+        left = left - inv.remove{name = "nh-hive-data", quality = it.quality, count = math.min(left, it.count)}
+      end
+    end
+  end
+  return true, have
+end
+
+-- Knoten `id` für die Force des Spielers entschlüsseln. Gibt "ok", "known" oder "no-data" (+ Anzahl) zurück.
+function skills.decode(player, id)
+  if not BY_ID[id] then return "unknown" end
+  if skills.known(player.force, id) then return "known" end
+  local cost = config.HIVE_SKILLS.decode
+  local ok, have = take_data(player, cost)
+  if not ok then return "no-data", have end
+  storage.nh_skill_known = storage.nh_skill_known or {}
+  storage.nh_skill_known[player.force.index] = storage.nh_skill_known[player.force.index] or {}
+  storage.nh_skill_known[player.force.index][id] = true
+  return "ok"
 end
 
 -- Wirkung eines Knotens: Stufe × per (0, solange die Einstellung aus ist).
@@ -112,7 +164,7 @@ end
 local function schedule(s, first)
   local cfg = config.HIVE_SKILLS
   local r = first and cfg.first or cfg.every
-  s.next_at = game.tick + config.often(config.ticks(math.random(r[1], r[2]) * 3600))
+  s.next_at = game.tick + config.often(config.ticks(math.floor(math.random(r[1], r[2]) * 3600 * menace.skill_mult())))
 end
 
 -- Eine Stufe entwickeln (Knoten `id` oder zufällig). Gibt den Knoten zurück oder nil.
@@ -145,7 +197,11 @@ function skills.learn(id)
   while #s.log > 10 do table.remove(s.log) end
   if n.id == "ground" then apply_ground() end
   for _, force in pairs(targets()) do
-    config.tell(force, {"nomad-hive.hive-skill-learned", n.icon, skills.name_text(n, lv), effect_text(n, lv)})
+    if skills.known(force, n.id) then
+      config.tell(force, {"nomad-hive.hive-skill-learned", n.icon, skills.name_text(n, lv), effect_text(n, lv)})
+    else
+      config.tell(force, {"nomad-hive.hive-skill-learned-hidden"})
+    end
     force.play_sound{path = "utility/research_completed"}
   end
   return n

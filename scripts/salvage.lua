@@ -8,8 +8,10 @@
 -- wieder aufgebaute Gebäude geben nichts mehr (sonst ließe sich ein Platz endlos abernten): gemerkt wird jede Stelle,
 -- an der schon etwas geborgen wurde. Beim Löschen eines Hive-Orts fliegen übrige Kisten mit der Bodenbeute heim.
 
+local lootpool = require("scripts.loot-pool")
 local config = require("scripts.config")
 local progress = require("scripts.progress")
+local loottab = require("scripts.loot-tab")
 
 local salvage = {}
 
@@ -42,13 +44,15 @@ local function parts_of(item, quality, share)
   if not recipe then return nil end
   local out = {}
   for _, ing in pairs(recipe.ingredients) do
-    if ing.type == "item" and prototypes.item[ing.name] then
+    -- Schrott (Platten, Zahnräder, Kabel …) gibt es nicht (User 2026-12-06), dafür Bergungsgut, wenn sonst nichts
+    if ing.type == "item" and prototypes.item[ing.name] and lootpool.good(prototypes.item[ing.name]) then
       local x = ing.amount * (share[1] + math.random() * (share[2] - share[1]))
       local n = math.floor(x)
       if math.random() < x - n then n = n + 1 end
       if n > 0 then out[#out + 1] = {name = ing.name, count = n, quality = quality} end
     end
   end
+  if #out == 0 and #recipe.ingredients > 0 and math.random() < 0.5 then out[1] = {name = "nh-ship-salvage", count = 1} end
   return out
 end
 
@@ -150,6 +154,8 @@ function salvage.on_died(event, is_target_force)
   local items = salvage.yield(e, {keep = c.keep, share = c.share, contents = c.contents, wear = false,
     hive_weapon = c.hive_weapon, tier = progress.tier(killer)})
   if #items == 0 then return end
+  -- Beute-Lager an: direkt hinein (User 2026-12-06), sonst Bergungskiste
+  if loottab.drop(killer, surface, e.position, items) then return end
   put_in_crate(surface, e.position, items)
 end
 

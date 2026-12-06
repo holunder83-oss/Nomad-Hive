@@ -136,10 +136,13 @@ for car_name, car in pairs(data.raw.car) do
     recolor(u.run_animation)
     recolor(u.attack_parameters.animation)
     for _, i in pairs(u.icons or {}) do i.tint = BLUE end
+    local own_icons = require("prototypes.vehicle-icons").for_car(car_name, BLUE)
+    if own_icons then u.icons, u.icon = table.deepcopy(own_icons), nil end
     protos[#protos + 1] = u
 
     local icons = car.icons and table.deepcopy(car.icons) or {{icon = car.icon, icon_size = car.icon_size or 64}}
     for _, i in pairs(icons) do i.tint = BLUE end
+    icons = own_icons or icons
     protos[#protos + 1] = {
       type = "item",
       name = name,

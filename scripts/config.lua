@@ -25,7 +25,7 @@ local config = {
       boarding = {every = 25 * 60, drones = 2, soldiers = 1},
       -- Anteil der Salven, die jedes Hive-Geschuetz abgibt (Startkampf soll schaffbar sein).
       fire_rate = 0.4,
-      loot = {{name = "nh-hive-core", count = 2}, {name = "steel-plate", count = 50}}
+      loot = {{name = "nh-hive-core", count = 2}, {name = "nh-ship-salvage", count = 2}}
     },
     -- Pluenderer (mittel): 6 Gatlings, 1 Raketenturm, Hangar.
     raider = {
@@ -38,7 +38,7 @@ local config = {
       hangars = {{name = "nh-hangar", u = 9, v = 9}},
       boarding = {every = 25 * 60, drones = 3, soldiers = 2},
       fire_rate = 0.7,
-      loot = {{name = "nh-hive-core", count = 6}, {name = "steel-plate", count = 100}, {name = "rocket", count = 20}}
+      loot = {{name = "nh-hive-core", count = 6}, {name = "nh-ship-salvage", count = 3}, {name = "rocket", count = 20}}
     },
     -- Kriegsschiff (schwer): Gatlings, Raketen, Moerser, Railgun, zwei Hangars.
     warship = {
@@ -55,7 +55,7 @@ local config = {
       hangars = {{name = "nh-hangar", u = 9, v = -6}, {name = "nh-hangar", u = 9, v = 6}},
       boarding = {every = 20 * 60, drones = 5, soldiers = 3},
       fire_rate = 1,
-      loot = {{name = "nh-hive-core", count = 20}, {name = "processing-unit", count = 50}, {name = "steel-plate", count = 200}}
+      loot = {{name = "nh-hive-core", count = 20}, {name = "processing-unit", count = 50}, {name = "nh-ship-salvage", count = 5}}
     },
     -- Mauerbrecher: 2 Moerser gegen eingemauerte Schiffe, 2 Gatlings.
     breaker = {
@@ -89,6 +89,9 @@ local config = {
     ["planet-discovery-vulcanus"] = {tier = 1, prep = 5},
     ["planet-discovery-fulgora"] = {tier = 1, prep = 5},
     ["planet-discovery-gleba"] = {tier = 1, prep = 5},
+    -- Nauvis (User 2026-12-06: „sonst ist man von Anfang an quasi in Stufe 4“): sanfter Einstieg vor dem All
+    ["advanced-oil-processing"] = {tier = 1, prep = 5},
+    ["rocket-silo"] = {tier = 2, prep = 20},
     -- Giesserei: einfacher Kampf (User), bleibt leicht
     ["foundry"] = {tier = 1, prep = 10, fixed = true},
     -- mittel, 20 min
@@ -131,6 +134,10 @@ local config = {
   -- Waffen-Rollen (scripts/combat.lua): Punktabwehr je Gatling (Chance, höchstens), Flak je Schrot-Turm gegen
   -- Enterdrohnen (Enterkapseln × flak_pods), Kanonen-Durchschlag (Schaden, Reichweite hinter dem Ziel),
   -- Raketen-Fläche (prototypes/projectiles.lua), Plasma zieht plasma_shield-mal so viel Schildenergie ab.
+  -- Enterkapseln der Gegner (User 2026-12-06: „Landen die Gegner auch in Landekapseln? Sollen außerhalb des Schiffs
+  -- landen, außer Late-Game-Gegner“): per Einheiten je Kapsel, Landung am Rand des Schiffs (edge Felder bis zum
+  -- leeren Raum, Seite zum Angreifer); ab Fortschritt deep_tier des Opfers überall (auch am Hub).
+  ENEMY_POD = {per = 4, edge = 3, deep_tier = 6},
   WEAPONS = {pd_per = 0.06, pd_max = 0.5, flak_per = 0.12, flak_max = 0.7, flak_pods = 0.5,
     pierce_damage = 400, pierce_reach = 4, plasma_shield = 3,
     -- Scharfschütze (Takt, Schaden Stufe 1; +50 % je Stufe), Artillerie (Takt, Streuung, Tempo der Granate),
@@ -140,7 +147,13 @@ local config = {
     beam_hits = 6, beam_gap = 20, beam_damage = 45, beam_hub = 2,
     thermal_damage = 120, burn_ticks = 5, burn_radius = 2.5, burn_damage = 25,
     -- Puls-Laser: Schüsse je Salve, Abstand (Ticks); Schaden je Schuss in prototypes/projectiles.lua (nh-pulse-bolt 50)
-    pulse_shots = 3, pulse_gap = 6},
+    pulse_shots = 3, pulse_gap = 6,
+    -- Raketensalve (User 2026-12-06: „bei Raketen soll man merken, dass Raketen da sind“): Raketen je Turm und Salve
+    -- (je mit 1/burst des Salvenschadens, prototypes/projectiles.lua nh-burst-*), Abstand in Ticks
+    rocket_burst = 4, rocket_gap = 6,
+    -- Flammenwerfer (Feuerschiffe, „viel Feuer“): Treffer im Umkreis, Brände (Anzahl, Sekunden Nachbrennen),
+    -- Flüssigkeit je Salve (Spieler), Abstand des Bodenfeuers
+    flame_damage = 70, flame_radius = 3, flame_fires = 5, flame_burn = 6, flame_fluid = 20},
   MISS_DISTANCE = {4, 10},
   -- Munition -> Geschoss und Anzahl pro Salve.
   AMMO_SHOTS = {
@@ -166,7 +179,7 @@ local config = {
   RAIL_DAMAGE = 1200,
   -- Abklingzeit je Munitionsart (Ticks) für beide Seiten (User, 2026-12-02). Salve = Takt / FIRE_TICKS Magazine,
   -- damit die Feuerkraft gleich bleibt. Laser/Mörser/Railgun: LASER_/MORTAR_/RAIL_EVERY.
-  COOLDOWN = {bullet = 180, ["shotgun-shell"] = 180, rocket = 240, ["cannon-shell"] = 240, default = 180},
+  COOLDOWN = {bullet = 180, ["shotgun-shell"] = 180, rocket = 240, ["cannon-shell"] = 240, flame = 180, default = 180},
   -- Forschung, die das automatische Feuern der Spieler-Schiffe freischaltet (vorher nur per Klick in der Leiste).
   AUTO_TECH = "nh-auto-targeting",
   -- Tempo des Schiffskampfs: alle Abklingzeiten × COMBAT_PACE bei gleicher Salvengröße (2 = Kämpfe doppelt so lang).
@@ -202,6 +215,8 @@ local config = {
   SHIELD_OVERLOAD = {limit = 0.6, cool = 0.12, down = 15,  -- Ausfallzeit in s; Forschung nh-shield-reboot-1..10 je −down_step bis down_min
     -- (User, 2026-12-05: „am Anfang 15 s, am Schluss 5 s, 10 Upgrade-Forschungen“). Hive: 3 Stufen je Schildregeneration.
     down_step = 1, down_min = 5, down_levels = 10,
+    -- Qualität des Generators (User 2026-12-06): je Stufe Grenze × (1 + quality_limit), Ausfall −1 s bis quality_min
+    quality_limit = 0.1, quality_min = 3,
     -- Viele Generatoren (User, 2026-12-05: „je mehr Generatoren, desto weniger Kurzschluss-Schaden verträgt der
     -- einzelne“): Grenze × ref / Anzahl auf dem Schiff (bis ref volle Grenze), höchstens bis min_factor herunter.
     -- Forschung „Schildverbund“ (nh-shield-grid-1..3) bzw. Hive-Entwicklung „Schildverbund“ (User: „erhöhbar mit
@@ -222,6 +237,13 @@ local config = {
   -- Fraktions-Brut (combat.brood): alle `every` Ticks landen bis zu `wave` Einheiten auf dem Gegner-Schiff,
   -- `per_nest` je lebendem Nest/Fabrik des Fraktions-Schiffs (dazu, was an dessen Deck schon gespawnt ist).
   FACTION_BROOD = {every = 10 * 60, wave = 12, per_nest = 2},
+  -- Bedrohung (scripts/menace.lua, User 2026-12-06): Punkte aus Trigger-Forschungen (je `trigger`) und verbrauchten
+  -- Hive-Paketen (je `packs` einer), Stufe 0..max. Wirkung je `*_every` Stufen eine Stufe mehr:
+  -- Hive-Angriffe +1 Schiffsklasse, Hive-Orte +1 Stärke, ERM-Stufe +1, Einheiten-Band +1, Brut je Nest +1,
+  -- Festung eine Missions-Stufe früher; Entwicklung skill_speed schneller je Stufe, Welle +wave_per, ERM-Geschütze
+  -- +gun_power Feuerkraft je Stufe.
+  MENACE = {trigger = 0.5, packs = 500, max = 12, hive_tier_every = 3, skill_speed = 0.04, site_every = 4,
+    erm_level_every = 3, band_every = 4, brood_every = 4, wave_per = 1, gun_power = 0.06, fortress_every = 4},
   -- Qualität bei Fraktions-Gebäuden (hive-ships.build): Chance je Geschütz/Nest = base + per_tier × Stufe (0–8),
   -- Qualität dann wie bei Hive-Waffen (config.hive_weapon_quality) – auf Stufe 8 etwa jedes dritte.
   FACTION_QUALITY = {base = 0.04, per_tier = 0.035},
@@ -260,9 +282,15 @@ local config = {
   -- Schwere Hive-Schüsse (Railgun, Kanone, Mörser) kündigen sich warn Sekunden vorher mit einer blinkenden roten
   -- Linie an (User: Vorschlag 3 „Ankündigen, dann reagieren“).
   HEAVY_WARN = 4,
+  -- Deckkraft der Schildblasen im Kampf (0–1; User 2026-12-06: „durchsichtiger, man erkennt darunter wenig“)
+  SHIELD_BUBBLE_ALPHA = 0.3,
+  -- Schildbrecher (User 2026-12-06: „Tesla großer, Laser kleiner Bonus gegen Schilde, vielleicht noch mehr Waffen“):
+  -- je Schadensart zieht ein Schadenspunkt so viel-mal Schildenergie ab. Plasma = WEAPONS.plasma_shield.
+  SHIELD_BREAK = {["nh-plasma"] = 3, electric = 2.5, laser = 1.4, fire = 1.2},
   -- Hive-Entwicklung (scripts/hive-skills.lua): erste Stufe nach `first`, dann alle `every` Minuten (Häufigkeit und
   -- Zeitraffer gelten); jedes verlorene Hive-Schiff bringt die nächste `defeat` Minuten näher. 27 Stufen ≈ 30 h.
-  HIVE_SKILLS = {first = {45, 75}, every = {55, 85}, defeat = 8},
+  -- decode: Hive-Daten je Knoten, um ihn im Hive-Fenster sichtbar zu machen (Baum ist sonst verdeckt)
+  HIVE_SKILLS = {first = {45, 75}, every = {55, 85}, defeat = 8, decode = 5},
   -- Zielwerkzeug: Raketen/Kanonen nehmen markierte Ziele immer zuerst, Streufeuer zu diesem Anteil.
   AIM_SPRAY = 0.3,
 
@@ -300,7 +328,12 @@ local config = {
   ALLIES = {capacity = 25, capacity_step = 5, airport = 1, airport_step = 4, airport_levels = 6, per_force = 300, guard = 80, home_radius = 12, recall = 150,
     -- Ausfall beim Entern (scripts/allies.lua): Feind-Einheit bis `range` Felder → Besatzung steigt aus; `calm` s
     -- ohne Feind → wieder einsteigen.
-    sortie = {range = 80, calm = 5}},
+    sortie = {range = 80, calm = 5},
+    -- Enterkapseln (User 2026-12-06): je Schiff count Abwurfstationen (+count_step je Stufe nh-ally-pod-count-n, bis 6),
+    -- jede startet eine Kapsel und lädt cooldown s nach; Ladeplätze je Kapsel load (+load_step je nh-ally-pod-load-n);
+    -- Platzbedarf je Truppenart (weight, sonst 1). Flugzeuge dürfen mit (nur beim Entern).
+    pod = {count = 1, count_step = 1, count_levels = 5, cooldown = 60, load = 10, load_step = 5, load_levels = 5,
+      weight = {vehicle = 4, air = 5}}},
   -- Munition eigener Flugzeuge (User, 2026-12-04: „begrenzte Munition, zurück zum Nachladen“): MG-Schuss und Zweitwaffe
   -- je Kategorie; leer → zurück zum Flughafen, dort je Sekunde `mg_per_second` Magazine (10 Schuss) und
   -- `sec_per_second` Zweitwaffen-Munition aus dem Eingang des Flughafens.
@@ -375,7 +408,7 @@ local config = {
     trigger_techs = {"military", "automation-2", "logistics-2", "oil-processing", "military-2", "advanced-circuit",
       "electric-energy-distribution-1", "military-3", "space-platform", "rocket-silo"},
     pods = {1, 2}, pods_per_tier = 0.5, units_per_tier = 0.3,
-    min_buildings = 20, loot_kinds = {1, 2}, building_max = 4, stack_part = 0.25, theme_loot = 0.7,
+    min_buildings = 20, loot_kinds = {2, 3}, building_max = 6, stack_part = 0.25, theme_loot = 0.7,
     quality = {{"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}},
   -- infantry = Hive-Soldaten, drones = Hive-Drohnen, vehicles = Fahrzeuge im Stil `style` (scripts/hive-vehicles.lua:
   -- leicht, panzer, flammen, droiden = Robot Army). Fehlt der Stil (Mod nicht da), fällt das Thema aus.
@@ -478,7 +511,9 @@ local config = {
   HIVE_WEAPON_QUALITY = {{"normal", 60, -6}, {"uncommon", 25, 0}, {"rare", 8, 2}, {"epic", 3, 2}, {"legendary", 1, 1.2}},
   HIVE_WEAPON_BOSS = 3,
   -- Beute-Lager (scripts/loot-tab.lua): diese Sorten fliegen weiter direkt in den Hub (Automatik, Hive-Wissenschaft).
-  LOOT_TAB = {direct = {["nh-hive-core"] = true, ["nh-hive-data"] = true}},
+  -- Alle Beute geht ins Lager (User 2026-12-06: „alles, was Beute ist“), auch Hive-Kerne/-Daten; Händler und
+  -- Entschlüsseln zahlen auch aus dem Lager. `direct`: Sorten, die trotzdem in den Hub gehen (leer).
+  LOOT_TAB = {direct = {}},
   -- Bergung am Boden (scripts/salvage.lua, User 2026-12-05): zerstörte Hive-Gebäude auf Planeten lassen mit `chance`
   -- eine Bergungskiste liegen: Gebäude selbst mit `keep`, sonst `share` der Bauteile; Inhalt nur wenn `contents`.
   -- Kisten im Umkreis `merge` werden zusammengelegt.
@@ -542,8 +577,34 @@ local config = {
   -- Schiffen gap (Felder, eher groß), mindestens min_gap.
   FLEET = {size = {{1, 40}, {2, 25}, {3, 17}, {4, 11}, {5, 7}}, heavy_class = 4, heavy_extra = {0, 2},
     boss_extra = {2, 4}, mission_extra = {0, 2}, escort_below = 2, gap = {10, 70}, min_gap = 6},
+  -- Raumstationen (scripts/fleet.lua spawn_station, User 2026-12-06): statt der Wachstation über Müttern (groß),
+  -- Kolonien (klein/mittel) und Missionen ab Stufe mission_from (klein, ab mission_medium mittel).
+  STATION = {mother = {"large"}, colony = {"small", "medium"}, mission_from = 5, mission = {"small"},
+    mission_medium = 7,
+    -- ERM-Festungen (Fraktions-Missionen, Orbit-Phase): ab fortress_from klein, ab mission_medium mittel, ab
+    -- fortress_large groß
+    fortress_from = 5, fortress_large = 8},
   -- Hive-Schwarm (scripts/swarm.lua, Stufe 5): Frist in Stunden (Einstellung nh-swarm-hours), Warnungen (min vorher),
   -- Vorwarnung beim Rufen (s), Einheiten, Abstand zu den Zielen, Angriffsdauer (s), Wartezeit aufs Abheben (s).
+  -- Assimilierte Hive-Truppen (scripts/hive-troops.lua): Anteil eigener Einheiten, Chance auf die höchste Stufe
+  -- Beute-Pool (scripts/loot-pool.lua, User 2026-12-06: „kein Schrott, mehr Gebäude“): Mindest-Rohwert für Gebäude
+  -- und sonstige Waren, Anteil Gebäude je Wurf, Stückzahl Gebäude, ausdrücklich ausgeschlossene Sorten.
+  -- Rohstoffe, Zwischenprodukte und Munition dürfen wieder (User 2026-12-06, mit dem Beute-Lager gut zu sortieren):
+  -- min_item 0; Schrott bleiben nur billige Gebäude, alte Handwaffen/Rüstung (junk), Böden, Verderbliches.
+  LOOT_POOL = {min_building = 20, min_item = 0, building_share = 0.5, building_count = {2, 6},
+    barrel_share = 0.15, barrel_count = {20, 100},  -- gefüllte Fässer (User 2026-12-06)
+    -- weniger als min_kinds Sorten (Spielbeginn) → dazu diese Start-Ware
+    min_kinds = 8, starter = {"assembling-machine-1", "electric-mining-drill", "lab", "gun-turret", "radar",
+      "steam-engine", "medium-electric-pole", "fast-inserter", "long-handed-inserter", "splitter", "stone-wall",
+      "piercing-rounds-magazine", "steel-plate", "electronic-circuit", "automation-science-pack"},
+    junk = {["pistol"] = true, ["light-armor"] = true, ["shotgun"] = true, ["landfill"] = true, ["raw-fish"] = true,
+      ["iron-chest"] = true, ["wooden-chest"] = true, ["stone-furnace"] = true, ["burner-mining-drill"] = true,
+      ["burner-inserter"] = true, ["small-electric-pole"] = true, ["pipe"] = true, ["pipe-to-ground"] = true,
+      ["transport-belt"] = true, ["inserter"] = true, ["boiler"] = true, ["offshore-pump"] = true,
+      ["empty-barrel"] = true, ["barrel"] = true, ["rail"] = true}},
+  -- Sammel-Reparatur (scripts/mass-repair.lua): Gebäude zugleich je Forschungsstufe, Lebenspunkte je Sekunde
+  MASS_REPAIR = {count = {3, 6, 12}, heal = 60},
+  HIVE_TROOPS = {own = 0.2, top_band = 0.8},
   SWARM = {after = 10, warn = {60, 10, 1}, call_delay = {30, 60}, units = 30, ring = {20, 40}, duration = 25,
     evac_wait = 12},
   -- Funde auf Plätzen (scripts/finds.lua, Stufe 4): Anzahl je Mission, Abstand hinter der Sperrzone (margin + bis
@@ -778,7 +839,7 @@ if ok and type(sw) == "table" then
         blueprint = ship.bp_string,
         hangars = {{name = "nh-hangar"}},
         boarding = {every = 20 * 60, drones = 3, soldiers = 2},
-        loot = {{name = "nh-hive-core", count = 4}, {name = "steel-plate", count = 100}}
+        loot = {{name = "nh-hive-core", count = 4}, {name = "nh-ship-salvage", count = 3}}
       }
     end
   end

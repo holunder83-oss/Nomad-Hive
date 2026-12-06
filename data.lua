@@ -17,3 +17,6 @@ require("prototypes.ship-status")
 require("prototypes.tips")
 require("prototypes.landing-site")
 require("prototypes.fleet")
+require("prototypes.pod-station")  -- Kapsel-Abwurfstation
+require("prototypes.drop-pod")  -- Bilder der eigenen Landekapsel (scripts/drop-pods.lua)
+require("prototypes.mass-repair")  -- Sammel-Reparatur auf Schiffen (scripts/mass-repair.lua)

@@ -85,8 +85,10 @@ function shields.overload_limit(g)
   local ref, floor = o.ref + o.grid_ref * lv, math.min(1, o.min_factor + o.grid_min * lv)
   local share = math.max(floor, math.min(1, ref / math.max(1, gen_count(g.entity.surface))))
   local limit = (g.entity.name == CORE and CORE_OVERLOAD or o.limit) * share
-  if g.entity.force.name == config.FORCE then limit = math.min(0.95, limit + skills.overload_add()) end
-  return limit
+  -- Qualität (User 2026-12-06: „mehr als nur Leben“): je Stufe +10 % Überlast-Grenze
+  limit = limit * (1 + o.quality_limit * qlevel(g.entity))
+  if g.entity.force.name == config.FORCE then limit = limit + skills.overload_add() end
+  return math.min(0.95, limit)
 end
 
 -- Generatoren einer Flaeche (alle 10 s neu gesucht, Speicher bleibt pro Generator erhalten).
@@ -227,6 +229,17 @@ local function cover(surface, force, position)
   return best
 end
 
+-- Schildbrecher (config.SHIELD_BREAK): Schadensart eines Kampf-Geschosses aus seinem Namen, Faktor je Art.
+local function proj_type(name)
+  if name:find("plasma") then return "nh-plasma" end
+  if name:find("tesla") then return "electric" end
+  if name:find("laser") or name:find("pulse") then return "laser" end
+  if name:find("thermal") or name:find("flame") then return "fire" end
+end
+function shields.break_mult(dtype)
+  return dtype and config.SHIELD_BREAK[dtype] or 1
+end
+
 -- `amount` Schaden am Ort abfangen; gibt den Rest zurueck.
 -- `mult`: Schildkosten je Schadenspunkt × mult (Plasma = Schildbrecher).
 local function overcharged(g) return (g.over_until or 0) > game.tick end
@@ -243,7 +256,7 @@ local function hit_fx(surface, g, at)
     local c = shields.tint_of(g)
     rendering.draw_animation{animation = "nh-shield-ripple", surface = surface, target = at,
       animation_frame = 0, animation_speed = 0.5, time_to_live = 24, sprite_width = 3.5, sprite_height = 3.5,
-      render_layer = "air-object", tint = {r = c.r, g = c.g, b = c.b, a = 1}}
+      render_layer = "air-object", tint = {r = c.r * 1.6, g = c.g * 1.6, b = c.b * 1.6, a = 0.7}}
   end
 end
 
@@ -322,7 +335,7 @@ function shields.intercept(surface, attacker, from, to, projectile, share, speed
   if not amount then return nil end
   amount = amount * (share or 1)
   local to_p = {x = to.x or to[1], y = to.y or to[2]}
-  local mult = projectile:find("plasma") and config.WEAPONS.plasma_shield or 1
+  local mult = shields.break_mult(proj_type(projectile))
   -- Bugfix (User, 2026-12-05: „Schüsse fliegen durchs Schild, sobald es einmal down war“): vorher zählte nur der
   -- Schild über dem ZIELPUNKT. Lag der daneben (Streuung, Linienschüsse, die weiterfliegen, Lücken nach einem
   -- Ausfall), flog das Geschoss durch alle Blasen bis ans Gebäude. Jetzt: die erste aktive Blase, die die Flugbahn
@@ -355,9 +368,9 @@ function shields.intercept(surface, attacker, from, to, projectile, share, speed
 end
 
 -- Skript-Schaden (Railgun, Moerser) vorher vom Schild abziehen lassen.
-function shields.absorb_at(entity, amount)
+function shields.absorb_at(entity, amount, dtype)
   if not entity.surface.platform then return amount end
-  return take(entity.surface, entity.force, entity.position, amount)
+  return take(entity.surface, entity.force, entity.position, amount, shields.break_mult(dtype))
 end
 
 -- Schaden direkt zufuegen, ohne dass on_damaged ihn noch einmal abfaengt.
@@ -376,7 +389,7 @@ function shields.on_damaged(event, in_fight)
   local platform = entity.surface.platform
   if not (platform and in_fight(platform)) then return end
   local amount = event.final_damage_amount
-  local mult = event.damage_type and event.damage_type.name == "nh-plasma" and config.WEAPONS.plasma_shield or 1
+  local mult = shields.break_mult(event.damage_type and event.damage_type.name)
   if event.final_health <= 0 then
     -- Tödlicher Treffer (vorher ging er ganz am Schild vorbei): Die Lebenspunkte vor dem Treffer kennt man nicht
     -- (der Schaden wird nicht gekappt). Fängt der Schild den ganzen Treffer, überlebt das Gebäude mit höchstens
@@ -394,6 +407,16 @@ end
 
 -- Zustand fuer das Kampf-Fenster: Schiffsakku (J), Speicher aller Generatoren, aktive/ausgefallene.
 -- Einzelne Generatoren für die Schild-Anzeige: Speicher, Obergrenze, ausgefallen, Strom, Position.
+-- Nur zählen (Gefechtsleiste): bereit / ausgefallen, ohne Liste und Sortierung
+function shields.gen_counts(platform)
+  local up, down = 0, 0
+  if not (platform and platform.valid) then return 0, 0 end
+  for _, g in pairs(generators(platform.surface)) do
+    if g.failed or not powered(g) or g.buf <= 0 then down = down + 1 else up = up + 1 end
+  end
+  return up, down
+end
+
 function shields.generator_list(platform)
   local out = {}
   if not (platform and platform.valid) then return out end
@@ -448,9 +471,11 @@ local function bubble_tint(ok, frac)
     local a = 0.18  -- vormultipliert: Farbe × Alpha, sonst bleibt die Blase gleich hell
     return {r = EMPTY.r * a, g = EMPTY.g * a, b = EMPTY.b * a, a = a}
   end
+  -- Durchsichtiger (User 2026-12-06: „schwer, darunter was zu erkennen“): vormultipliert mit config.SHIELD_BUBBLE_ALPHA
   local t = math.max(0, math.min(1, frac or 1))
-  return {r = EMPTY.r + (FULL.r - EMPTY.r) * t, g = EMPTY.g + (FULL.g - EMPTY.g) * t,
-    b = EMPTY.b + (FULL.b - EMPTY.b) * t, a = 0.8}
+  local a = config.SHIELD_BUBBLE_ALPHA or 0.3
+  return {r = (EMPTY.r + (FULL.r - EMPTY.r) * t) * a, g = (EMPTY.g + (FULL.g - EMPTY.g) * t) * a,
+    b = (EMPTY.b + (FULL.b - EMPTY.b) * t) * a, a = a}
 end
 local function fill(g)
   local cap = shields.gen_capacity(g)
@@ -459,7 +484,7 @@ end
 function shields.tint_of(g) return bubble_tint(true, fill(g)) end
 
 -- ===== Schilde überladen (config.SHIELD_OVERCHARGE) =====
-local OVER_TINT = {r = 0.85, g = 1, b = 1, a = 0.95}
+local OVER_TINT = {r = 0.85 * 0.6, g = 0.6, b = 0.6, a = 0.6}  -- vormultipliert, heller als normal
 
 -- Wie lange (s) der Generator `g` noch nicht wieder überladen werden kann (0 = bereit).
 function shields.overcharge_wait(g)
@@ -515,7 +540,10 @@ end
 
 -- Überlast: Schild bricht für shields.down_time Sekunden zusammen, der Speicher bleibt.
 function shields.overload(surface, g, force)
+  -- Qualität: je Stufe 1 s kürzer (bis SHIELD_OVERLOAD.quality_min)
   local down = shields.down_time(g.entity.force)
+  local q = qlevel(g.entity)
+  if q > 0 then down = math.max(math.min(down, config.SHIELD_OVERLOAD.quality_min), down - q) end
   g.failed = true
   g.down_until = game.tick + down * 60
   g.heat = 0

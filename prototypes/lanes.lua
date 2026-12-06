@@ -50,3 +50,11 @@ data:extend{
   tool("nh-overcharge-tool", {{icon = "__base__/graphics/icons/energy-shield-mk2-equipment.png", icon_size = 64,
     tint = {r = 0.7, g = 1, b = 1}}}, {r = 0.5, g = 1, b = 1}, "overcharge")
 }
+
+-- Enterkapsel (User 2026-12-06: „wie die Feuerlinien auch Enterkapseln“): Kapsel in der Gefechtsleiste wählen, dann
+-- auf dem Feindschiff anklicken, wo sie landet (scripts/battle-bar.lua, scripts/pod-window.lua)
+data:extend{
+  tool("nh-board-tool", {{icon = "__base__/graphics/icons/cargo-pod.png", icon_size = 64},
+    {icon = "__base__/graphics/icons/arrows/down-arrow.png", icon_size = 64, scale = 0.3, shift = {8, -8},
+      tint = {r = 1, g = 0.45, b = 0.3}}}, {r = 1, g = 0.45, b = 0.3}, "board"),
+}

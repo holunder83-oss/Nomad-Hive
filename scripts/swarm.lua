@@ -9,6 +9,7 @@
 -- Zustand am Platz: site.swarm_at (Tick), site.swarm_warned{min}, site.swarm {phase, until_tick, units}.
 
 local config = require("scripts.config")
+local troops = require("scripts.hive-troops")
 local sites = require("scripts.hive-sites")
 local ships = require("scripts.hive-ships")
 
@@ -105,7 +106,7 @@ local function arrive(parent, site)
     local at = spots[(i - 1) % #spots + 1]
     local a, d = math.random() * 2 * math.pi, math.random(c.ring[1], c.ring[2])
     local pos = {x = at.x + math.cos(a) * d, y = at.y + math.sin(a) * d}
-    local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+    local name = troops.pick(nil, (i % 3 == 0) and "drone" or "soldier")
     local p = surface.find_non_colliding_position(name, pos, 12, 1)
     local u = p and surface.create_entity{name = name, position = p, force = config.FORCE}
     if u then

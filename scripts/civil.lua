@@ -153,11 +153,25 @@ local function slot_planet(location)
   return false
 end
 
+-- Hat die Force den ersten Auftrag erfüllt? (User 2026-12-06: „bevor jemand nicht den ersten Auftrag erfüllt hat,
+-- kommen keine Schiffe mit anderen Aufträgen“). Ohne Missionen (Einstellung aus) gibt es keinen ersten Auftrag → frei.
+function civil.first_done(force)
+  if not config.opt("missions") then return true end
+  local fj = storage.nh_first_job and storage.nh_first_job[force.index]
+  return fj ~= nil and fj.state == "done"
+end
+
 -- Aufträge eines Zivilschiffs an `location` (nur an Hauptplaneten). Stufe nach dem besten Fortschritt der Forces dort.
+-- Keine, solange keine Force dort (bzw. `force`) den ersten Auftrag erfüllt hat.
 function civil.make_jobs(location, force)
   if not slot_planet(location) then return {} end
   local c = config.CIVIL
   local here = forces_at(location)
+  local ready = false
+  for _, f in pairs(#here > 0 and here or {force or game.forces.player}) do
+    if civil.first_done(f) then ready = true end
+  end
+  if not ready then return {} end
   local base = progress.max(#here > 0 and here or {force or game.forces.player})
   local planets = {}
   for _, m in pairs(config.SLOTS) do planets[sites.planet_of(m)] = true end
@@ -220,6 +234,22 @@ end
 
 local function first_tick()
   if not config.opt("missions") then return end
+  -- angenommen, aber die Mission läuft nicht mehr (abgebrochen, Platz weg) → wieder anbieten; erledigt → done
+  if game.tick % 600 < 60 then
+    for index, fj in pairs(first()) do
+      local f = game.forces[index]
+      if fj.state == "taken" and fj.slot and f and game.tick - (fj.at or 0) > 600 then
+        local st = sites.status(fj.slot)
+        local p = st and st.progress
+        if p and p.done and not p.aborted then
+          fj.state = "done"
+        elseif not p or p.aborted then
+          fj.state, fj.slot = "offered", nil
+          config.tell(f, {"nomad-hive.first-job-offer"}, {sound_path = "utility/new_objective"})
+        end
+      end
+    end
+  end
   for _, f in pairs(game.forces) do
     if ships.is_target_force(f) and #f.players > 0 and not first()[f.index]
       and game.tick >= config.ticks(config.FIRST_JOB.delay * 3600) then
@@ -245,7 +275,7 @@ function civil.accept_first(player)
     player.print({"nomad-hive.job-no-slot"})
     return false
   end
-  fj.state, fj.slot = "taken", slot
+  fj.state, fj.slot, fj.at = "taken", slot, game.tick
   add_open(player.force, slot, "first")
   config.tell(player.force, {"nomad-hive.first-job-accepted", config.loc_name(sites.location(slot))},
     {sound_path = "utility/new_objective"})
@@ -254,26 +284,85 @@ function civil.accept_first(player)
   return true
 end
 
--- Abschnitt „Aufträge“ im Hive-Fenster (scripts/windows.lua): erster Auftrag, Ruf, angenommene Aufträge.
+-- Abschnitt „Aufträge“ im Hive-Fenster (scripts/windows.lua, erster Reiter; User 2026-12-06 „überholen“):
+-- 1. erster Auftrag (Stand), 2. Aufträge der Zivilschiffe, die gerade da sind (direkt annehmen; erst nach dem ersten
+-- Auftrag), 3. Ruf, 4. Spurenbuch (farbig nach Stand).
+local DIM, GOOD, PIN, OPEN = {0.65, 0.65, 0.65}, {0.55, 1, 0.55}, {0.55, 0.8, 1}, {1, 0.8, 0.35}
+local function line(parent, caption, color, font)
+  local l = parent.add{type = "label", caption = caption}
+  l.style.single_line = false
+  l.style.maximal_width = 560
+  if color then l.style.font_color = color end
+  if font then l.style.font = font end
+  return l
+end
+
 function civil.fill_jobs(parent, player)
-  local fj = first()[player.force.index]
-  if fj and fj.state == "offered" then
-    local row = parent.add{type = "flow", direction = "horizontal"}
-    row.style.vertical_align = "center"
-    row.style.horizontal_spacing = 8
-    local l = row.add{type = "label", caption = {"nomad-hive.first-job-text", pay_icons(config.FIRST_JOB.reward)}}
-    l.style.single_line = false
-    l.style.maximal_width = 330
-    row.add{type = "button", style = "green_button", caption = {"nomad-hive.job-accept"}, tags = {nh = "civil_first"}}
+  local force = player.force
+  local fj = first()[force.index]
+  -- 1. Erster Auftrag
+  if config.opt("missions") then
+    if not fj then
+      line(parent, {"nomad-hive.first-job-soon"}, DIM)
+    elseif fj.state == "offered" then
+      local row = parent.add{type = "flow", direction = "horizontal"}
+      row.style.vertical_align = "center"
+      row.style.horizontal_spacing = 8
+      local l = row.add{type = "label", caption = {"nomad-hive.first-job-text", pay_icons(config.FIRST_JOB.reward)}}
+      l.style.single_line = false
+      l.style.maximal_width = 420
+      l.style.font = "default-bold"
+      local push = row.add{type = "empty-widget"}
+      push.style.horizontally_stretchable = true
+      row.add{type = "button", style = "green_button", caption = {"nomad-hive.job-accept"}, tags = {nh = "civil_first"}}
+    elseif fj.state == "taken" then
+      line(parent, {"nomad-hive.first-job-running", fj.slot and config.loc_name(sites.location(fj.slot)) or "?"}, OPEN,
+        "default-bold")
+    end
   end
-  parent.add{type = "label", caption = reputation.caption(player.force)}
-  local list = intel.list(player.force)
+  -- 2. Aufträge der Zivilschiffe
+  if not civil.first_done(force) then
+    line(parent, {"nomad-hive.first-job-gate"}, DIM)
+  else
+    local any = false
+    local free = sites.free_job_slots(force) > 0
+    for index, s in pairs(state().ships) do
+      if s.platform and s.platform.valid and s.jobs then
+        for i, job in ipairs(s.jobs) do
+          if not job.taken then
+            any = true
+            local row = parent.add{type = "flow", direction = "horizontal"}
+            row.style.vertical_align = "center"
+            row.style.horizontal_spacing = 8
+            local l = row.add{type = "label", caption = {"nomad-hive.job-line-ship", s.platform.name,
+              config.loc_name(s.location), config.loc_name(job.planet), job.tier, pay_icons(job.pay)}}
+            l.style.single_line = false
+            l.style.maximal_width = 420
+            local push = row.add{type = "empty-widget"}
+            push.style.horizontally_stretchable = true
+            row.add{type = "button", style = "green_button", caption = {"nomad-hive.job-accept"}, enabled = free,
+              tooltip = not free and {"nomad-hive.job-no-slot"} or {"nomad-hive.job-accept-tooltip"},
+              tags = {nh = "civil_job", platform = index, job = i}}
+          end
+        end
+      end
+    end
+    if not any then
+      local nxt = config.opt("civil-ships") and state().next_at
+      line(parent, nxt and {"nomad-hive.job-none-next", math.max(1, math.ceil((nxt - game.tick) / 3600))}
+        or {"nomad-hive.job-none"}, DIM)
+    end
+  end
+  -- 3. Ruf
+  line(parent, reputation.caption(force))
+  -- 4. Spurenbuch
+  local list = intel.list(force)
   if #list > 0 then parent.add{type = "label", caption = {"nomad-hive.intel-head"}, style = "caption_label"} end
-  for i = #list, math.max(1, #list - 5), -1 do
+  for i = #list, math.max(1, #list - 7), -1 do
     local e = list[i]
-    local l = parent.add{type = "label", caption = {"nomad-hive.intel-line", config.loc_name(sites.location(e.slot)),
-      {"nomad-hive.intel-source-" .. e.source}, {"nomad-hive.intel-state-" .. (e.state or "open")}, e.tier or 0}}
-    if e.state == "pin" then l.style.font_color = {0.55, 0.8, 1} end
+    line(parent, {"nomad-hive.intel-line", config.loc_name(sites.location(e.slot)),
+      {"nomad-hive.intel-source-" .. e.source}, {"nomad-hive.intel-state-" .. (e.state or "open")}, e.tier or 0},
+      e.state == "pin" and PIN or OPEN)
   end
 end
 
@@ -390,6 +479,7 @@ function civil.on_click(event)
         local w = p.gui.screen[WIN]
         if w and w.tags and w.tags.platform == tags.platform then civil.open(p, s.platform) end
       end
+      if civil.on_jobs_changed then civil.on_jobs_changed(player) end
     end
     return true
   end

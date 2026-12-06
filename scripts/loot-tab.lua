@@ -52,6 +52,51 @@ function tab.add(force, name, count, quality)
   s.dirty = true
 end
 
+-- Beute, die ein Gebäude fallen lässt (User 2026-12-06: „Gebäude-Drops auch ins Beute-Lager, alles, was Beute ist“):
+-- direkt ins Lager von `force`, über der Stelle kurz die Symbole (nur für die Force sichtbar). Gibt false zurück,
+-- wenn das Lager aus ist (dann fällt sie wie bisher hin).
+function tab.drop(force, surface, position, items)
+  if not (tab.enabled() and force and force.valid) then return false end
+  local i = 0
+  for _, it in pairs(items) do
+    if (it.count or 0) > 0 and prototypes.item[it.name] then
+      tab.add(force, it.name, it.count, it.quality)
+      if surface and surface.valid and i < 6 then
+        local q = it.quality and it.quality ~= "normal" and (",quality=" .. it.quality) or ""
+        rendering.draw_text{text = "[item=" .. it.name .. q .. "] +" .. it.count, surface = surface,
+          target = {position.x, position.y - 1 - i * 0.7}, color = {r = 1, g = 0.85, b = 0.4}, scale = 1.2,
+          forces = {force}, time_to_live = 150, alignment = "center"}
+        i = i + 1
+      end
+    end
+  end
+  return true
+end
+
+-- Bestand einer Sorte im Lager (quality nil = jede Qualität).
+function tab.count(force, name, quality)
+  local n = 0
+  for _, e in pairs(store_of(force).items) do
+    if e.name == name and (not quality or e.quality == quality) then n = n + e.count end
+  end
+  return n
+end
+
+-- Bis zu `count` Stück aus dem Lager nehmen (Bezahlen beim Händler, Entschlüsseln). Gibt die Anzahl zurück.
+function tab.take(force, name, count, quality)
+  local s, got = store_of(force), 0
+  for k, e in pairs(s.items) do
+    if got < count and e.name == name and (not quality or e.quality == quality) then
+      local n = math.min(e.count, count - got)
+      e.count = e.count - n
+      got = got + n
+      if e.count <= 0 then s.items[k] = nil end
+    end
+  end
+  if got > 0 then s.dirty = true end
+  return got
+end
+
 -- ===== Sortierung und Suche =====
 
 local sort_cache = {}
@@ -206,6 +251,8 @@ function tab.open(player)
   head.add{type = "label", name = "nh_lt_info", caption = ""}
   local fill_w = head.add{type = "empty-widget"}
   fill_w.style.horizontally_stretchable = true
+  head.add{type = "sprite-button", sprite = "utility/import", style = "tool_button",
+    tooltip = {"nomad-hive.loot-tab-putback"}, tags = {nh = "lt_putback"}}
   head.add{type = "sprite-button", name = "nh_lt_delete", sprite = "utility/trash", style = "tool_button_red",
     tooltip = {"nomad-hive.loot-tab-delete"}, tags = {nh = "lt_delete"}, auto_toggle = false}
   body.add{type = "label", caption = {"nomad-hive.loot-tab-hint"}}.style.font_color = {r = 0.75, g = 0.75, b = 0.75}
@@ -250,16 +297,198 @@ local function take(player, k, all)
   say(player, {"", "+", n, " ", prototypes.item[e.name].localised_name, " → ", where}, true)
 end
 
+-- In die Hand (User 2026-12-06: „direkt etwas anklicken, dann das Icon am Cursor und direkt Sachen einfüllen, egal
+-- von wo“): ein Stapel kommt in den Cursor; was man in der Hand hält, legt ein Klick ins Lager zurück.
+local function to_cursor(player, k)
+  local s = store_of(player.force)
+  local e = s.items[k]
+  if not e then return false end
+  -- Fernsicht/Karte: ein echter Stapel verschwindet dort (keine Figur, kein Inventar) → nur das Symbol als Geist in
+  -- die Hand; ein Klick auf ein eigenes Gebäude füllt direkt aus dem Lager (tab.on_world_click)
+  if player.controller_type == defines.controllers.remote then
+    player.clear_cursor()
+    local ok = pcall(function() player.cursor_ghost = {name = e.name, quality = e.quality or "normal"} end)
+    if not ok then return false end
+    pstate(player).hand = {name = e.name, quality = e.quality or "normal", ghost = true}
+    return true
+  end
+  local cur = player.cursor_stack
+  if not (cur and cur.valid) then return false end
+  if cur.valid_for_read then return false end
+  local n = math.min(e.count, prototypes.item[e.name].stack_size)
+  if not cur.set_stack{name = e.name, count = n, quality = e.quality} then return false end
+  pstate(player).hand = {name = e.name, quality = e.quality or "normal"}
+  e.count = e.count - n
+  if e.count <= 0 then s.items[k] = nil end
+  s.dirty = true
+  return true
+end
+
+local function put_back(player)
+  local cur = player.cursor_stack
+  if not (cur and cur.valid and cur.valid_for_read) then return false end
+  if cur.is_blueprint or cur.is_blueprint_book or cur.is_deconstruction_item or cur.is_upgrade_item
+    or cur.is_selection_tool or (cur.item_number and cur.item_number > 0) then
+    say(player, {"nomad-hive.loot-tab-no-special"})
+    return true
+  end
+  local name, count, quality = cur.name, cur.count, cur.quality and cur.quality.name or "normal"
+  tab.add(player.force, name, count, quality)
+  cur.clear()
+  say(player, {"", "+", count, " ", prototypes.item[name].localised_name, " → ", {"nomad-hive.loot-tab-title"}}, true)
+  return true
+end
+
+-- Aus der Hand in ein Gebäude, auch aus Fernsicht/Karte (User 2026-12-06: „direkt in die Hand und überall
+-- einsetzbar, auch von der Kartenanzeige“): Linksklick (nh-troops-click) auf ein eigenes Gebäude außer Reichweite legt
+-- den Lager-Stapel aus der Hand hinein (entity.insert: Kiste, Zutaten, Munition, Brennstoff …). In Reichweite macht
+-- das Spiel es selbst.
+function tab.on_world_click(event)
+  local player = game.get_player(event.player_index)
+  if not player then return end
+  local ui = pstate(player)
+  local hand = ui.hand
+  if not hand then return end
+  if hand.ghost then
+    local g = player.cursor_ghost
+    if not (g and g.name.name == hand.name and g.quality.name == hand.quality) then ui.hand = nil return end
+    local e = player.selected
+    if not (e and e.valid and e.force == player.force and e.type ~= "entity-ghost") then return end
+    local s = store_of(player.force)
+    local k = key_of(hand.name, hand.quality)
+    local it = s.items[k]
+    if not it or it.count <= 0 then say(player, {"nomad-hive.loot-tab-empty"}) return end
+    local want = math.min(it.count, prototypes.item[hand.name].stack_size)
+    local n = e.insert{name = hand.name, count = want, quality = hand.quality}
+    if n <= 0 then say(player, {"nomad-hive.loot-tab-cant-insert"}) return end
+    it.count = it.count - n
+    if it.count <= 0 then s.items[k] = nil end
+    s.dirty = true
+    hand.used = game.tick
+    say(player, {"", "−", n, " ", prototypes.item[hand.name].localised_name, " → ", e.localised_name}, true)
+    for _, p in pairs(player.force.connected_players) do refresh(p) end
+    return
+  end
+  local cur = player.cursor_stack
+  if not (cur and cur.valid and cur.valid_for_read and cur.name == hand.name
+    and (cur.quality and cur.quality.name or "normal") == hand.quality) then
+    ui.hand = nil
+    return
+  end
+  local e = player.selected
+  if not (e and e.valid and e.force == player.force) then return end
+  if player.controller_type ~= defines.controllers.remote and player.can_reach_entity(e) then return end
+  local n = e.insert{name = cur.name, count = cur.count, quality = hand.quality}
+  if n <= 0 then say(player, {"nomad-hive.loot-tab-cant-insert"}) return end
+  local name = cur.name
+  if n >= cur.count then cur.clear() ui.hand = nil else cur.count = cur.count - n end
+  say(player, {"", "−", n, " ", prototypes.item[name].localised_name, " → ", e.localised_name}, true)
+end
+
+-- Test: Stapel `name` in die Hand (wie Linksklick im Lager), dann Klick auf `entity` (wie Linksklick in der Welt)
+function tab.test_hand(player, name, quality, entity)
+  local k = key_of(name, quality or "normal")
+  local ok = to_cursor(player, k)
+  if entity then
+    player.selected = entity
+    tab.on_world_click({player_index = player.index})
+  end
+  local it = store_of(player.force).items[k]
+  return {ok = ok, left = it and it.count or 0, hand = pstate(player).hand}
+end
+
+-- Mit dem Lager-Symbol in der Hand gesetzte Geister (Klick auf freien Boden in der Fernsicht) wieder weg
+function tab.on_ghost_built(event)
+  local g = event.entity
+  if not (g and g.valid and g.type == "entity-ghost" and event.player_index) then return end
+  local hand = storage.nh_loot_ui and storage.nh_loot_ui[event.player_index] and storage.nh_loot_ui[event.player_index].hand
+  if not (hand and hand.ghost) then return end
+  local items = g.ghost_prototype.items_to_place_this
+  if items and items[1] and items[1].name == hand.name then g.destroy() end
+end
+
+-- Löschen bestätigen (User 2026-12-06: „Bestätigungsfenster mit Haken ‚für diese Sitzung nicht mehr anzeigen‘“).
+-- Sitzung = bis der Spieler das Spiel wieder betritt (ui.no_confirm, tab.on_joined setzt zurück; im Spielstand,
+-- damit es im Mehrspieler nicht auseinanderläuft).
+local CONFIRM = "nh_loot_confirm"
+
+local function delete_kind(player, key)
+  local s = store_of(player.force)
+  local e = s.items[key]
+  if not e then return end
+  s.items[key] = nil
+  say(player, {"nomad-hive.loot-tab-deleted", e.count, prototypes.item[e.name] and prototypes.item[e.name].localised_name or e.name})
+  for _, p in pairs(player.force.connected_players) do refresh(p) end
+  s.dirty = false
+end
+
+local function close_confirm(player)
+  local f = player.gui.screen[CONFIRM]
+  if f then f.destroy() end
+end
+
+local function ask_delete(player, key)
+  local e = store_of(player.force).items[key]
+  if not e then return end
+  close_confirm(player)
+  local f = player.gui.screen.add{type = "frame", name = CONFIRM, direction = "vertical",
+    caption = {"nomad-hive.loot-tab-confirm-title"}}
+  f.auto_center = true
+  f.bring_to_front()
+  local inner = f.add{type = "frame", style = "inside_shallow_frame_with_padding", direction = "vertical"}
+  local q = e.quality ~= "normal" and (",quality=" .. e.quality) or ""
+  local l = inner.add{type = "label", caption = {"nomad-hive.loot-tab-confirm", e.count, "[item=" .. e.name .. q .. "]",
+    prototypes.item[e.name] and prototypes.item[e.name].localised_name or e.name}}
+  l.style.single_line = false
+  l.style.maximal_width = 360
+  inner.add{type = "checkbox", name = "nh_lt_noask", state = false, caption = {"nomad-hive.loot-tab-confirm-session"}}
+  local row = f.add{type = "flow", style = "dialog_buttons_horizontal_flow", direction = "horizontal"}
+  row.add{type = "button", style = "back_button", caption = {"nomad-hive.loot-tab-confirm-no"}, tags = {nh = "lt_confirm_no"}}
+  local fill = row.add{type = "empty-widget", style = "draggable_space"}
+  fill.style.horizontally_stretchable = true
+  fill.style.height = 32
+  fill.drag_target = f
+  row.add{type = "button", style = "red_confirm_button", caption = {"nomad-hive.loot-tab-confirm-yes"},
+    tags = {nh = "lt_confirm_yes", key = key}}
+end
+
+tab.ask_delete = ask_delete  -- Test/Remote
+
+function tab.on_joined(event)
+  local all = storage.nh_loot_ui
+  local ui = all and all[event.player_index]
+  if ui then ui.no_confirm = nil end
+end
+
 function tab.on_click(event)
   local el = event.element
   if not (el and el.valid and el.tags and el.tags.nh) then return false end
   local nh = el.tags.nh
-  if nh ~= "lt_toggle" and nh ~= "lt_close" and nh ~= "lt_delete" and nh ~= "lt_item" then return false end
+  if nh ~= "lt_toggle" and nh ~= "lt_close" and nh ~= "lt_delete" and nh ~= "lt_item"
+    and nh ~= "lt_confirm_yes" and nh ~= "lt_confirm_no" then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
+  if nh == "lt_confirm_no" then
+    close_confirm(player)
+    return true
+  end
+  if nh == "lt_confirm_yes" then
+    local f = player.gui.screen[CONFIRM]
+    if f and f.children[1].nh_lt_noask and f.children[1].nh_lt_noask.state then pstate(player).no_confirm = true end
+    close_confirm(player)
+    delete_kind(player, el.tags.key)
+    return true
+  end
+  if nh == "lt_putback" then
+    if put_back(player) then
+      for _, p in pairs(player.force.connected_players) do refresh(p) end
+    end
+    return true
+  end
   if nh == "lt_toggle" then tab.open(player)
   elseif nh == "lt_close" then
     if player.gui.screen[WIN] then player.gui.screen[WIN].destroy() end
+    close_confirm(player)
   elseif nh == "lt_delete" then
     local ui = pstate(player)
     ui.delete = not ui.delete
@@ -267,14 +496,15 @@ function tab.on_click(event)
   elseif nh == "lt_item" then
     local s = store_of(player.force)
     if pstate(player).delete then
-      local e = s.items[el.tags.key]
-      if e then
-        s.items[el.tags.key] = nil
-        s.dirty = true
-        say(player, {"nomad-hive.loot-tab-deleted", e.count, prototypes.item[e.name] and prototypes.item[e.name].localised_name or e.name})
-      end
-    else
-      take(player, el.tags.key, event.shift)
+      if pstate(player).no_confirm then delete_kind(player, el.tags.key)
+      else ask_delete(player, el.tags.key) end
+      return true
+    elseif put_back(player) then
+      -- Hand war voll: zurückgelegt
+    elseif event.shift then
+      take(player, el.tags.key, true)
+    elseif event.control or not to_cursor(player, el.tags.key) then
+      take(player, el.tags.key, false)
     end
     for _, p in pairs(player.force.connected_players) do refresh(p) end
     s.dirty = false
@@ -292,7 +522,11 @@ end
 
 function tab.on_closed(event)
   local el = event.element
-  if el and el.valid and el.name == WIN then el.destroy() end
+  if el and el.valid and el.name == WIN then
+    el.destroy()
+    local player = game.get_player(event.player_index)
+    if player then close_confirm(player) end
+  end
 end
 
 -- Jede Sekunde: Knöpfe, offene Fenster bei neuer Beute neu füllen.

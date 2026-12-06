@@ -53,7 +53,9 @@ data:extend{
     -- Erste Hive-Daten (erster analysierter Kern) loesen diese Forschung aus; sie ist Voraussetzung der Schilde.
     type = "technology",
     name = "nh-hive-analysis",
-    icons = data_icons(2),  -- = Hive-Daten
+    -- scharf: 256-px-Forschungsbild des Quantenprozessors statt hochgezogenem Item (QoL 2026-12-06), Splitter wie Hive-Daten
+    icons = {{icon = "__space-age__/graphics/technology/quantum-processor.png", icon_size = 256, tint = {r = 0.85, g = 0.4, b = 1}},
+      layer(CRYSTAL, 0.42, 14, 14, CORE_TINT, 2)},
     effects = {},
     prerequisites = {"automation-2"},
     research_trigger = {type = "craft-item", item = "nh-hive-data", count = 1}

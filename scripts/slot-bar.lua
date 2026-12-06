@@ -94,7 +94,74 @@ local function lines(parent)
   return title, head, out, table.concat(sig, "|")
 end
 
-local function build(player, parent, title, head, list)
+-- Hinfliegen (Missions-Fenster und angepinnte Leiste): Schiff, auf dem der Spieler steht, sonst das größte der Force
+function bar.course_platform(player)
+  local p = player.surface.platform
+  if p and p.valid and p.force == player.force then return p end
+  local best, n
+  for _, q in pairs(player.force.platforms) do
+    if q.valid and q.hub and q.surface then
+      local c = q.surface.count_entities_filtered{force = q.force}
+      if not n or c > n then best, n = q, c end
+    end
+  end
+  return best
+end
+
+-- Ist das Schiff schon am Ort (Knopf ausgegraut)?
+function bar.course_here(player, location)
+  local p = bar.course_platform(player)
+  return p and p.space_location and p.space_location.name == location or false
+end
+
+-- Vorübergehender Halt im Flugplan, sofort losfliegen. Bei Ankunft hält das Schiff an (paused), damit es dort
+-- bleibt, auch wenn im Flugplan ein anderer Planet steht (User 2026-12-06). storage.nh_course_hold[index] = Ort.
+function bar.course(player, location)
+  local p = bar.course_platform(player)
+  if not p then player.print({"nomad-hive.win-course-none"}) return end
+  if p.space_location and p.space_location.name == location then return end
+  local ok = bar.send(p, location)
+  if ok then
+    player.print({"nomad-hive.win-course-set", p.name, config.loc_name(location)})
+  else
+    player.print({"nomad-hive.win-course-fail", p.name})
+  end
+end
+
+function bar.send(p, location)
+  local ok = pcall(function()
+    local sch = p.get_schedule()
+    local idx = sch.add_record{station = location, temporary = true}
+    sch.go_to_station(idx)
+    p.paused = false
+  end)
+  if ok then
+    storage.nh_course_hold = storage.nh_course_hold or {}
+    storage.nh_course_hold[p.index] = {platform = p, location = location}
+  end
+  return ok
+end
+
+local function course_tick()
+  for index, h in pairs(storage.nh_course_hold or {}) do
+    local p = h.platform
+    if not (p and p.valid) then
+      storage.nh_course_hold[index] = nil
+    elseif p.space_location and p.space_location.name == h.location then
+      p.paused = true
+      storage.nh_course_hold[index] = nil
+      -- Chat: „<Schiff> ist bei <Missionsname> angekommen“ (User 2026-12-06), ohne Mission der Ortsname
+      local name = config.loc_name(h.location)
+      for _, m in pairs(config.SLOTS) do
+        local site = sites.location(m) == h.location and sites.get(m)
+        if site and site.mission then name = {"", missions.title(site), " (", config.loc_name(h.location), ")"} end
+      end
+      config.tell(p.force, {"nomad-hive.win-course-arrived", p.name, name})
+    end
+  end
+end
+
+local function build(player, parent, title, head, list, here)
   local frame = player.gui.top.add{type = "frame", name = NAME, direction = "horizontal"}
   local flow = frame.add{type = "flow", direction = "vertical"}
   flow.style.vertical_spacing = 0
@@ -103,11 +170,16 @@ local function build(player, parent, title, head, list)
   for _, l in ipairs(list) do flow.add{type = "label", caption = l} end
   local fill = frame.add{type = "empty-widget"}
   fill.style.width = 8
+  local loc = sites.location(parent)
+  frame.add{type = "sprite-button", sprite = "utility/go_to_arrow", style = "frame_action_button", enabled = not here,
+    tooltip = here and {"nomad-hive.win-course-here"} or {"nomad-hive.win-course-tooltip"},
+    tags = {nh = "slot_course", location = loc}}
   frame.add{type = "sprite-button", sprite = "utility/close", style = "frame_action_button",
     tooltip = {"nomad-hive.mission-unpin"}, tags = {nh = "slot_unpin"}}
 end
 
 function bar.tick()
+  course_tick()
   storage.nh_slot_sig = storage.nh_slot_sig or {}
   for _, player in pairs(game.connected_players) do
     local parent = pins()[player.index]
@@ -119,10 +191,11 @@ function bar.tick()
     else
       local ok, err = pcall(function()
         local title, head, list, sig = lines(parent)
-        sig = parent .. "|" .. sig
+        local here = bar.course_here(player, sites.location(parent))
+        sig = parent .. "|" .. sig .. (here and "|H" or "")
         if not old or storage.nh_slot_sig[player.index] ~= sig then
           if old then old.destroy() end
-          build(player, parent, title, head, list)
+          build(player, parent, title, head, list, here)
           storage.nh_slot_sig[player.index] = sig
         end
       end)
@@ -140,9 +213,10 @@ function bar.on_click(event)
   local el = event.element
   local tags = el and el.valid and el.tags
   if not (tags and (tags.nh == "slot_abort" or tags.nh == "slot_wipe" or tags.nh == "slot_unpin"
-    or tags.nh == "slot_swarm")) then return false end
+    or tags.nh == "slot_swarm" or tags.nh == "slot_course")) then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
+  if tags.nh == "slot_course" then bar.course(player, tags.location) bar.tick() return true end
   if tags.nh == "slot_unpin" then pins()[player.index] = nil bar.tick() return true end
   local parent = tags.parent
   if tags.nh == "slot_swarm" then

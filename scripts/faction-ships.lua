@@ -8,6 +8,7 @@
 local config = require("scripts.config")
 local erm = require("scripts.erm-missions")
 local shipnames = require("scripts.ship-names")
+local menace = require("scripts.menace")
 
 local factions = {}
 
@@ -89,9 +90,9 @@ end
 function factions.brood_unit(race, tier)
   local r = erm.RACES[race]
   if not (r and erm.active(race)) then return nil end
-  local band = tier <= 2 and 1 or (tier <= 4 and 2 or 3)
+  local band = math.min(3, (tier <= 2 and 1 or (tier <= 4 and 2 or 3)) + menace.bands())
   local pool = r.units[band]
-  return erm.name(race, pool[math.random(#pool)], math.max(1, math.min(6, tier)))
+  return erm.name(race, pool[math.random(#pool)], math.max(1, math.min(10, tier + menace.erm_levels())))
 end
 
 -- ===== Fraktions-Basen (User, 2026-12-05: „die Basen der Fraktionen brauchen noch sehr viel mehr Liebe“) =====

@@ -151,6 +151,7 @@ for name, car in pairs(data.raw.car) do
       unit.localised_name = {"entity-name.nh-hive-vehicle", car.localised_name or {"entity-name." .. name}}
       unit.icons = car.icons and table.deepcopy(car.icons) or {{icon = car.icon, icon_size = car.icon_size or 64}}
       for _, i in pairs(unit.icons) do i.tint = RED end
+      unit.icons = require("prototypes.vehicle-icons").for_car(name, RED) or unit.icons
       unit.icon = nil
       unit.order = "z[nomad-hive]-v[" .. name .. "]"
       unit.max_health = car.max_health or 500

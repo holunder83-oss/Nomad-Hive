@@ -5,7 +5,9 @@
 -- anfangen, wachsen und versteckt sind (Radar/Satellit finden sie). Zerstörte Kolonie: Beute, Ort weg, nach
 -- einer Sperrzeit kann dort wieder eine entstehen. Beide Mütter zerstört = Sieg.
 
+local prof = require("scripts.prof")
 local config = require("scripts.config")
+local troops = require("scripts.hive-troops")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
 local growth = require("scripts.hive-growth")
@@ -18,6 +20,8 @@ local skills = require("scripts.hive-skills")
 local labs = require("scripts.hive-labs")
 local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
+local fleet = require("scripts.fleet")
+local menace = require("scripts.menace")
 skills.ships = ships
 
 local sites = {}
@@ -49,7 +53,9 @@ local function def_of(parent)
 end
 
 -- Stärke-Stufe eines Hive-Orts (tier_bonus der Basis)
-function sites.bonus(parent) return (def_of(parent).tier_bonus or 0) + config.colony_age_bonus(parent) end
+function sites.bonus(parent)
+  return (def_of(parent).tier_bonus or 0) + config.colony_age_bonus(parent) + menace.site_bonus()
+end
 
 function sites.is_mother(parent)
   for _, m in pairs(config.MOTHERS) do if m == parent then return true end end
@@ -111,8 +117,22 @@ local function build_station(parent, site)
   kind = kind or pick(seed_of(parent, "station"))
   if not kind then log("[nomad-hive] Hive-Station: keine Art für " .. parent) return end
   local loot = sc and missions.scaled_loot(site, config.STATION_LOOT) or config.STATION_LOOT
-  site.station = ships.spawn(kind, sites.location(parent), nil,
-    {station = true, title = "Wachstation", loot = loot})
+  -- Raumstation (eigene Bauform, scripts/fleet.lua) statt der Wachstation: Mütter groß, Kolonien klein/mittel,
+  -- Missionen erst ab höherer Stufe
+  local size
+  if config.opt("stations") then
+    local c = config.STATION
+    local list
+    if sites.is_mother(parent) then list = c.mother
+    elseif sites.is_mission(parent) then
+      local tier = site.tier or 0
+      if tier >= c.mission_medium then list = {"small", "medium"} elseif tier >= c.mission_from then list = c.mission end
+    else list = c.colony end
+    size = list and list[math.random(#list)]
+  end
+  local opts = {station = true, title = "Wachstation", loot = loot}
+  site.station = size and fleet.spawn_station(size, sites.location(parent), nil, opts)
+    or ships.spawn(kind, sites.location(parent), nil, opts)
   site.station_spawned = site.station ~= nil
 end
 
@@ -304,7 +324,12 @@ local function check_destroyed(parent, site)
   site.destroyed = true
   site.lock_pending = true
   growth.shutdown(surface)
-  labs.release(surface)  -- übrige Hive-Labore schütten ihre Pakete aus
+  -- übrige Hive-Labore schütten ihre Pakete aus – ins Beute-Lager der Force, die am Boden ist
+  local winner
+  for _, ch in pairs(surface.find_entities_filtered{type = {"character", "cargo-landing-pad"}}) do
+    if not config.is_ai(ch.force) and ch.force.name ~= "enemy" and ch.force.name ~= "neutral" then winner = ch.force break end
+  end
+  labs.release(surface, winner)
   if site.zone and site.zone.valid then site.zone.destroy() end
   local location = sites.location(parent)
   -- Beute fliegt aus der Basis in den gelandeten Hub (sonst Schiff im Orbit, Figur, wartet im Orbit).
@@ -434,7 +459,7 @@ local function defend(parent, site)
   if #barracks > 0 then
     for i = 1, extra do
       local b = barracks[(i - 1) % #barracks + 1]
-      local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+      local name = troops.pick(site.tier, (i % 3 == 0) and "drone" or "soldier")
       local pos = surface.find_non_colliding_position(name, b.position, 8, 0.5)
       local u = pos and surface.create_entity{name = name, position = pos, force = config.FORCE}
       if u then units[#units + 1] = u end
@@ -541,19 +566,38 @@ local function zone_tick(site)
 end
 
 -- fallen: Munition dann nicht auffüllen, „zerstört?“ nur alle 30 s prüfen, Depots nur im Gebiet der Basis suchen.
-function sites.tick()
-  travel.tick()
-  skills.tick()
-  migrate()
-  sites.colony_tick()
-  lootfly.pending_tick(ships.is_target_force)
+-- Fester Takt-Platz 0..4 eines Orts (aus dem Namen, für alle Spieler gleich)
+local SLOTS = 5
+local slot_cache = {}
+local function slot_of(parent)
+  local v = slot_cache[parent]
+  if not v then
+    v = 0
+    for i = 1, #parent do v = v + parent:byte(i) * i end
+    v = v % SLOTS
+    slot_cache[parent] = v
+  end
+  return v
+end
+
+-- Leistung (2026-12-06): Die Orte laufen auf SLOTS Sekunden verteilt (control.lua ruft jede Sekunde mit dem Platz
+-- 0..4); jeder Ort kommt weiter genau alle 5 s dran. Ohne `slot` alle auf einmal (alter Ablauf).
+function sites.tick(slot)
+  if not slot or slot == 0 then
+    prof.timed("s:travel", travel.tick)
+    prof.timed("s:skills", skills.tick)
+    migrate()
+    prof.timed("s:colony", sites.colony_tick)
+    prof.timed("s:pending", lootfly.pending_tick, ships.is_target_force)
+  end
   for parent, site in pairs(data()) do
-    zone_tick(site)
-    guard_landing(parent, site)
+    if slot and slot_of(parent) ~= slot then goto next_site end
+    prof.timed("s:zone", zone_tick, site)
+    prof.timed("s:guard", guard_landing, parent, site)
     -- ruhige Basis: nur alle 15 s nach Angreifern sehen, im Gefecht alle 5 s
     if site.alerted or (site.defend_at or 0) <= game.tick then
       site.defend_at = game.tick + 900
-      defend(parent, site)
+      prof.timed("s:defend", defend, parent, site)
     end
     local surface = site.surface
     local valid = surface and surface.valid
@@ -573,23 +617,23 @@ function sites.tick()
           end
         end
       end
-      growth.tick(surface, site)
+      prof.timed("s:growth", growth.tick, surface, site)
     end
     if valid and site.base_built and not site.destroyed then
       local at, r = site.base_at or {x = 0, y = 0}, (site.no_land or 60) + 20
-      veh.depot_tick(surface, sites.bonus(parent), site.base_at,
+      prof.timed("s:depot", veh.depot_tick, surface, sites.bonus(parent), site.base_at,
         (site.no_land or 60) + config.DEFENCE.watch, site.vehicles, {{at.x - r, at.y - r}, {at.x + r, at.y + r}})
     end
     if site.alerted or (site.check_at or 0) <= game.tick then
       site.check_at = game.tick + 1800
-      check_destroyed(parent, site)
+      prof.timed("s:check", check_destroyed, parent, site)
     end
     if site.role == "mission" then
       -- Offene Missionen aus älteren Versionen bekommen ihre Phasen nachträglich.
       if not site.mission and not site.destroyed and site.base_built then missions.start(parent, site) end
-      if site.mission then missions.tick(parent, site) end
+      if site.mission then prof.timed("s:missions", missions.tick, parent, site) end
     end
-    try_lock(parent, site)
+    prof.timed("s:lock", try_lock, parent, site)
     if valid and site.alerted and not site.destroyed then
       for _, t in pairs(surface.find_entities_filtered{type = "ammo-turret", force = config.FORCE}) do
         local ammo = AMMO_OF[t.name]
@@ -612,6 +656,7 @@ function sites.tick()
         end
       end
     end
+    ::next_site::
   end
 end
 -- Lebt der Hive dieses Orts (auch unentdeckt)? Mütter von Anfang an bis zur Zerstörung, Kolonien ab Gründung.
@@ -1056,7 +1101,8 @@ local function mission_tick(forced)
   for _, m in pairs(config.SLOTS) do
     local site = data()[m]
     -- Nur Missionen, die eine Force sieht, zählen zur Höchstzahl.
-    if site and site.founded and not site.destroyed and site.role == "mission" and not site.outpost then
+    if site and site.founded and not site.destroyed and site.role == "mission" and not site.outpost
+      and site.origin ~= "job" and not site.extra_loot then
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.location(m)) then open = open + 1 break end
       end
@@ -1186,7 +1232,10 @@ end
 -- Mission auf Platz `m` öffnen; `extra` = Bezahlung zusätzlich zur Beute. Gibt die Site zurück.
 function sites.open_job_at(m, tier, extra)
   local site = sites.open_at(m, math.max(0, math.min(8, tier or 0)))
-  if site then site.extra_loot = extra end
+  if site then
+    site.extra_loot = extra
+    site.origin = "job"
+  end
   return site
 end
 
@@ -1281,7 +1330,7 @@ end
 function sites.open_outpost(force, diff, prefer)
   local cfg = config.OUTPOST
   if not cfg.tier_add[diff] or diff == "boss" then return nil, "bad" end
-  if sites.outpost_running() then return nil, "busy" end
+  -- beliebig viele gleichzeitig (User 2026-12-06: „Limit aufheben“), begrenzt nur durch freie Plätze
   local free, near = {}, {}
   for _, m in pairs(free_slots()) do
     if force.is_space_location_unlocked(sites.planet_of(m)) then
@@ -1414,7 +1463,10 @@ function sites.status(parent)
     chain = site.chain,
     wipe = site.wipe,
     wiped = site.wiped,
-    swarm_at = site.swarm_at
+    swarm_at = site.swarm_at,
+    -- Herkunft (User 2026-12-06 „Missionen und Aufträge dasselbe“): job = Auftrag eines Zivilschiffs, outpost =
+    -- selbst angefordert, sonst Hive-Signal (von selbst)
+    origin = site.origin or (site.outpost and "outpost") or (site.extra_loot and "job") or "signal"
   }
 end
 

@@ -3,6 +3,7 @@
 -- Plündern: Labor zerstören → die Pakete fallen heraus (wie Beute, beim Drüberlaufen aufgesammelt). Ist die Basis
 -- zerstört, schütten die übrigen Labore ihren Inhalt ebenfalls aus. Wiederaufbau durch Hive-Drohnen gibt es nicht.
 local config = require("scripts.config")
+local loottab = require("scripts.loot-tab")
 
 local labs = {}
 
@@ -79,6 +80,13 @@ function labs.on_died(event)
   if not (e and e.valid and e.type == "lab" and e.force.name == config.FORCE) then return end
   local inv = e.get_inventory(defines.inventory.lab_input)
   if not inv then return end
+  -- Spieler zerstört es: Pakete direkt ins Beute-Lager
+  local killer = event.force
+  if killer and killer.valid and not config.is_ai(killer) and killer.name ~= "enemy" and killer.name ~= "neutral"
+    and loottab.drop(killer, e.surface, e.position, inv.get_contents()) then
+    inv.clear()
+    return
+  end
   for _, it in pairs(inv.get_contents()) do
     e.surface.spill_item_stack{position = e.position, stack = {name = it.name, count = it.count, quality = it.quality},
       enable_looted = true, allow_belts = false}
@@ -92,10 +100,10 @@ function labs.on_post_died(event)
 end
 
 -- Basis zerstört: übrige Hive-Labore auf der Oberfläche schütten aus und fallen.
-function labs.release(surface)
+function labs.release(surface, force)
   if not (surface and surface.valid) then return end
   for _, lab in pairs(surface.find_entities_filtered{type = "lab", force = config.FORCE}) do
-    if lab.valid then lab.die() end
+    if lab.valid then lab.die(force) end
   end
 end
 

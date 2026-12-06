@@ -12,6 +12,7 @@
 --   smuggler  Schmuggler-Versteck (nur bei schlechtem Ruf): bessere Beute, Kopfgeldjäger-Wachen
 
 local config = require("scripts.config")
+local troops = require("scripts.hive-troops")
 local sites = require("scripts.hive-sites")
 local intel = require("scripts.intel")
 local reputation = require("scripts.reputation")
@@ -147,7 +148,7 @@ local function siege(f, surface)
   if math.random() >= config.FINDS.siege_chance then return end
   local units = {}
   for i = 1, config.FINDS.siege_units do
-    local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+    local name = troops.pick(nil, (i % 3 == 0) and "drone" or "soldier")
     local u = place(surface, name, {x = f.pos.x + 60, y = f.pos.y + math.random(-15, 15)}, config.FORCE, 10)
     if u then units[#units + 1] = u end
   end

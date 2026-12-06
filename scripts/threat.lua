@@ -9,6 +9,7 @@ local sites = require("scripts.hive-sites")
 local fleet = require("scripts.fleet")
 local inv = require("scripts.invasions")
 local skills = require("scripts.hive-skills")
+local menace = require("scripts.menace")
 
 local threat = {}
 
@@ -70,7 +71,8 @@ local function prod_bonus(parent, force)
   if force and sites.is_mother(parent) and not force.is_space_location_unlocked(sites.location(parent)) then
     return 0
   end
-  return (def.prod_bonus or def.tier_bonus or 0) + config.colony_age_bonus(parent)
+  -- Bedrohung der angegriffenen Force (User 2026-12-06)
+  return (def.prod_bonus or def.tier_bonus or 0) + config.colony_age_bonus(parent) + (force and menace.hive_tiers(force) or 0)
 end
 
 -- Name eines Hives in Meldungen: Mütter mit ihrem Ortsnamen, Kolonien „Hive (Nauvis 2)“.

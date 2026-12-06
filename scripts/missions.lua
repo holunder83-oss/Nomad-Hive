@@ -22,6 +22,7 @@ local lootfly = require("scripts.loot-fly")
 local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
 local fleet = require("scripts.fleet")
+local menace = require("scripts.menace")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -63,7 +64,7 @@ missions.TYPES = {
     icon = "item/tank",
     {{k = "orbit", ships = {"@station"}}},
     {{k = "camps", n = 2}, loot = {{"engine-unit", 20}}},
-    {{k = "kill", label = "depots", names = {"nh-vehicle-depot"}}, loot = {{"steel-plate", 100}}},
+    {{k = "kill", label = "depots", names = {"nh-vehicle-depot"}}, loot = {{"nh-ship-salvage", 3}}},
     {{k = "seize", label = "armory", vault = {{"nh-hive-gatling", 3}, {"nh-hive-laser", 1}, {"nh-hive-flamer", 1}}}},
     {{k = "base"}},
   },
@@ -94,8 +95,8 @@ missions.TYPES = {
   schmelze = {
     icon = "item/electric-furnace",
     {{k = "orbit", ships = {"@station"}}},
-    {{k = "camps", n = 2}, loot = {{"iron-plate", 300}, {"steel-plate", 50}}},
-    {{k = "kill", label = "furnaces", names = {"electric-furnace"}}, loot = {{"copper-plate", 300}, {"nh-hive-core", 4}}},
+    {{k = "camps", n = 2}, loot = {{"nh-ship-salvage", 4}}},
+    {{k = "kill", label = "furnaces", names = {"electric-furnace"}}, loot = {{"nh-ship-salvage", 3}, {"nh-hive-core", 4}}},
     {{k = "base"}},
   },
   horchposten = {
@@ -300,6 +301,16 @@ local function ship_kind(site, list)
       if r then return r end
     end
   end
+end
+
+-- Größe der ERM-Festung nach Missions-Stufe (nil = noch keine, dann ein Fraktions-Schiff)
+function missions.fortress_size(site)
+  local t = (site and site.tier or 0) + menace.fortress_shift()
+  local c = config.STATION
+  if t < c.fortress_from then return nil end
+  if t >= c.fortress_large then return "large" end
+  if t >= c.mission_medium then return "medium" end
+  return "small"
 end
 
 -- Gebäude mit diesen Namen in der Hauptbasis (ohne Außenposten).
@@ -575,9 +586,14 @@ local function check(parent, site, obj, o, active)
         local kind = ship_kind(site, obj.ships)
         -- Begleit-/Alarm-/Flaggschiffe kommen als Verband (scripts/fleet.lua), die Wachstation allein
         local op = missions.TYPES[m.type] and missions.TYPES[m.type].outpost
-        local p = kind and fleet.spawn(kind, location(parent), nil,
+        -- ERM-Festung im All (User 2026-12-06) statt des Fraktions-Schiffs ab höherer Missions-Stufe
+        local race = obj.label == "faction" and kind and config.SHIPS[kind] and config.SHIPS[kind].faction
+        local fsize = race and config.opt("stations") and missions.fortress_size(site)
+        local p = fsize and fleet.spawn_station(fsize, location(parent), nil,
+          {station = true, title = factions.title(kind) or "Wachstation", loot = {}, race = race})
+        p = p or (kind and fleet.spawn(kind, location(parent), nil,
           {station = true, title = factions.title(kind) or "Wachstation", loot = {}},
-          {size = not obj.label and 1 or nil, mission = true, boss = op == "boss"})
+          {size = not obj.label and 1 or nil, mission = true, boss = op == "boss"}))
         o.platforms = o.platforms or {}  -- Ziel kam erst nach Phasenbeginn dazu (älterer Spielstand)
         if p then o.platforms[#o.platforms + 1] = p end
       end
@@ -627,6 +643,10 @@ end
 local function finish(parent, site)
   local m = site.mission
   m.done = game.tick
+  -- Erster Auftrag erfüllt (scripts/civil.lua): erst danach kommen Zivilschiffe mit weiteren Aufträgen
+  for _, fj in pairs(storage.nh_first_job or {}) do
+    if fj.state == "taken" and fj.slot == parent then fj.state = "done" fj.done = game.tick end
+  end
   local def = config.SHIPS[site.base_kind] or {}
   local list = {}
   local chain = site.chain

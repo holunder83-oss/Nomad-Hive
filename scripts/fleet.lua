@@ -117,6 +117,47 @@ function fleet.extend(platform, n)
   return #members
 end
 
+-- Raumstation (User 2026-12-06: „eigenes Ding, nicht zusammengesteckte Schiffe“): eigene Entwürfe aus
+-- tools/shipgen/stationgen.py (Ring, Stern, Spindel, Gitter; class "station", station = small|medium|large). Jede
+-- Kapsel (def.pods: u, v, r, role) bekommt einen Ersatz-Hub; im Kampf fällt jede Kapsel einzeln (Gebäude im Umkreis r
+-- gehen hoch), die Station ist besiegt, wenn Kern und alle Kapseln gefallen sind (combat fleet_tick, wie ein Verband).
+local CORE_R = 12
+function fleet.station_pods(platform)
+  local entry = ships.get(platform)
+  local def = entry and config.SHIPS[entry.kind]
+  if not (def and def.pods and #def.pods > 0) then return 0 end
+  local surface = platform.surface
+  local members = {{kind = entry.kind, at = {x = 0, y = 0}, r = CORE_R, hub = platform.hub, real = true}}
+  for _, p in pairs(def.pods) do
+    local at = {x = p.u, y = p.v}
+    local hub = surface.create_entity{name = "nh-fleet-hub", position = at, force = platform.force}
+    if hub then
+      members[#members + 1] = {kind = entry.kind, at = at, r = p.r, hub = hub, pod = true, role = p.role}
+    end
+  end
+  if #members > 1 then entry.fleet = {members = members, station = true} end
+  return #members - 1
+end
+
+-- Stations-Entwurf: Größe small|medium|large, `race` = ERM-Rasse (Festung, factiongen-Stil) oder nil (Hive)
+function fleet.station_kind(size, race)
+  local list = {}
+  for name, def in pairs(config.SHIPS) do
+    if def.class == "station" and def.pods and def.station == size and def.faction == race then list[#list + 1] = name end
+  end
+  table.sort(list)
+  return #list > 0 and list[math.random(#list)] or nil
+end
+
+-- Raumstation erzeugen: Größe small|medium|large (Entwurf zufällig), wie ships.spawn; opts.race = ERM-Festung
+function fleet.spawn_station(size, location, target_force, opts)
+  local kind = fleet.station_kind(size, opts and opts.race)
+  if not kind then return nil end
+  local platform = ships.spawn(kind, location, target_force, opts)
+  if platform then fleet.station_pods(platform) end
+  return platform
+end
+
 -- Wie ships.spawn, aber als Verband. fopts: heavy, boss, mission (Größe), size (fest).
 function fleet.spawn(kind, location, target_force, opts, fopts)
   local platform = ships.spawn(kind, location, target_force, opts)

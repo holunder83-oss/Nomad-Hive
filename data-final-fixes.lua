@@ -9,6 +9,7 @@ require("prototypes.airport")
 require("prototypes.barracks-upgrades")
 require("prototypes.fire-tools")
 require("prototypes.ammo-shots")
+require("prototypes.combat-sounds")  -- Schuss-Sounds im Schiffskampf
 require("prototypes.faction-gates")  -- Tore der Fraktions-Basen (nur mit ERM)
 
 -- Hive-Wissenschaft (prototypes/hive-science.lua) in jedes Labor, das Weltraum-Wissenschaft annimmt (auch Mod-Labore).
@@ -65,5 +66,26 @@ for _, name in pairs{"enemy_erm_toss--crystal", "enemy_erm_redarmy--organ"} do
     item.spoil_ticks = nil
     item.spoil_result = nil
     item.spoil_to_trigger_result = nil
+  end
+end
+
+-- Kartenfarben (QoL 2026-12-06): Hive-Einheiten und -Gebäude magenta statt Beißer-Rot, eigene Schild-Gebäude
+-- hellblau, Satelliten-Silo lila wie die Satelliten. Gilt für alle Hive-Fahrzeuge nh-v-*.
+do
+  local HIVE = {r = 0.8, g = 0.1, b = 0.55}
+  local SHIELD = {r = 0.35, g = 0.75, b = 1}
+  local SAT = {r = 0.65, g = 0.35, b = 1}
+  local own = {["nh-shield-battery"] = SHIELD, ["nh-shield-capacitor"] = SHIELD, ["nh-shield-generator"] = SHIELD,
+    ["nh-satellite-launcher"] = SAT, ["nh-pod-station"] = SHIELD, ["nh-ship-status"] = SHIELD,
+    ["nh-breaker-mortar"] = SHIELD}
+  local hive = {["nh-soldier"] = true, ["nh-drone"] = true, ["nh-barracks"] = true, ["nh-hangar"] = true,
+    ["nh-hive-storage"] = true, ["nh-hive-roboport"] = true, ["nh-vehicle-depot"] = true}
+  for _, group in pairs(data.raw) do
+    for name, p in pairs(group) do
+      if type(p) == "table" and type(name) == "string" and (p.max_health or p.collision_box) then
+        if own[name] then p.friendly_map_color = p.friendly_map_color or own[name] end
+        if hive[name] or name:find("^nh%-v%-") then p.enemy_map_color = HIVE end
+      end
+    end
   end
 end

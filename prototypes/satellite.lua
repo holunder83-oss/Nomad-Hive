@@ -130,7 +130,7 @@ local function sat_tech(name, level, count, prereq, constant)
   return {
     type = "technology",
     name = name .. "-" .. level,
-    icons = T.with(T.item("__base__/graphics/icons/satellite.png"), constant),
+    icons = T.with(T.big("__base__/graphics/technology/satellite.png"), constant),
     effects = {{type = "nothing", icons = {{icon = "__base__/graphics/icons/satellite.png", icon_size = 64}},
       effect_description = {"nomad-hive.effect-" .. name, EFFECT_VALUE[name](level)}}},
     prerequisites = {prereq},
@@ -219,7 +219,7 @@ data:extend{
   {
     type = "technology",
     name = "nh-recon-satellite",
-    icons = T.item("__base__/graphics/icons/satellite.png"),
+    icons = T.big("__base__/graphics/technology/satellite.png"),
     effects = {
       {type = "unlock-recipe", recipe = "nh-satellite-launcher"},
       {type = "unlock-recipe", recipe = "nh-recon-satellite"}
@@ -323,7 +323,7 @@ data:extend{
   {
     type = "technology",
     name = "nh-sat-cluster-bomb",
-    icons = T.with(T.item("__base__/graphics/icons/satellite.png"), "damage"),
+    icons = T.with(T.big("__base__/graphics/technology/satellite.png"), "damage"),
     effects = {{type = "unlock-recipe", recipe = "nh-recon-satellite-bomb"}},
     prerequisites = bomb_prereq,
     unit = {

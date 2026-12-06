@@ -56,7 +56,10 @@ local function weapon(base_type, base_name, name, order, tune)
     e.icons = {{icon = e.icon, icon_size = e.icon_size or 64, tint = RED}}
   end
   e.icon = nil
-  e.fast_replaceable_group = nil
+  -- Drüberbauen tauscht Original und Hive-Version (QoL 2026-12-06); Original ohne Gruppe bekommt seinen Namen
+  local orig = data.raw[base_type][base_name]
+  orig.fast_replaceable_group = orig.fast_replaceable_group or base_name
+  e.fast_replaceable_group = orig.fast_replaceable_group
   e.next_upgrade = nil
   e.map_color = {r = 0.85, g = 0.2, b = 0.15}
   retint(e)

@@ -6,11 +6,15 @@
 -- Linien-Vorlage (speichern nur im Kampf, Hook on_save_template aus battle-bar.lua).
 
 local lanes = require("scripts.lanes")
+local combat = require("scripts.combat")
 
 local win = {}
 
 local NAME = "nh_lane_window"
 local MAX_GROUPS = 8
+-- Höhe der Liste, darüber wird gescrollt (User 2026-12-06: „man muss scrollen können, ich habe zu viele Geschütze“)
+local LIST_HEIGHT = 560
+local AUTO_COLUMNS = 8
 
 local function drafts()
   storage.nh_lane_draft = storage.nh_lane_draft or {}
@@ -57,6 +61,36 @@ local function sprite_of(name)
   return "entity/" .. name
 end
 
+-- Auto-Feuer je Geschützart (User 2026-12-06: „Auto-Feuer muss im Kampflinien-Menü an- und abschaltbar sein“):
+-- gleicher Schalter wie Rechtsklick in der Gefechtsleiste (combat.toggle_auto).
+local function auto_button(b, own, name)
+  local on = combat.group(own, name).auto ~= false
+  b.style = on and "slot_sized_button_green" or "slot_sized_button_red"
+  b.tooltip = {"", prototypes.entity[name].localised_name, "\n", {on and "nomad-hive.lw-auto-on" or "nomad-hive.lw-auto-off"}}
+end
+
+local function add_auto(parent, player, own, kinds)
+  if #kinds == 0 or not combat.auto_unlocked(player.force) then return end
+  local box = parent.add{type = "frame", name = "nh_auto", style = "bordered_frame", direction = "vertical"}
+  local head = box.add{type = "flow", direction = "horizontal"}
+  head.style.vertical_align = "center"
+  head.style.horizontal_spacing = 6
+  head.add{type = "label", caption = {"nomad-hive.lw-auto"}, tooltip = {"nomad-hive.lw-auto-tooltip"},
+    style = "caption_label"}
+  local fill = head.add{type = "empty-widget"}
+  fill.style.horizontally_stretchable = true
+  head.add{type = "button", caption = {"nomad-hive.lw-auto-all-on"}, tags = {nh = "lw_auto_all", on = true}}
+  head.add{type = "button", caption = {"nomad-hive.lw-auto-all-off"}, tags = {nh = "lw_auto_all", on = false}}
+  local grid = box.add{type = "table", name = "nh_auto_grid", column_count = AUTO_COLUMNS}
+  grid.style.horizontal_spacing = 2
+  grid.style.vertical_spacing = 2
+  for _, k in pairs(kinds) do
+    local b = grid.add{type = "sprite-button", name = k.name, sprite = sprite_of(k.name), number = k.count,
+      tags = {nh = "lw_auto", kind = k.name}}
+    auto_button(b, own, k.name)
+  end
+end
+
 local function build(player)
   local d = drafts()[player.index]
   local own = d and player.force.platforms[d.own]
@@ -83,13 +117,21 @@ local function build(player)
     direction = "vertical"}
   local body = inner.add{type = "flow", name = "nh_body", direction = "vertical"}
   body.style.vertical_spacing = 8
-  body.add{type = "label", caption = {"nomad-hive.lw-hint"}}.style.single_line = false
+  local hint = body.add{type = "label", caption = {"nomad-hive.lw-hint"}}
+  hint.style.single_line = false
+  hint.style.maximal_width = 640
   local kinds = kinds_of(own)
   if #kinds == 0 then
     body.add{type = "label", caption = {"nomad-hive.bar-none"}, style = "bold_red_label"}
   end
+  local scroll = body.add{type = "scroll-pane", name = "nh_scroll", horizontal_scroll_policy = "never",
+    vertical_scroll_policy = "auto-and-reserve-space"}
+  scroll.style.maximal_height = LIST_HEIGHT
+  local list = scroll.add{type = "flow", name = "nh_list", direction = "vertical"}
+  list.style.vertical_spacing = 8
+  add_auto(list, player, own, kinds)
   for i, e in pairs(d.list) do
-    local box = body.add{type = "frame", name = "nh_lw_box_" .. i, style = "bordered_frame", direction = "vertical"}
+    local box = list.add{type = "frame", name = "nh_lw_box_" .. i, style = "bordered_frame", direction = "vertical"}
     local head = box.add{type = "flow", direction = "horizontal"}
     head.style.vertical_align = "center"
     head.style.horizontal_spacing = 6
@@ -198,6 +240,22 @@ function win.on_click(event)
   local player = game.get_player(event.player_index)
   local d = drafts()[player.index]
   local own = d and player.force.platforms[d.own]
+  -- Auto-Feuer: Knopf an Ort und Stelle umfärben (kein Neuaufbau, die Liste bleibt, wo sie hingescrollt ist)
+  if (tags.nh == "lw_auto" or tags.nh == "lw_auto_all") and own and own.valid then
+    local f = player.gui.screen[NAME]
+    local list = f and f.nh_inner and f.nh_inner.nh_body.nh_scroll.nh_list
+    local grid = list and list.nh_auto and list.nh_auto.nh_auto_grid
+    for _, k in pairs(kinds_of(own)) do
+      if tags.nh == "lw_auto_all" or k.name == tags.kind then
+        local g = combat.group(own, k.name)
+        if tags.nh == "lw_auto" then combat.toggle_auto(own, k.name)
+        elseif tags.on then g.auto = nil
+        else g.auto = false end
+        if grid and grid[k.name] then auto_button(grid[k.name], own, k.name) end
+      end
+    end
+    return true
+  end
   if tags.nh == "lw_close" or not (own and own.valid) then
     win.close(player)
     return true
@@ -218,6 +276,11 @@ function win.on_click(event)
     say(player, {"nomad-hive.bar-template-cleared"}, {r = 0.8, g = 0.8, b = 0.8})
   end
   build(player)
+  if tags.nh == "lw_new" then
+    local f = player.gui.screen[NAME]
+    local scroll = f and f.nh_inner and f.nh_inner.nh_body.nh_scroll
+    if scroll then scroll.scroll_to_bottom() end
+  end
   return true
 end
 
@@ -226,6 +289,7 @@ end
 local function refresh(player, d, own, skip)
   local f = player.gui.screen[NAME]
   local body = f and f.nh_inner and f.nh_inner.nh_body
+  body = body and body.nh_scroll and body.nh_scroll.nh_list
   if not body then return end
   local kinds = kinds_of(own)
   for i, e in pairs(d.list) do

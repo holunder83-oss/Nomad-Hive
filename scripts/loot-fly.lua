@@ -17,35 +17,17 @@ fly.expanders = {}
 local progress = require("scripts.progress")
 local salvage = require("scripts.salvage")
 local loottab = require("scripts.loot-tab")
-local function salvage_pool(force)
-  local pool, seen = {}, {}
-  for name, recipe in pairs(force.recipes) do
-    if recipe.enabled and not recipe.prototype.hidden and not name:find("recycling", 1, true)
-      and not name:find("barrel", 1, true) and not name:find("recombine", 1, true) then
-      for _, p in pairs(recipe.products) do
-        local item = p.type == "item" and prototypes.item[p.name]
-        if item and not seen[p.name] and not item.hidden and not (item.flags and item.flags.spawnable)
-          and item.type ~= "space-platform-starter-pack" and not p.name:find("^nh%-")
-          and not p.name:find("^enemy_erm_") and not p.name:find("^erm") then
-          seen[p.name] = true
-          pool[#pool + 1] = item
-        end
-      end
-    end
-  end
-  table.sort(pool, function(a, b) return a.name < b.name end)
-  return pool
-end
+local lootpool = require("scripts.loot-pool")
+-- Pool ohne Schrott, die Hälfte Gebäude (scripts/loot-pool.lua, User 2026-12-06)
 fly.expanders["nh-ship-salvage"] = function(force, count)
-  local pool = salvage_pool(force)
-  if #pool == 0 then return {{name = "iron-plate", count = 50 * count}} end
+  if #lootpool.of(force).all == 0 then return {{name = "steel-plate", count = 50 * count}} end
   local tier = progress.tier(force) or 0
   local out = {}
   for _ = 1, count do
-    local item = pool[math.random(#pool)]
-    local n = item.place_result and math.random(1, 3)
-      or math.max(1, math.floor(item.stack_size * (0.1 + math.random() * 0.3)))
-    out[#out + 1] = {name = item.name, count = math.min(n, item.stack_size), quality = config.hive_weapon_quality(tier)}
+    local item = lootpool.pick(force)
+    local n = lootpool.count(item)
+      or math.min(item.stack_size, math.max(1, math.floor(item.stack_size * (0.1 + math.random() * 0.3))))
+    out[#out + 1] = {name = item.name, count = n, quality = config.hive_weapon_quality(tier)}
   end
   return out
 end

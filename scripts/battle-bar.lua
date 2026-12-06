@@ -10,6 +10,17 @@ local combat = require("scripts.combat")
 local lanes = require("scripts.lanes")
 local lanewin = require("scripts.lane-window")
 local shields = require("scripts.shields")
+local allies = require("scripts.allies")
+local podwin = require("scripts.pod-window")
+local prof = require("scripts.prof")
+local podst = require("scripts.pod-stations")
+
+-- Meldung, wenn keine Abwurfstation bereit ist (keine gebaut / alle laden nach)
+local function station_text(own)
+  local ready, all, wait = podst.status(own)
+  if all == 0 then return {"nomad-hive.pw-no-station"} end
+  if #ready == 0 then return {"nomad-hive.pw-station-wait", wait or 0} end
+end
 
 local bar = {}
 
@@ -255,7 +266,7 @@ local LANE_BTN = {
   {mode = "sweep", name = "nh_lane_sweep", key = "bar-sweep", color = "0.5,1,0.4", tool = "nh-sweep-tool"},
 }
 -- Wechselfeuer gilt für die gewählte Waffe, ohne Wahl für alle Waffen des Schiffs
-local function alt_names(ps, own)
+local function alt_names(ps, own, groups)
   local gid = ps.sel and ps.sel.platform == own.index and lanes.group_id(ps.sel.name)
   if gid then
     local g = lanes.group(own.index, gid)
@@ -265,11 +276,11 @@ local function alt_names(ps, own)
   end
   if ps.sel and ps.sel.platform == own.index and ps.sel.name and ps.sel.name ~= "*" then return {ps.sel.name} end
   local out = {}
-  for _, g in pairs(survey(own)) do out[#out + 1] = g.name end
+  for _, g in pairs(groups or survey(own)) do out[#out + 1] = g.name end
   return out
 end
-local function alt_on(ps, own)
-  local names = alt_names(ps, own)
+local function alt_on(ps, own, groups)
+  local names = alt_names(ps, own, groups)
   if #names == 0 then return false end
   for _, n in pairs(names) do if not lanes.alternate(own.index, n) then return false end end
   return true
@@ -286,22 +297,52 @@ local function group_buttons(grow, ps, own)
   end
 end
 
-local function lane_buttons(head, ps)
+-- Enterkapseln (scripts/pod-window.lua): Knopf je Kapsel, Zahl = Einheiten, die gerade an Bord bereitstehen
+local function pod_ready(own, e)
+  local have = {}
+  for _, k in pairs(allies.board_kinds(own)) do have[k.name] = k.count end
+  local n = 0
+  for unit, c in pairs(e.counts or {}) do n = n + math.min(c, have[unit] or 0) end
+  return n
+end
+local function pod_buttons(prow, ps, own, enemy)
+  local ready, all, wait = podst.status(own)
+  local left = #ready
+  if prow.nh_left then
+    prow.nh_left.caption = all == 0 and {"nomad-hive.pw-no-station-short"}
+      or wait and {"nomad-hive.pw-left-wait", 0, all, wait} or {"nomad-hive.pw-left", left, all}
+  end
+  for _, e in pairs(podwin.pods(own.index)) do
+    local b = prow["p" .. e.id]
+    if b then
+      local on = ps.pod and ps.pod.platform == own.index and ps.pod.id == e.id
+      local n = pod_ready(own, e)
+      b.toggled = on and true or false
+      b.enabled = (n > 0 and left ~= 0) or on == true
+      b.caption = {"", on and "[color=1,0.6,0.4]✔ " or "", e.label, " (", n, ")", on and "[/color]" or ""}
+    end
+  end
+end
+
+local function lane_buttons(head, ps, groups)
   if not head.nh_lane_focus then return end
   if ps.lane_mode == true then ps.lane_mode = "focus" end  -- Stand mit einem Schalter (Version 7)
   local active = ""
   for _, d in pairs(LANE_BTN) do
     local b = head[d.name]
-    if b then b.toggled = ps.lane_mode == d.mode end
+    if b and b.toggled ~= (ps.lane_mode == d.mode) then b.toggled = ps.lane_mode == d.mode end
     if ps.lane_mode == d.mode then active = {"", "[color=" .. d.color .. "]", {"nomad-hive." .. d.key}, "[/color]"} end
   end
-  if head.nh_lane_active then head.nh_lane_active.caption = active end
+  if head.nh_lane_active and ps.lane_shown ~= (ps.lane_mode or "") then
+    ps.lane_shown = ps.lane_mode or ""
+    head.nh_lane_active.caption = active
+  end
   local a = head.nh_lane_alt
   local owner = a and game.get_player(head.player_index)
   local own = owner and owner.force.platforms[a.tags.platform]
   if a and own and own.valid then
-    local on = alt_on(ps, own)
-    a.toggled = on
+    local on = alt_on(ps, own, groups)
+    if a.toggled ~= on then a.toggled = on end
   end
 end
 
@@ -317,6 +358,11 @@ end
 
 -- Knopf für die Hub-Leiste (scripts/gui.lua) an `parent` hängen.
 function bar.add_tpl_button(parent, player, platform)
+  -- Enterkapseln: sobald das Schiff Besatzung hat oder Kapseln gespeichert sind
+  if #allies.board_kinds(platform) > 0 or #podwin.pods(platform.index) > 0 then
+    parent.add{type = "sprite-button", sprite = "item/" .. podwin.TOOL, style = "tool_button",
+      tooltip = {"nomad-hive.pw-button-tooltip"}, tags = {nh = "bb_podwin", platform = platform.index}}
+  end
   -- Kampflinien-Fenster immer (auch ohne Kampf, User); der Vorlagen-Teil darin erst mit Auto-Zielen
   if not lanes.enabled() then return end
   local has = lanes.template(platform) ~= nil
@@ -343,7 +389,7 @@ end
 -- Feuer- oder Schusslinien-Werkzeug (Auswahl bleibt bestehen)
 local OVER_TOOL = "nh-overcharge-tool"
 local function any_tool(name)
-  return is_tool(name) or (name ~= nil and lanes.is_tool(name)) or name == OVER_TOOL
+  return is_tool(name) or (name ~= nil and lanes.is_tool(name)) or name == OVER_TOOL or name == podwin.TOOL
 end
 local MAX_TARGETS = 30
 
@@ -357,7 +403,22 @@ end
 -- orange = Breitseite, nichts = keine eigene Linie.
 local LANE_COLOR = {focus = {r = 0.3, g = 0.75, b = 1}, broadside = {r = 1, g = 0.7, b = 0.15},
   zone = {r = 1, g = 0.45, b = 0.8}, sweep = {r = 0.5, g = 1, b = 0.4}}
-local function fill_cell(cell, g, selected, mode)
+-- Nur bei Änderung schreiben (Leistung 2026-12-06: Stil, Größe und Tooltip jede Sekunde neu kosteten ~0,1 ms je
+-- Feld). `cache` = pstate.cells (je Spieler, in storage, damit Mehrspieler gleich bleibt), Schlüssel = Element-Index.
+local function cell_key(g, selected, mode)
+  local ammo = {}
+  for _, n in pairs(g.ammo_order or {}) do ammo[#ammo + 1] = n .. "=" .. (g.ammo[n] or 0) end
+  return table.concat({g.count, g.ready, g.fill or 0, math.ceil((g.reload or 0) / 60),
+    math.floor((g.reload_ratio or 0) * 20), math.floor((g.ratio or 0) * 100 + 0.5), tostring(g.queued),
+    tostring(g.melee), tostring(selected), tostring(mode), table.concat(ammo, ";")}, "|")
+end
+
+local function fill_cell(cell, g, selected, mode, cache)
+  if cache then
+    local k = cell_key(g, selected, mode)
+    if cache[cell.index] == k then return end
+    cache[cell.index] = k
+  end
   local b, p = cell.nh_b, cell.nh_p
   local l = cell.nh_l
   if l then
@@ -390,13 +451,88 @@ local function place(player, frame)
   frame.location = {x = math.max(4, math.floor(res.width / 2 - 260 * scale)), y = math.floor(56 * scale)}
 end
 
+-- Eingeklappt (User 2026-12-06: „Knopf fürs Einklappen; wenn ein neues Schiff kommt, muss es ausgeklappt wieder
+-- auftauchen“): eine Zeile mit Zahl der Gegner und Aufklapp-Knopf. ps.folded = Gegner beim Einklappen.
+local function enemy_key(list)
+  local ids = {}
+  for _, ship in pairs(list) do
+    for _, enemy in pairs(ship.enemies) do ids[#ids + 1] = enemy.index end
+  end
+  table.sort(ids)
+  return ids
+end
+
+local function build_folded(player, list, frame)
+  local row = frame.add{type = "flow", name = "nh_folded", direction = "horizontal"}
+  row.style.vertical_align = "center"
+  row.style.horizontal_spacing = 6
+  local drag = row.add{type = "empty-widget", style = "draggable_space_header"}
+  drag.style.width = 16
+  drag.style.height = 24
+  drag.drag_target = frame
+  row.add{type = "label", caption = {"nomad-hive.bar-folded", #enemy_key(list)}, style = "bold_label"}
+  local spacer = row.add{type = "empty-widget", style = "draggable_space_header"}
+  spacer.style.minimal_width = 8
+  spacer.style.height = 24
+  spacer.drag_target = frame
+  row.add{type = "sprite-button", style = "frame_action_button", sprite = "utility/expand",
+    tooltip = {"nomad-hive.bar-unfold-tooltip"}, tags = {nh = "bb_fold"}}
+end
+
+-- Breite der Textzeilen je Gegner (User 2026-12-06: „das Kampffenster wird im Kampf immer breiter wegen dem Text“)
+local STATE_WIDTH = 380
+
+-- Eigenes Schiff als blauer Balken (User 2026-12-06: „Kampf-Fenster links im Hub nicht mehr nötig, im Kampffenster
+-- einen blauen Balken für unser eigenes Schiff“): Hub-Leben, Text mit Schilden (aktiv/ausgefallen, Speicher)
+local function own_state(own)
+  local hub = own.hub
+  local v = hub and hub.valid and hub.max_health > 0 and hub.health / hub.max_health or 0
+  local st = shields.status(own)
+  local text
+  if st then
+    text = {"nomad-hive.bar-own-shields", math.floor(v * 100 + 0.5), st.active, st.failed,
+      st.battery_max > 0 and math.floor(st.battery / st.battery_max * 100 + 0.5) or 0}
+  else
+    text = {"nomad-hive.bar-own", math.floor(v * 100 + 0.5)}
+  end
+  return v, text, (st and (st.active .. "/" .. st.failed .. "/" .. math.floor(st.battery / 1e6)) or "") .. "|" .. math.floor(v * 200)
+end
+
+local function own_row(section, own)
+  local row = section.add{type = "flow", name = "nh_own", direction = "horizontal"}
+  row.style.vertical_align = "center"
+  row.style.horizontal_spacing = 6
+  row.style.left_padding = 22
+  local v, text = own_state(own)
+  local bar = row.add{type = "progressbar", name = "nh_own_bar", value = v, tooltip = {"nomad-hive.bar-own-tooltip"}}
+  bar.style.width = 160
+  bar.style.color = {r = 0.25, g = 0.55, b = 1}
+  row.add{type = "label", name = "nh_own_txt", caption = text}
+end
+
+local function own_update(section, own, ps)
+  local row = section.nh_own
+  if not row then return end
+  local v, text, key = own_state(own)
+  if ps.cells[row.index] == key then return end
+  ps.cells[row.index] = key
+  row.nh_own_bar.value = v
+  row.nh_own_txt.caption = text
+end
+
 local function build(player, list, data)
   local ps = pstate(player.index)
+  ps.cells = {}
+  ps.lane_shown = nil
   local old = player.gui.screen[NAME]
   if old then old.destroy() end
   local frame = player.gui.screen.add{type = "frame", name = NAME, direction = "vertical"}
   frame.style.padding = 4
   place(player, frame)
+  if ps.folded then
+    build_folded(player, list, frame)
+    return frame
+  end
   local body = frame.add{type = "flow", direction = "vertical"}
   body.style.vertical_spacing = 4
   for i, ship in pairs(list) do
@@ -438,18 +574,40 @@ local function build(player, list, data)
           math.floor(config.SHIELD_OVERCHARGE.cost * 100), config.SHIELD_OVERCHARGE.cooldown},
         tags = {nh = "bb_over", platform = ship.own.index}}
     end
+    if lanes.enabled() then
+      head.add{type = "checkbox", name = "nh_hide_auto", state = ps.hide_auto == true,
+        caption = {"nomad-hive.bar-hide-auto"}, tooltip = {"nomad-hive.bar-hide-auto-tooltip"},
+        tags = {nh = "bb_hide_auto"}}
+    end
     head.add{type = "button", style = "red_button", caption = {"nomad-hive.bar-fire-all"},
       tooltip = {"nomad-hive.bar-fire-all-tooltip"}, tags = {nh = "bb_all", platform = ship.own.index}}
+    if i == 1 then
+      head.add{type = "sprite-button", style = "frame_action_button", sprite = "utility/collapse",
+        tooltip = {"nomad-hive.bar-fold-tooltip"}, tags = {nh = "bb_fold"}}
+    end
+    own_row(section, ship.own)
     -- je Gegner eine Zeile: Name, Lage, Ansehen (mit gewählter Waffe: Ziel-Ansicht dorthin wechseln)
     for j, enemy in pairs(ship.enemies) do
       local row = section.add{type = "flow", name = enemy_row(enemy), direction = "horizontal"}
       row.style.vertical_align = "center"
       row.style.horizontal_spacing = 6
       row.style.left_padding = 22
-      row.add{type = "label", caption = {"nomad-hive.bar-against", enemy.name}}
-      row.add{type = "label", name = "nh_state", caption = state_caption(d.infos[j])}
+      -- Name und Lage untereinander, Lage mit Zeilenumbruch (feste Breite)
+      local texts = row.add{type = "flow", direction = "vertical"}
+      texts.style.vertical_spacing = 0
+      local nl = texts.add{type = "label", caption = {"nomad-hive.bar-against", enemy.name}}
+      nl.style.maximal_width = STATE_WIDTH
+      local st = texts.add{type = "label", name = "nh_state", caption = state_caption(d.infos[j])}
+      st.style.single_line = false
+      st.style.maximal_width = STATE_WIDTH
       local fill = row.add{type = "empty-widget"}
       fill.style.horizontally_stretchable = true
+      -- Entern: Besatzung der Kasernen aufs Feindschiff (allies.board)
+      local ready = allies.board_ready(ship.own)
+      row.add{type = "sprite-button", name = "nh_board", style = "tool_button_red", sprite = "entity/nh-ally-soldier",
+        number = ready > 0 and ready or nil, enabled = ready > 0,
+        tooltip = {"nomad-hive.bar-board-tooltip", ready},
+        tags = {nh = "bb_board", platform = ship.own.index, enemy = enemy.index}}
       row.add{type = "button", caption = {"nomad-hive.gui-view"}, tooltip = {"nomad-hive.bar-view-tooltip"},
         tags = {nh = "bb_view", platform = ship.own.index, enemy = enemy.index}}
     end
@@ -482,15 +640,39 @@ local function build(player, list, data)
       end
       group_buttons(grow, ps, ship.own)
     end
+    -- Enterkapseln: wählen, dann auf dem Feindschiff die Landestelle anklicken
+    local plist = podwin.pods(ship.own.index)
+    if #plist > 0 then
+      local prow = section.add{type = "flow", name = "nh_pods", direction = "horizontal"}
+      prow.style.horizontal_spacing = 4
+      prow.style.left_padding = 22
+      prow.style.vertical_align = "center"
+      -- Ein-/Ausklappen der Kapsel-Zeile (User 2026-12-06: „muss während des Kampfs versteckbar sein“), je Spieler
+      local hidden = ps.pods_hidden
+      prow.add{type = "sprite-button", style = "tool_button", sprite = "item/" .. podwin.TOOL,
+        tooltip = {hidden and "nomad-hive.pw-row-show" or "nomad-hive.pw-row-hide"},
+        tags = {nh = "bb_podfold"}}
+      prow.add{type = "label", name = "nh_left"}
+      if hidden then
+        prow.add{type = "label", caption = {"nomad-hive.pw-row-hidden", #plist}}
+      else
+        for _, e in pairs(plist) do
+          prow.add{type = "button", name = "p" .. e.id, caption = e.label, style = "button",
+            tooltip = {"nomad-hive.pw-pod-tooltip", e.label, podwin.size(e)},
+            tags = {nh = "bb_pod", platform = ship.own.index, pod = e.id}}
+        end
+        pod_buttons(prow, ps, ship.own, ship.enemies[1])
+      end
+    end
   end
   return frame
 end
 
 -- Signatur: welche Kämpfe, welche Geschütz-Arten – ändert sie sich, wird neu gebaut.
 -- VERSION: bei Änderungen am Aufbau hochzählen, damit eine Leiste aus einem alten Spielstand neu gebaut wird.
-local VERSION = 14  -- 5: „Schusslinien“, 6: „Breitseite“, 7: ein Schalter, 8: wieder zwei, 9: Streifen, 10: Vorlage
-local function signature(list, data)
-  local parts = {"v" .. VERSION .. (lanes.enabled() and "L" or "")}
+local VERSION = 17  -- 5: „Schusslinien“, 6: „Breitseite“, 7: ein Schalter, 8: wieder zwei, 9: Streifen, 10: Vorlage
+local function signature(list, data, folded)
+  local parts = {"v" .. VERSION .. (lanes.enabled() and "L" or "") .. (folded and "F" or "")}
   for i, ship in pairs(list) do
     parts[#parts + 1] = section_name(ship)
     for _, enemy in pairs(ship.enemies) do parts[#parts + 1] = enemy_row(enemy) end
@@ -498,6 +680,7 @@ local function signature(list, data)
     if lanes.enabled() then
       for _, e in pairs(lanes.groups(ship.own.index)) do parts[#parts + 1] = "g" .. e.id .. "=" .. e.label end
     end
+    for _, e in pairs(podwin.pods(ship.own.index)) do parts[#parts + 1] = "p" .. e.id .. "=" .. e.label end
   end
   return table.concat(parts, ",")
 end
@@ -557,6 +740,30 @@ end
 function bar.on_click(event, player)
   local tags = event.element.tags
   if tags.nh == "bb_tpl" then return on_template(event, player) end
+  if tags.nh == "bb_hide_auto" then
+    local ps = pstate(player.index)
+    ps.hide_auto = event.element.state or nil
+    lanes.visibility_tick()
+    return
+  end
+  if tags.nh == "bb_podfold" then
+    local ps = pstate(player.index)
+    ps.pods_hidden = not ps.pods_hidden or nil
+    bar.tick()
+    return
+  end
+  if tags.nh == "bb_podwin" then
+    local own = player.force.platforms[tags.platform]
+    if own and own.valid then podwin.open(player, own) end
+    return
+  end
+  if tags.nh == "bb_fold" then
+    local ps = pstate(player.index)
+    if ps.folded then ps.folded = nil
+    else ps.folded = enemy_key(ships_of(player.force)) end
+    bar.tick()
+    return
+  end
   local own = player.force.platforms[tags.platform]
   if not (own and own.valid and combat.in_fight(own)) then return end
   local ps = pstate(player.index)
@@ -570,6 +777,54 @@ function bar.on_click(event, player)
     lanes.set_alternate(own.index, names, on)
     say(player, {on and "nomad-hive.bar-alternate-on" or "nomad-hive.bar-alternate-off", #names},
       {r = 0.9, g = 0.9, b = 0.5})
+    bar.tick()
+    return
+  end
+  if tags.nh == "bb_board" then
+    local enemy
+    for _, e in pairs(enemies) do if e.index == tags.enemy then enemy = e end end
+    if not enemy then return end
+    local info = combat.fight_info(own, enemy)
+    if info and info.starts_in > 0 then
+      say(player, {"nomad-hive.gui-fight-starts", info.starts_in}, {r = 1, g = 0.8, b = 0.3})
+      return
+    end
+    if allies.pods_left(own) == 0 then
+      say(player, station_text(own), {r = 1, g = 0.6, b = 0.3})
+      return
+    end
+    local n, used = allies.board(own, enemy, {all = true})
+    say(player, n > 0 and {"nomad-hive.bar-boarded-pods", n, used} or {"nomad-hive.bar-board-none"},
+      n > 0 and {r = 1, g = 0.5, b = 0.3} or {r = 1, g = 0.6, b = 0.3})
+    bar.tick()
+    return
+  end
+  if tags.nh == "bb_pod" then
+    if ps.pod and ps.pod.platform == own.index and ps.pod.id == tags.pod then
+      ps.pod = nil
+      local cs = player.cursor_stack
+      if cs and cs.valid_for_read and cs.name == podwin.TOOL then player.clear_cursor() end
+      bar.tick()
+      return
+    end
+    local enemy = enemies[1]
+    local want = ps.sel and ps.sel.enemy or ps.last_enemy
+    for _, e in pairs(enemies) do if e.index == want then enemy = e end end
+    if not enemy then return end
+    ps.sel = nil
+    ps.pod = {platform = own.index, id = tags.pod}
+    ps.last_enemy = enemy.index
+    if player.surface ~= enemy.surface then
+      if not player.force.is_chunk_charted(enemy.surface, {0, 0}) then player.force.chart_all(enemy.surface) end
+      local center = enemy.hub and enemy.hub.valid and enemy.hub.position or {x = 0, y = 0}
+      player.set_controller{type = defines.controllers.remote, surface = enemy.surface, position = center}
+      pcall(function() player.zoom = 0.6 end)
+    end
+    if player.clear_cursor() and player.cursor_stack and player.cursor_stack.set_stack{name = podwin.TOOL} then
+      say(player, {"nomad-hive.pw-pick"}, {r = 1, g = 0.6, b = 0.4})
+    else
+      ps.pod = nil
+    end
     bar.tick()
     return
   end
@@ -715,9 +970,44 @@ local function on_overcharge(event)
   end
 end
 
+-- Enterkapsel: Klick auf das Feindschiff = Landestelle
+local function on_pod(event)
+  local player = game.get_player(event.player_index)
+  if not player then return end
+  local ps = pstate(player.index)
+  local own = ps.pod and player.force.platforms[ps.pod.platform]
+  local pod = own and own.valid and podwin.pod(own.index, ps.pod.id)
+  if not pod then return end
+  local enemy = event.surface.platform
+  local fighting = enemy and combat.fight_of(own, enemy)
+  if not fighting then
+    say(player, {"nomad-hive.pw-not-enemy"}, {r = 1, g = 0.6, b = 0.3})
+    return
+  end
+  local info = combat.fight_info(own, enemy)
+  if info and info.starts_in > 0 then
+    say(player, {"nomad-hive.gui-fight-starts", info.starts_in}, {r = 1, g = 0.8, b = 0.3})
+    return
+  end
+  if allies.pods_left(own) == 0 then
+    say(player, station_text(own), {r = 1, g = 0.6, b = 0.3})
+    return
+  end
+  local a = event.area
+  local at = {x = (a.left_top.x + a.right_bottom.x) / 2, y = (a.left_top.y + a.right_bottom.y) / 2}
+  local n = allies.board(own, enemy, {counts = pod.counts, at = at})
+  say(player, n > 0 and {"nomad-hive.pw-launched", pod.label, n} or {"nomad-hive.bar-board-none"},
+    n > 0 and {r = 1, g = 0.5, b = 0.3} or {r = 1, g = 0.6, b = 0.3})
+  bar.tick()
+end
+
 function bar.on_selected(event, alt)
   if event.item == OVER_TOOL then
     on_overcharge(event)
+    return true
+  end
+  if event.item == podwin.TOOL then
+    on_pod(event)
     return true
   end
   if not is_tool(event.item) then return false end
@@ -836,7 +1126,7 @@ end
 function bar.tick()
   local cache = {}  -- je Force einmal rechnen
   for _, player in pairs(game.connected_players) do
-    bar.tpl_button(player)
+    prof.timed("b:tpl", bar.tpl_button, player)
     local force = player.force
     local entry = cache[force.index]
     if not entry then
@@ -844,10 +1134,10 @@ function bar.tick()
       local data = {}
       for i, ship in pairs(list) do
         local infos = {}
-        for j, enemy in pairs(ship.enemies) do infos[j] = combat.fight_info(ship.own, enemy) end
-        data[i] = {groups = survey(ship.own), infos = infos}
+        for j, enemy in pairs(ship.enemies) do infos[j] = prof.timed("b:info", combat.fight_info, ship.own, enemy) end
+        data[i] = {groups = prof.timed("b:survey", survey, ship.own), infos = infos}
       end
-      entry = {list = list, data = data, sig = signature(list, data)}
+      entry = {list = list, data = data, sig = signature(list, data), ids = enemy_key(list)}
       cache[force.index] = entry
     end
     local frame = player.gui.screen[NAME]
@@ -860,16 +1150,36 @@ function bar.tick()
         ps.sel = nil
       end
     end
+    if ps.pod then
+      local cs = player.cursor_stack
+      local own = force.platforms[ps.pod.platform]
+      if not (cs and cs.valid_for_read and cs.name == podwin.TOOL) or not (own and own.valid and combat.in_fight(own)) then
+        ps.pod = nil
+      end
+    end
+    -- Eingeklappt: ein neuer Gegner (nicht unter denen beim Einklappen) klappt die Leiste wieder auf
+    if ps.folded then
+      local seen = {}
+      for _, id in pairs(ps.folded) do seen[id] = true end
+      for _, id in pairs(entry.ids) do
+        if not seen[id] then ps.folded = nil break end
+      end
+    end
+    local sig = ps.folded and (entry.sig .. "|F" .. #entry.ids) or entry.sig
+    if ps.pods_hidden then sig = sig .. "|P" end
     if #entry.list == 0 then
+      ps.folded = nil
       if frame then
         ps.location = frame.location
         frame.destroy()
       end
       ps.sig = nil
-    elseif not frame or ps.sig ~= entry.sig then
+    elseif not frame or ps.sig ~= sig then
       if frame then ps.location = frame.location end
       build(player, entry.list, entry.data)
-      ps.sig = entry.sig
+      ps.sig = sig
+    elseif ps.folded then
+      ps.location = frame.location
     else
       ps.location = frame.location
       local body = frame.children[1]
@@ -879,16 +1189,41 @@ function bar.tick()
         if section then
           for j, enemy in pairs(ship.enemies) do
             local row = section[enemy_row(enemy)]
-            if row then row.nh_state.caption = state_caption(d.infos[j]) end
+            if row then
+              -- Lage-Text nur bei Änderung neu setzen (Leistung)
+              local st = row.children[1].nh_state
+              local k = d.infos[j] and helpers.table_to_json(d.infos[j]) or ""
+              ps.cells = ps.cells or {}
+              if ps.cells[st.index] ~= k then
+                ps.cells[st.index] = k
+                st.caption = state_caption(d.infos[j])
+              end
+              local bb = row.nh_board
+              if bb then
+                local ready = allies.board_ready(ship.own)
+                if ps.cells[bb.index] ~= ready then
+                  ps.cells[bb.index] = ready
+                  bb.number = ready > 0 and ready or nil
+                  bb.enabled = ready > 0
+                  bb.tooltip = {"nomad-hive.bar-board-tooltip", ready}
+                end
+              end
+            end
           end
+          ps.cells = ps.cells or {}
+          own_update(section, ship.own, ps)
           local head = section.nh_head
-          if head then lane_buttons(head, ps) end
-          if section.nh_groups then group_buttons(section.nh_groups, ps, ship.own) end
+          if head then prof.timed("b:lanes", lane_buttons, head, ps, d.groups) end
+          if section.nh_groups then prof.timed("b:groups", group_buttons, section.nh_groups, ps, ship.own) end
+          if section.nh_pods then prof.timed("b:pods", pod_buttons, section.nh_pods, ps, ship.own, ship.enemies[1]) end
           if section.nh_grid then
             local modes = lanes.modes_of(ship.own)
             for _, g in pairs(d.groups) do
               local cell = section.nh_grid["t_" .. g.name]
-              if cell then fill_cell(cell, g, is_selected(ps, ship, g), modes[g.name]) end
+              if cell then
+                ps.cells = ps.cells or {}
+                fill_cell(cell, g, is_selected(ps, ship, g), modes[g.name], ps.cells)
+              end
             end
           end
         end

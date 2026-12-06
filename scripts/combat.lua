@@ -2,7 +2,9 @@
 -- Jedes Geschuetz feuert pro Salve, das Skript erzeugt die Geschosse ueber dem Ziel auf der anderen Flaeche.
 -- Dazu Enterer: Drohnen von allen Seiten und Soldaten per Enterkapsel auf dem Spielerschiff.
 
+local prof = require("scripts.prof")
 local config = require("scripts.config")
+local rebuild_supply = require("scripts.rebuild-supply")
 local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
 local shields = require("scripts.shields")
@@ -11,6 +13,8 @@ local progress = require("scripts.progress")
 local skills = require("scripts.hive-skills")
 local factions = require("scripts.faction-ships")
 local lanes = require("scripts.lanes")
+local droppods = require("scripts.drop-pods")
+local menace = require("scripts.menace")
 
 local combat = {}
 
@@ -319,7 +323,7 @@ local function rail_shot(f, shooter, target, list, forced, ln, turret)
 end
 
 -- Eine Salve aller Munitions-Geschuetze von `shooter` auf `target`.
-local laser_volley, may_fire, forced
+local laser_volley, may_fire, forced, flame_volley
 -- Munition, die nicht in config.AMMO_SHOTS steht (andere Mods), nach ihrer Kategorie behandeln.
 local guessed = {}
 -- Echte Geschosse je Munition (prototypes/ammo-shots.lua, User 2026-12-03: Spezialmunition im All).
@@ -390,7 +394,10 @@ combat.power_of = power_of
 -- Qualität des Turms (User, 2026-12-03): +30 % Feuerkraft je Stufe (config.QUALITY_BONUS), als zusätzliche
 -- Geschosse je Salve ohne Mehrverbrauch – legendär feuert im Mittel 2,5 Raketen statt einer.
 local function quality_of(entity)
-  return 1 + config.QUALITY_BONUS * ((entity.quality and entity.quality.level) or 0)
+  local q = 1 + config.QUALITY_BONUS * ((entity.quality and entity.quality.level) or 0)
+  -- ERM-Geschütze: Bedrohung (scripts/menace.lua) als mehr Feuerkraft
+  if entity.type == "turret" and factions.gun(entity) then q = q * menace.gun_mult() end
+  return q
 end
 combat.quality_of = quality_of
 
@@ -420,7 +427,8 @@ local TRACE = {
   artillery = {color = {r = 1, g = 0.7, b = 0.3, a = 0.7}, width = 5, ttl = 14, muzzle = "big-explosion"},
   beam = {color = {r = 0.4, g = 1, b = 0.8, a = 0.9}, width = 6, ttl = 40},
   thermal = {color = {r = 1, g = 0.55, b = 0.1, a = 0.9}, width = 4, ttl = 10},
-  pulse = {color = {r = 1, g = 0.35, b = 0.6, a = 0.9}, width = 2, ttl = 4, lines = 3}
+  pulse = {color = {r = 1, g = 0.35, b = 0.6, a = 0.9}, width = 2, ttl = 4, lines = 3},
+  flame = {color = {r = 1, g = 0.45, b = 0.05, a = 0.8}, width = 6, ttl = 12, lines = 2}
 }
 
 -- Art eines Turms für Spur und Geschoss.
@@ -442,6 +450,8 @@ local function kind_of(turret)
       or (name:find("plaser") or name:find("pulse")) and "pulse" or "laser"
   elseif turret.type == "artillery-turret" then
     k = "artillery"
+  elseif turret.type == "fluid-turret" then
+    k = "flame"
   else
     local ap = turret.prototype.attack_parameters
     k = ap and ap.ammo_categories and ap.ammo_categories[1] or "bullet"
@@ -485,11 +495,28 @@ local function incoming(f, target, p, v)
 end
 
 local FX = {rocket = "nh-fx-rocket", ["cannon-shell"] = "nh-fx-cannon-projectile"}
+
+-- Schuss-Sound (prototypes/combat-sounds.lua): eigener des Geschützes, sonst der seiner Art
+local shot_sound = {}
+local function play_shot(surface, turret, kind)
+  local key = turret.name .. "|" .. kind
+  local path = shot_sound[key]
+  if path == nil then
+    path = false
+    for _, c in pairs{"nh-shot-" .. turret.name, "nh-shot-kind-" .. kind} do
+      if helpers.is_valid_sound_path(c) then path = c break end
+    end
+    shot_sound[key] = path
+  end
+  if path then surface.play_sound{path = path, position = turret.position} end
+end
+
 local function trace(f, shooter, turret, kind)
   local t = TRACE[kind]
   if not (t and turret.valid) then return end
   local surface = shooter.surface
   local tp = turret.position
+  play_shot(surface, turret, kind)
   -- Richtung = Schusslinie des Turms (scripts/lanes.lua)
   local v = turret_dir(f, shooter, turret)
   if t.muzzle then
@@ -526,6 +553,8 @@ local function buildings(p)
   local s = p.surface
   return s.count_entities_filtered{force = p.force} - s.count_entities_filtered{force = p.force, type = NOT_BUILDINGS}
 end
+
+local INFO_EVERY = 180
 
 -- Anteil der Gebäude von `p`, die seit Kampfbeginn noch stehen (0..1), nil ohne Startwert.
 local function standing(f, p)
@@ -690,7 +719,7 @@ local function tesla_chain(f, shooter, target, victim, miss, v_in)
     local e = c[1]
     if e.valid then
       stun(e, cfg.stun)
-      shields.direct_damage(e, shields.absorb_at(e, c[2]), shooter.force, "electric")
+      shields.direct_damage(e, shields.absorb_at(e, c[2], "electric"), shooter.force, "electric")
     end
   end
 end
@@ -699,7 +728,7 @@ end
 -- Schiffskampf ausgerichtet sind?“): Treffer per Skript, sichtbar als Linie/Strahl/Feuer.
 local function hit(e, amount, force, kind)
   if e and e.valid and e.is_entity_with_health then
-    shields.direct_damage(e, shields.absorb_at(e, amount), force, kind)
+    shields.direct_damage(e, shields.absorb_at(e, amount, kind), force, kind)
   end
 end
 local function special_hit(s)
@@ -753,9 +782,43 @@ local function special_hit(s)
       later(i * 60, {burn = true, target = target, pos = {x = p.x, y = p.y}, force = s.force, left = i})
     end
     count("thermal")
+  elseif s.flame then
+    -- Strahl fliegt vom Rand ein; Treffer + Brand, wenn er ankommt
+    local p, from = s.pos, s.from
+    local dist = math.sqrt((p.x - from[1]) ^ 2 + (p.y - from[2]) ^ 2)
+    local ok = prototypes.entity["nh-flame-stream"] and pcall(surface.create_entity, {name = "nh-flame-stream",
+      position = from, source_position = from, target_position = p, force = s.force})
+    if not ok then
+      rendering.draw_line{color = {r = 1, g = 0.45, b = 0.05, a = 0.85}, width = 7, from = from, to = p,
+        surface = surface, time_to_live = 12}
+    end
+    later(math.max(2, math.floor(dist / 0.6)), {flame_hit = true, target = target, force = s.force, pos = p,
+      power = s.power})
+    count("flame")
+  elseif s.flame_hit then
+    local p = s.pos
+    for _ = 1, W.flame_fires do
+      local fx, fy = p.x + math.random() * 4 - 2, p.y + math.random() * 4 - 2
+      -- nur auf Fundament (kein Feuer frei im All)
+      if surface.get_tile(fx, fy).name ~= "empty-space" then
+        pcall(surface.create_entity, {name = "fire-flame", position = {fx, fy}, force = s.force})
+      end
+    end
+    rendering.draw_light{sprite = "utility/light_medium", surface = surface, target = p, scale = 3,
+      color = {r = 1, g = 0.5, b = 0.1}, intensity = 0.9, time_to_live = 60 * W.flame_burn}
+    for _, e in pairs(surface.find_entities_filtered{position = p, radius = W.flame_radius, force = target.force}) do
+      if e.valid and e.is_entity_with_health and e.type ~= "unit" then
+        hit(e, W.flame_damage * (s.power or 1), s.force, "fire")
+      end
+    end
+    for i = 1, W.flame_burn do
+      later(i * 60, {burn = true, target = target, pos = {x = p.x, y = p.y}, force = s.force, left = i})
+    end
   elseif s.burn then
-    pcall(surface.create_entity, {name = "fire-flame", position = {s.pos.x + math.random() * 2 - 1,
-      s.pos.y + math.random() * 2 - 1}, force = s.force})
+    local fx, fy = s.pos.x + math.random() * 2 - 1, s.pos.y + math.random() * 2 - 1
+    if surface.get_tile(fx, fy).name ~= "empty-space" then
+      pcall(surface.create_entity, {name = "fire-flame", position = {fx, fy}, force = s.force})
+    end
     for _, e in pairs(surface.find_entities_filtered{position = s.pos, radius = W.burn_radius, force = target.force}) do
       if e.valid and e.is_entity_with_health and e.type ~= "unit"
         and true --[[ Hubs aller Seiten treffbar (User 2026-12-04) ]] then
@@ -767,9 +830,9 @@ end
 
 -- Artillerie (Vanilla, Bob, Nomads Orbitalkanone): schwere Granate im Bogen auf ein Geschütz, großer Flächenschaden,
 -- langsam, nicht abfangbar. Munition = erster Stapel (keine Roboter-Granaten).
-local function artillery_volley(f, shooter, target, list, decided)
+local function artillery_volley(f, shooter, target, list, decided, guns)
   local is_hive = config.is_ai(shooter.force)
-  for _, turret in pairs(shooter.surface.find_entities_filtered{type = "artillery-turret", force = shooter.force}) do
+  for _, turret in pairs(guns) do
     if stunned(turret) then goto next_gun end
     local inv = turret.get_inventory(defines.inventory.artillery_turret_ammo)
     local stack = inv and inv[1]
@@ -820,7 +883,9 @@ function combat.on_tick(event)
   if not list then return end
   q[event.tick] = nil
   for _, s in pairs(list) do
-    if s.trace then
+    if s.rebuild then
+      combat.rebuild_ghost(s)
+    elseif s.trace then
       local f = fights()[s.fight]
       if f and s.shooter.valid and s.turret.valid then trace(f, s.shooter, s.turret, s.kind) end
     elseif s.tesla then
@@ -832,7 +897,7 @@ function combat.on_tick(event)
         trace(f, s.shooter, s.turret, "railgun")
         rail_shot(f, s.shooter, s.target, targets(f, s.target), s.victim, s.turret.valid and line_of(s.turret, s.target), s.turret)
       end
-    elseif s.snipe or s.beam_hit or s.burn or s.thermal or s.beam then
+    elseif s.snipe or s.beam_hit or s.burn or s.thermal or s.beam or s.flame or s.flame_hit then
       special_hit(s)
     elseif s.pierce then
       -- Kanone: Durchschlag – das nächste Gebäude hinter dem Ziel (in Flugrichtung) bekommt pierce_damage
@@ -903,14 +968,14 @@ end
 
 -- Feuerleitung (scripts/lanes.lua, User: „jede Kanone des Gegners von anderen Winkeln“): Hive-Geschütze und das
 -- Auto-Feuer des Spielers bekommen je Geschützart ohne eigene Linie eine KI-Linie. Gatling/Schrot lieber Breitseite.
-local AI_TYPES = {"ammo-turret", "turret", "electric-turret", "artillery-turret"}
-local SPRAY_KIND = {bullet = true, ["shotgun-shell"] = true}
-local function ai_lanes(f, shooter, target, list)
+local AI_TYPES = {"ammo-turret", "turret", "electric-turret", "artillery-turret", "fluid-turret"}
+local SPRAY_KIND = {bullet = true, ["shotgun-shell"] = true, flame = true}
+local function ai_lanes(f, shooter, target, list, guns)
   if not lanes.enabled() then return end
   local hive = config.is_ai(shooter.force)
   local want, seen = {}, {}
   if hive or combat.auto_unlocked(shooter.force) then
-    for _, t in pairs(shooter.surface.find_entities_filtered{type = AI_TYPES, force = shooter.force}) do
+    for _, t in pairs(guns) do
       local n = t.name
       if not seen[n] then
         seen[n] = true
@@ -964,17 +1029,30 @@ local function warn_heavy(f, shooter, target, turret, ln, decided)
 end
 
 local function volley(f, shooter, target)
-  local list = targets(f, target)
+  local list = prof.timed("v:targets", targets, f, target)
   if not list.any then return end
-  ai_lanes(f, shooter, target, list)
+  -- Eine Suche nach allen Geschützen je Salve (vorher vier: KI-Linien, Laser, Artillerie, Munition)
+  local guns = {all = shooter.surface.find_entities_filtered{type = AI_TYPES, force = shooter.force},
+    ammo = {}, laser = {}, art = {}, flame = {}}
+  for _, t in pairs(guns.all) do
+    local ty = t.type
+    if ty == "ammo-turret" then guns.ammo[#guns.ammo + 1] = t
+    elseif ty == "fluid-turret" then guns.flame[#guns.flame + 1] = t
+    elseif ty == "electric-turret" then guns.laser[#guns.laser + 1] = t
+    elseif ty == "artillery-turret" then guns.art[#guns.art + 1] = t
+    else guns.ammo[#guns.ammo + 1] = t guns.laser[#guns.laser + 1] = t end
+  end
+  prof.timed("v:ai_lanes", ai_lanes, f, shooter, target, list, guns.all)
   local decided = {}
-  laser_volley(f, shooter, target, list, decided)
-  artillery_volley(f, shooter, target, list, decided)
+  prof.timed("v:laser", laser_volley, f, shooter, target, list, decided, guns.laser)
+  prof.timed("v:artillery", artillery_volley, f, shooter, target, list, decided, guns.art)
+  prof.timed("v:flame", flame_volley, f, shooter, target, list, decided, guns.flame)
   local is_hive = config.is_ai(shooter.force)
   local entry = is_hive and ships.get(shooter)
   local rate = entry and config.SHIPS[entry.kind].fire_rate or 1
-  for _, turret in pairs(shooter.surface.find_entities_filtered{type = {"ammo-turret", "turret"},
-    force = shooter.force}) do
+  local ammo_guns = {}
+  for _, t in pairs(guns.ammo) do if t.valid then ammo_guns[#ammo_guns + 1] = t end end
+  for _, turret in pairs(ammo_guns) do
     -- ERM-Geschütze mit Munitions-Art (Sunken Colony, Raketenturm der Roten Armee …): Geschoss der Munition, frei
     local erm_ammo = turret.type == "turret" and (factions.gun(turret) or {}).ammo
     local free = is_hive or erm_ammo
@@ -1038,7 +1116,13 @@ local function volley(f, shooter, target)
       local count = shot.spray and scaled(shot.count * used / math.max(1, salvo), power_of(turret) * quality_of(turret))
         or math.max(1, scaled(single and 1 or shot.count, quality_of(turret)))
       local projectile = shot.projectile
-      if single and projectile and prototypes.entity["nh-salvo-" .. projectile] then
+      local gap = 0
+      if single and projectile and prototypes.entity["nh-burst-" .. projectile] then
+        -- Raketensalve: mehrere einzelne Raketen kurz nacheinander (Summe = eine Salven-Rakete)
+        projectile = "nh-burst-" .. projectile
+        count = count * W.rocket_burst
+        gap = W.rocket_gap
+      elseif single and projectile and prototypes.entity["nh-salvo-" .. projectile] then
         projectile = "nh-salvo-" .. projectile
       end
       local sweep = ln and ln.mode == "sweep"
@@ -1122,7 +1206,7 @@ local function volley(f, shooter, target)
                 victim_force = target.force, from = from, at = {aim_at.x, aim_at.y},
                 delay = math.max(1, math.floor(dist / config.SHOT_SPEED))}
             end
-            later(delay, spec)
+            later(delay + (j - 1) * gap + (gap > 0 and math.random(0, 2) or 0), spec)
           end
         end
       end
@@ -1266,10 +1350,9 @@ may_fire = function(platform, decided, name, every, surface)
 end
 
 -- Laser-Salven: alle LASER_EVERY Ticks, kostet Strom aus dem Turm-Speicher (Hive: frei).
-laser_volley = function(f, shooter, target, list, decided)
+laser_volley = function(f, shooter, target, list, decided, guns)
   local is_hive = config.is_ai(shooter.force)
-  for _, turret in pairs(shooter.surface.find_entities_filtered{type = {"electric-turret", "turret"},
-    force = shooter.force}) do
+  for _, turret in pairs(guns) do
     -- ERM-Geschütze mit Energie-Art (Photonenkanone, Laser der Roten Armee …) feuern wie Elektrotürme, ohne Strom
     local erm_gun = turret.type == "turret"
     if erm_gun and not (factions.gun(turret) or {}).energy then goto next_turret end
@@ -1348,6 +1431,84 @@ laser_volley = function(f, shooter, target, list, decided)
       end
     end
     ::next_turret::
+  end
+end
+
+-- Flammenwerfer im Schiffskampf (User 2026-12-06: „ein Feuerschiff soll viel Feuer machen“): je Turm und Salve ein
+-- Flammenstrahl (Bild nh-flame-stream) auf ein Ziel, Treffer im Umkreis flame_radius (über die Schilde, Feuer),
+-- danach brennt es dort flame_burn Sekunden (Bodenfeuer + Brandschaden). Kostet Spielern flame_fluid Flüssigkeit aus
+-- dem Turm; Hive/ERM frei. Breitseiten-Waffe (KI-Linien wie Gatling).
+flame_volley = function(f, shooter, target, list, decided, guns)
+  if #guns == 0 then return end
+  local is_ai = config.is_ai(shooter.force)
+  for _, turret in pairs(guns) do
+    if not turret.valid or stunned(turret) then goto next_turret end
+    if not may_fire(shooter, decided, turret.name, combat.cooldown(turret), target.surface) then goto next_turret end
+    if not is_ai then
+      -- Flüssigkeit aus dem Turm (Leichtöl, Schweröl …)
+      local ok, fluids = pcall(turret.get_fluid_contents)
+      local name, have = nil, 0
+      for n, a in pairs(ok and fluids or {}) do if a > have then name, have = n, a end end
+      if not name or have < W.flame_fluid then goto next_turret end
+      pcall(turret.remove_fluid, {name = name, amount = W.flame_fluid})
+    end
+    do
+      local ln = line_of(turret, target)
+      local v_in = ln and lanes.origin(ln) or hit_dir(f, target)
+      local delay = launch_delay(shooter, turret, ln)
+      local victim = forced(decided, turret.name, target.surface)
+      local lane_pt
+      if not victim and ln then
+        victim, lane_pt = on_line(target, ln, turret, game.tick + delay, ln.mode == "sweep" and sweep_frac(turret) or nil)
+      elseif not victim then
+        victim = aimed(f, target) or random_target(list)
+      end
+      local p = (victim and victim.valid and victim.position) or lane_pt
+      if p then
+        local q = wobble(p, victim)
+        later(delay, {trace = true, fight = key(f.a, f.b), shooter = shooter, turret = turret, kind = "flame"})
+        later(delay, {flame = true, target = target, force = shooter.force, pos = {x = q.x, y = q.y},
+          from = incoming(f, target, q, v_in), power = quality_of(turret)})
+      end
+    end
+    ::next_turret::
+  end
+end
+
+-- Wiederaufbau (User 2026-12-06: „wenn etwas kaputtgeht während des Schiffskampfs, soll ein Geist das Teil ersetzen,
+-- damit es nachgebaut wird, wenn es im Hub oder Inventar liegt“): Spieler-Forces haben ohne Forschung keine Geister
+-- beim Tod (create_ghost_on_entity_death aus). Im Kampf setzt das Skript den Geist selbst, mit Richtung, Qualität und
+-- Einstellungen; die Plattform baut ihn aus dem Hub nach (oder man stellt ihn aus dem Inventar).
+combat.REBUILD_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "wall", "gate",
+  "inserter", "transport-belt", "underground-belt", "splitter", "loader", "loader-1x1", "assembling-machine", "furnace",
+  "container", "logistic-container", "electric-pole", "accumulator", "solar-panel", "thruster", "asteroid-collector",
+  "cargo-bay", "pipe", "pipe-to-ground", "storage-tank", "pump", "radar", "lamp", "beacon", "roboport", "reactor",
+  "heat-pipe", "generator", "boiler", "fusion-reactor", "fusion-generator", "constant-combinator",
+  "arithmetic-combinator", "decider-combinator", "selector-combinator", "power-switch", "display-panel",
+  "electric-energy-interface", "simple-entity-with-owner", "simple-entity-with-force", "lightning-attractor"}
+function combat.on_died_rebuild(e)
+  local force = e.force
+  if not (force and force.valid) or force.create_ghost_on_entity_death or config.is_ai(force) then return end
+  local platform = e.surface.platform
+  if not (platform and combat.in_fight(platform)) then return end
+  local items = e.prototype.items_to_place_this
+  if not (items and items[1]) then return end
+  -- Einen Tick später (das sterbende Gebäude steht noch im Weg): Name, Lage, Richtung, Qualität, Band-Art, Rezept.
+  local recipe = e.type == "assembling-machine" and e.get_recipe and e.get_recipe()
+  later(1, {rebuild = true, surface = e.surface, name = e.name, position = e.position, direction = e.direction,
+    quality = e.quality.name, force = force, recipe = recipe and recipe.name,
+    btype = (e.type == "underground-belt" and e.belt_to_ground_type) or ((e.type == "loader" or e.type == "loader-1x1")
+      and e.loader_type) or nil})
+end
+
+function combat.rebuild_ghost(s)
+  if not (s.surface.valid and s.force.valid) then return end
+  local ok, ghost = pcall(s.surface.create_entity, {name = "entity-ghost", inner_name = s.name, position = s.position,
+    direction = s.direction, quality = s.quality, force = s.force, raise_built = false, type = s.btype,
+    recipe = s.recipe})
+  if ok and ghost then
+    count("rebuild-ghost")
+    rebuild_supply.watch(s.surface.platform)  -- Teile aus Spielerinventar/Logistiknetz in den Hub (scripts/rebuild-supply.lua)
   end
 end
 
@@ -1450,6 +1611,83 @@ local function attack(unit, hub)
   movers.add(unit)
 end
 
+-- Landeplatz einer gegnerischen Enterkapsel auf `victim` (box = box_of): Fundament-Feld auf der Seite zum Angreifer
+-- (v = hit_dir); normal nur am Rand (ein Feld im Abstand ENEMY_POD.edge ist leerer Raum), Late Game überall.
+local function enemy_pod_cell(surface, box, v, deep)
+  local l, r, t, b = box.left, box.right, box.top, box.bottom
+  local mx, my = (l + r) / 2, (t + b) / 2
+  local e = config.ENEMY_POD.edge
+  local function space(x, y)
+    local tile = surface.get_tile(x, y)
+    return not tile.valid or tile.name == "empty-space" or tile.name == "out-of-map"
+  end
+  local fallback
+  for i = 1, 60 do
+    local x, y = math.floor(l + math.random() * (r - l)), math.floor(t + math.random() * (b - t))
+    local facing = i > 40 or (x + 0.5 - mx) * v.x + (y + 0.5 - my) * v.y >= 0
+    if facing and not space(x, y) then
+      local cell = {x = x + 0.5, y = y + 0.5}
+      if deep or space(x + e, y) or space(x - e, y) or space(x, y + e) or space(x, y - e) then return cell end
+      fallback = fallback or cell
+    end
+  end
+  return fallback
+end
+
+-- Gegner landen per Kapsel (scripts/drop-pods.lua): Abheben am eigenen Schiff, Anflug, Aussteigen.
+-- names = Einheiten-Namen, from = Angreifer-Plattform, force = ihre Force. Flak des Opfers schießt Kapseln im Anflug ab.
+local function enemy_pods(f, from, victim, names, force, tag, race)
+  local surface = victim.surface
+  local box = box_of(f, victim)
+  if box.right <= box.left or #names == 0 then return end
+  local v = hit_dir(f, victim)
+  local deep = progress.tier(victim.force) >= config.ENEMY_POD.deep_tier
+  local d = defense(f, victim)
+  local per = config.ENEMY_POD.per
+  -- Kapsel der Rasse (User 2026-12-06): Zerg-Kokon, Protoss-Warp (nicht abschießbar, kleinere Gruppen), Rote Armee rot
+  local style = race or force.name:match("^enemy_erm_(%w+)$")
+  if style == "toss" then per = math.max(1, per - 1) end
+  local delay = 0
+  for i = 1, #names, per do
+    local units = {}
+    for j = i, math.min(#names, i + per - 1) do units[#units + 1] = names[j] end
+    local at = enemy_pod_cell(surface, box, v, deep)
+    if not at then return end
+    local shot = style ~= "toss" and #d.flak > 0 and math.random() < d.flak_chance * W.flak_pods
+      and (0.35 + math.random() * 0.45) or nil
+    -- Kokons sind weich: leichter abzuschießen
+    if not shot and style == "zerg" and #d.flak > 0 and math.random() < d.flak_chance * W.flak_pods * 0.5 then
+      shot = 0.35 + math.random() * 0.45
+    end
+    local src = from.valid and from.hub and from.hub.valid and from.hub.position
+    droppods.launch{kind = "enemy-board", surface = surface, at = at, units = units, delay = delay, shot = shot, style = style,
+      from_surface = src and from.surface or nil, from = src or nil,
+      ctx = {force = force.name, victim = victim, tag = tag, flak = shot and any_valid(d.flak) or nil}}
+    delay = delay + math.random(10, 35)
+  end
+end
+
+droppods.handlers["enemy-board"] = {
+  spawn = function(rec, name, pos)
+    local victim = rec.ctx.victim
+    if not (victim and victim.valid and victim.hub and victim.hub.valid) then return end
+    local surface = rec.surface
+    local at = surface.find_non_colliding_position(name, pos, 5, 0.5)
+    local tile = at and surface.get_tile(at.x, at.y)
+    if not (tile and tile.valid and tile.name ~= "empty-space" and tile.name ~= "out-of-map") then return end
+    local ok, unit = pcall(surface.create_entity, {name = name, force = rec.ctx.force, position = at})
+    if ok and unit and unit.valid then
+      attack(unit, victim.hub)
+      if rec.ctx.tag then count(rec.ctx.tag) end
+    end
+  end,
+  shot = function(rec, pos)
+    local flak = rec.ctx.flak
+    if flak and flak.valid then defense_trace(flak, pos, 8, {r = 1, g = 0.7, b = 0.3, a = 0.9}) end
+    count("flak")
+  end,
+}
+
 -- Enterer auf `victim`: Drohnen von allen Seiten, Soldaten per Enterkapsel auf dem Fundament.
 local function board(f, victim, def)
   -- Ausdehnung wie beim Beschuss (box_of); vorher las shape() alle Felder des Schiffs (bei großen Schiffen ~40 ms
@@ -1479,31 +1717,11 @@ local function board(f, victim, def)
       if drone then attack(drone, victim.hub) end
     end
   end
-  for _ = 1, def.soldiers or 0 do
-    -- Zufallspunkt auf Fundament (bis zu 20 Versuche)
-    local cell
-    for _ = 1, 20 do
-      local x = math.floor(box.left + math.random() * (box.right - box.left))
-      local y = math.floor(box.top + math.random() * (box.bottom - box.top))
-      -- Feld kann ungültig sein (Chunk am Rand der Ausdehnung nicht erzeugt) → überspringen
-      local tile = surface.get_tile(x, y)
-      if tile.valid and tile.name ~= "empty-space" then cell = {x = x, y = y} break end
-    end
-    local pos = cell and surface.find_non_colliding_position("nh-soldier", {cell.x + 0.5, cell.y + 0.5}, 6, 0.5)
-    if pos and #d.flak > 0 and math.random() < d.flak_chance * W.flak_pods then
-      -- Enterkapsel im Anflug abgeschossen
-      surface.create_entity{name = "explosion", position = pos}
-      defense_trace(any_valid(d.flak), pos, 8, {r = 1, g = 0.7, b = 0.3, a = 0.9})
-      downed = downed + 1
-      count("flak")
-      pos = nil
-    end
-    if pos then
-      surface.create_entity{name = "explosion", position = pos}
-      local soldier = surface.create_entity{name = "nh-soldier", force = hive, position = pos}
-      if soldier then attack(soldier, victim.hub) end
-    end
-  end
+  -- Soldaten per Enterkapsel (Rand des Schiffs, Late Game überall)
+  local names = {}
+  for _ = 1, def.soldiers or 0 do names[#names + 1] = "nh-soldier" end
+  local from = f.a == victim and f.b or f.a
+  enemy_pods(f, from, victim, names, hive)
 end
 
 -- Fraktions-Brut (User, 2026-12-05: „Lass die Gegner ruhig spawnen … à la Space Bugs“, dann: „die Schiffe, die was
@@ -1513,46 +1731,20 @@ end
 -- stoppt den Nachschub. Flak (Schrot-Türme) schießt einen Teil im Anflug ab.
 local function brood(f, from, victim, def)
   local cfg = config.FACTION_BROOD
+  local wave = cfg.wave + menace.wave_extra()
   local names = {}
-  for _, u in pairs(from.surface.find_entities_filtered{type = "unit", force = from.force, limit = cfg.wave}) do
+  for _, u in pairs(from.surface.find_entities_filtered{type = "unit", force = from.force, limit = wave}) do
     names[#names + 1] = u.name
     u.destroy()
   end
   local nests = from.surface.count_entities_filtered{type = "unit-spawner", force = from.force}
-  for _ = 1, math.min(cfg.wave - #names, nests * cfg.per_nest) do
+  for _ = 1, math.min(wave - #names, nests * (cfg.per_nest + menace.brood_extra())) do
     local n = factions.brood_unit(def.faction, def.tier or 1)
     if n then names[#names + 1] = n end
   end
   if #names == 0 then return end
-  local surface = victim.surface
-  local box = box_of(f, victim)
-  if box.right <= box.left then return end
-  -- Landezone: die Hälfte des Schiffs, die zum Fraktions-Schiff zeigt (eine Schusslinie des Ziels)
-  local v = hit_dir(f, victim)
-  local l, r, t, b = box.left, box.right, box.top, box.bottom
-  local mx, my = (l + r) / 2, (t + b) / 2
-  local d = defense(f, victim)
-  for _, name in pairs(names) do
-    local cell
-    for _ = 1, 20 do
-      local x, y = math.floor(l + math.random() * (r - l)), math.floor(t + math.random() * (b - t))
-      local tile = (x + 0.5 - mx) * v.x + (y + 0.5 - my) * v.y >= 0 and surface.get_tile(x, y)
-      if tile and tile.valid and tile.name ~= "empty-space" then cell = {x + 0.5, y + 0.5} break end
-    end
-    local pos = cell and surface.find_non_colliding_position(name, cell, 5, 0.5)
-    if pos and #d.flak > 0 and math.random() < d.flak_chance * W.flak_pods then
-      surface.create_entity{name = "explosion", position = pos}
-      defense_trace(any_valid(d.flak), pos, 8, {r = 1, g = 0.7, b = 0.3, a = 0.9})
-      count("flak")
-    elseif pos then
-      surface.create_entity{name = "explosion", position = pos}
-      local ok, bug = pcall(surface.create_entity, {name = name, force = from.force, position = pos})
-      if ok and bug then
-        attack(bug, victim.hub)
-        count("brood")
-      end
-    end
-  end
+  -- per Kapsel auf die Seite zum Fraktions-Schiff (Rand, Late Game überall)
+  enemy_pods(f, from, victim, names, from.force, "brood", def.faction)
 end
 
 local function end_fight(k, f, message)
@@ -1717,7 +1909,7 @@ local function fleet_tick(f, hive_side, other, entry)
         m.down = game.tick
         fell = true
         if m.hub and m.hub.valid then down[m.hub.unit_number] = nil end
-        if player_won then
+        if player_won and not m.pod then  -- Stations-Kapseln: Beute erst mit der ganzen Station
           lootfly.send(other.hub, ship_loot(m.kind, entry, other, true), nil, f.side and f.side[other.index])
         end
         -- Schiff zerlegen: Gebäude im Umkreis (außer dem echten Hub) gehen hoch
@@ -1748,8 +1940,7 @@ local function fleet_tick(f, hive_side, other, entry)
 end
 
 -- Alle FIRE_TICKS: Angreifer suchen sich Gegner, Salven, Enterer, Sieg/Ende.
-function combat.tick()
-  -- Angreifer greifen jedes feindliche Spielerschiff am selben Ort an.
+local function engage_all()
   for index, entry in pairs(ships.data()) do
     local hp = entry.platform
     if not (hp and hp.valid) then
@@ -1773,22 +1964,27 @@ function combat.tick()
       end
     end
   end
+end
+
+function combat.tick()
+  -- Angreifer greifen jedes feindliche Spielerschiff am selben Ort an.
+  prof.timed("c:engage", engage_all)
 
   -- Schilde aller Schiffe laden (immer, damit sie bereit sind), Kreise im Gefecht zeigen.
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      for _, p in pairs(force.platforms) do shields.charge(p) end
+      for _, p in pairs(force.platforms) do prof.timed("c:charge", shields.charge, p) end
     end
   end
   for _, f in pairs(fights()) do
     for _, p in pairs{f.a, f.b} do
       if p.valid then
         -- Hive-Schilde laden nur im Kampf (eigener Takt, ohne Akkus), die Spieler-Schilde oben immer.
-        if config.is_ai(p.force) then shields.charge(p) end
-        shields.draw(p)
+        if config.is_ai(p.force) then prof.timed("c:charge-ai", shields.charge, p) end
+        prof.timed("c:shield-draw", shields.draw, p)
       end
     end
-    combat.alerts(f)
+    prof.timed("c:alerts", combat.alerts, f)
   end
 
   for k, f in pairs(fights()) do
@@ -1799,14 +1995,14 @@ function combat.tick()
       end_fight(k, f, "nomad-hive.fight-left")
     elseif game.tick >= f.starts_at then
       if not f.announced then announce(f) end
-      volley(f, a, b)
-      volley(f, b, a)
+      prof.timed("c:volley", volley, f, a, b)
+      prof.timed("c:volley", volley, f, b, a)
 
       for _, pair in pairs{{a, b}, {b, a}} do
         local hive_side, other = pair[1], pair[2]
         local entry = ships.get(hive_side)
         if entry and fights()[k] then
-          if entry.fleet then fleet_tick(f, hive_side, other, entry) end
+          if entry.fleet then prof.timed("c:fleet", fleet_tick, f, hive_side, other, entry) end
           if ships.expired(entry) then
             -- Zeit abgelaufen: Die Hive zieht auch mitten im Kampf ab (kein endloses Belagern).
             end_fight(k, f, "nomad-hive.fight-withdrew")
@@ -1886,7 +2082,7 @@ function combat.tick()
     end
   end
   -- Kampf-Fenster am Hub live nachführen (gui.lua hängt sich hier ein, require-Kreis vermeiden).
-  if combat.after_tick then combat.after_tick() end
+  if combat.after_tick then prof.timed("c:gui", combat.after_tick) end
 end
 
 -- Hive-Schild ausgefallen: dem Gegner im Kampf zeigen (die Hive selbst hat keine Spieler). Kein Chat mehr (User,
@@ -1930,24 +2126,29 @@ function combat.fight_info(own, enemy)
   -- Wie viel mehr der Hub aushält als ein normaler (Leben ×HUB_HP_MULT, Schaden ×HIVE_HUB_DAMAGE, Zähigkeit, Panzerung)
   info.toughness = config.HUB_HP_MULT / config.HIVE_HUB_DAMAGE * combat.toughness(entry)
     * (enemy.force.name == config.FORCE and skills.hub_armor() or 1)
-  info.turrets = enemy.surface.count_entities_filtered{type = TURRETS, force = enemy.force}
-  info.standing = standing(f, enemy)
+  -- Zählungen über ganze Schiffe/Verbände (je ~0,3–0,6 ms) nur alle INFO_EVERY Ticks, sonst aus dem Zwischenspeicher
+  -- (Leistung 2026-12-06: Gefechtsleiste rief das jede Sekunde je Gegner auf).
+  f.info_cache = f.info_cache or {}
+  local c = f.info_cache[enemy.index .. ":" .. own.index]
+  if not c or game.tick >= c.until_tick then
+    c = {until_tick = game.tick + INFO_EVERY,
+      turrets = enemy.surface.count_entities_filtered{type = TURRETS, force = enemy.force},
+      standing = standing(f, enemy),
+      own_turrets = own.surface.count_entities_filtered{type = TURRETS, force = own.force}}
+    f.info_cache[enemy.index .. ":" .. own.index] = c
+  end
+  info.turrets = c.turrets
+  info.standing = c.standing
   info.wreck_ok = enemy.force.name == config.FORCE and not (entry and entry.trader) and config.opt("wrecks")
     and info.standing and info.standing > config.WRECK.min_standing or nil
-  info.own_turrets = own.surface.count_entities_filtered{type = TURRETS, force = own.force}
+  info.own_turrets = c.own_turrets
   local start = f.start_turrets and f.start_turrets[own.index] or info.own_turrets
   info.lost = math.max(0, start - info.own_turrets)
   if entry and entry.ends_at then info.withdraw = math.max(0, math.ceil((entry.ends_at - game.tick) / 60)) end
   local def = entry and config.SHIPS[entry.kind] and config.SHIPS[entry.kind].boarding
   if def then info.boarding = math.max(0, math.ceil((f.next_boarding - game.tick) / 60)) end
-  local gens = shields.generator_list(enemy)
-  if #gens > 0 then
-    info.shields_up, info.shields_down = 0, 0
-    for _, g in pairs(gens) do
-      if g.failed or not g.powered or g.buf <= 0 then info.shields_down = info.shields_down + 1
-      else info.shields_up = info.shields_up + 1 end
-    end
-  end
+  local up, down = shields.gen_counts(enemy)
+  if up + down > 0 then info.shields_up, info.shields_down = up, down end
   return info
 end
 

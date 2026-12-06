@@ -36,6 +36,7 @@ MOD = os.path.normpath(os.path.join(HERE, "..", ".."))
 ENT = {
     "gun-turret": (2, 2, False),
     "rocket-turret": (3, 3, False),
+    "flamethrower-turret": (2, 3, False),  # Feuerschiffe (User 2026-12-06: „ein Feuerschiff soll viel Feuer machen“)
     "laser-turret": (2, 2, True),
     "tesla-turret": (4, 4, True),
     "railgun-turret": (3, 5, True),
@@ -158,7 +159,7 @@ SHIELD_BY_TIER = {1: "shield-generators-generator", 2: "shield-generators-genera
                   4: "shield-generators-generator-elite", 5: "shield-generators-generator-ultimate"}
 # Reihenfolge beim Setzen: grosse zuerst
 TURRETS = (["railgun-turret", "tesla-turret"] + [n for n, (sz, _) in MOD_TURRETS.items() if sz[0] == 3] +
-           ["rocket-turret", "nh-breaker-mortar", "laser-turret"] +
+           ["rocket-turret", "flamethrower-turret", "nh-breaker-mortar", "laser-turret"] +
            [n for n, (sz, _) in MOD_TURRETS.items() if sz[0] == 2] + ["nh-hive-laser", "nh-hive-gatling", "gun-turret"])
 NORTH, EAST, SOUTH, WEST = 0, 4, 8, 12
 FLUID_ENTS = {"storage-tank", "chemical-plant", "thruster", "pipe"}  # Deko/Triebwerke mit Rohranschluessen
@@ -194,16 +195,19 @@ CLASSES = {
     # Wachstationen der Missionen (je Mission eine eigene, basegen.MISSIONS), nicht in der Angriffs-Leiter
     "mission":   dict(L=(11, 14), HW=(6, 7), tier=3, fire=0.65, minutes=8, pole="medium-electric-pole", count=0,
                       title="Wachstation", power=("kern", 1, 1)),
+    # Raumstationen (stationgen.py): Werte für combat_fields (Feuerrate, Dauer), Bauformen dort
+    "station":   dict(L=(9, 12), HW=(7, 9), tier=4, fire=0.8, minutes=10, pole="substation", count=0,
+                      title="Stationsmodul", power=("kern", 1, 1)),
     # power = (Art, Modul-Paare gewuenscht, mindestens); ohne power: Solar + Akkus
 }
-ENGINES = {"scout": 1, "corvette": 1, "frigate": 1, "destroyer": 2, "cruiser": 2, "mission": 1}  # Triebwerks-Paare
+ENGINES = {"scout": 1, "corvette": 1, "frigate": 1, "destroyer": 2, "cruiser": 2, "mission": 1, "station": 0}  # Triebwerks-Paare
 SHAPES_EN = {"keil": "Wedge", "pfeil": "Arrow", "nadel": "Needle", "hammer": "Hammer", "katamaran": "Catamaran",
              "schwarm": "Swarm", "sichel": "Sickle", "gabel": "Fork", "kreuz": "Cross", "rochen": "Manta",
              "turm": "Tower"}
 ROLES_EN = {"jaeger": "Hunter", "belagerer": "Besieger", "traeger": "Carrier", "festung": "Fortress",
             "laser": "Laser Boat", "railgun": "Railgun Boat"}
 CLASSES_EN = {"scout": "Scout", "corvette": "Corvette", "frigate": "Frigate", "destroyer": "Destroyer",
-              "cruiser": "Cruiser", "mission": "Guard Station"}
+              "cruiser": "Cruiser", "mission": "Guard Station", "station": "Station Module"}
 SHAPES = {"keil": "Keil", "pfeil": "Pfeil", "nadel": "Nadel", "hammer": "Hammer", "katamaran": "Katamaran",
           "schwarm": "Schwarm", "sichel": "Sichel", "gabel": "Gabel", "kreuz": "Kreuz", "rochen": "Rochen",
           "turm": "Turm"}
@@ -271,6 +275,7 @@ FAMILIES = {
     "kanonen":    [("w93-lcannon-turret", 2), ("w93-lcannon-turret2", 3), ("w93-hcannon-turret", 3),
                    ("w93-hcannon-turret2", 4), ("w93-dcannon-turret", 4), ("w93-dcannon-turret2", 5)],
     "raketen":    [("rocket-turret", 2), ("w93-rocket-turret", 2), ("w93-rocket-turret2", 4)],
+    "feuer":      [("flamethrower-turret", 2)],
     "laser":      [("laser-turret", 2), ("w93-plaser-turret", 3), ("w93-plaser-turret2", 4), ("w93-tlaser-turret", 4),
                    ("w93-beam-turret", 4), ("tesla-turret", 4), ("w93-tlaser-turret2", 5), ("w93-beam-turret2", 5),
                    ("bob-laser-turret-2", 2), ("bob-laser-turret-3", 3), ("bob-laser-turret-4", 4), ("bob-laser-turret-5", 5),
@@ -278,9 +283,9 @@ FAMILIES = {
                    ("nh-hive-laser", 4)],
     "artillerie": [("nh-breaker-mortar", 2), ("w93-hcannon-turret", 3), ("railgun-turret", 4)],
 }
-ARCHE_DE = {"scharf": "Scharfschützen", "sturm": "Sturm", "kanonen": "Kanonen", "raketen": "Raketen", "laser": "Laser", "artillerie": "Artillerie",
+ARCHE_DE = {"feuer": "Feuer", "scharf": "Scharfschützen", "sturm": "Sturm", "kanonen": "Kanonen", "raketen": "Raketen", "laser": "Laser", "artillerie": "Artillerie",
             "gemischt": "Gemischt"}
-ARCHE_EN = {"scharf": "Snipers", "sturm": "Assault", "kanonen": "Cannons", "raketen": "Rockets", "laser": "Lasers", "artillerie": "Artillery",
+ARCHE_EN = {"feuer": "Flames", "scharf": "Snipers", "sturm": "Assault", "kanonen": "Cannons", "raketen": "Rockets", "laser": "Lasers", "artillerie": "Artillery",
             "gemischt": "Mixed"}
 
 
@@ -302,9 +307,56 @@ def choose_arche(role, t, rng):
     return rng.choice(opts)
 
 
-def archetype_loadout(w, t, rng, arche, role):
-    """Ersetzt die Geschuetze aus loadout() durch die Familie des Charakters, gleiche Feuerkraft (Flaeche)."""
-    B = sum(cost(n) * c for n, c in w.items() if n in TURRETS)
+# Mehr Waffen und mehr Charakter (User 2026-12-06: „Schiffe mehr bewaffnen, mehr Charakter geben – ein Feuerschiff soll
+# viel Feuer machen, bei Raketen soll man merken, dass Raketen da sind“): Feuerkraft × ARMAMENT, die Leitwaffe stellt
+# LEAD der Fläche, Nahabwehr und Nebenwaffe nur noch den Rest.
+ARMAMENT = 1.4
+LEAD, CLOSE, SIDE = 0.8, 0.12, 0.08
+
+# Feuerkraft nach DPS statt nach Fläche (Balance 2026-12-06, User: „Leiter beheben, indem wir die Schiffe besser bauen,
+# nicht einfach Kanonen wegnehmen“): Je Feld schwankt die Feuerkraft der Geschütze um Faktor 25 (Mörser 4, Kanone 61,
+# Scharfschütze 100 DPS/Feld) – nach Fläche entschied die zufällige Familie über die Stärke, nicht die Klasse
+# (Korvette → Fregatte ×3,6, Fregatte → Zerstörer ×1,3). Jetzt bekommt jede Klasse ein DPS-Budget, die Familie
+# bestimmt nur, WIE es aussieht: Kanonenschiff = wenige starke Türme, Raketenschiff = viele schwache.
+# TURRET_DPS: Schaden/s im Skript-Schiffskampf wie combat.lua (Abklingzeit je Art × COMBAT_PACE, Salve, power_of),
+# gemessen mit dem Balance-Skill (balance.py turret_dps) – bei neuen Geschützen oder geänderten Takten nachmessen.
+TURRET_DPS = {
+    "gun-turret": 25, "heavy-gun-turret": 75, "w93-scattergun-turret": 24, "w93-gatling-turret": 100,
+    "w93-gatling-turret2": 100, "w93-hmg-turret": 30, "w93-hmg-turret2": 30, "bob-gun-turret-2": 31,
+    "bob-gun-turret-3": 38, "bob-gun-turret-4": 44, "bob-gun-turret-5": 50, "nh-hive-gatling": 50,
+    "bob-sniper-turret-1": 50, "bob-sniper-turret-2": 75, "bob-sniper-turret-3": 100,
+    "w93-lcannon-turret": 138, "w93-lcannon-turret2": 138, "w93-hcannon-turret": 138, "w93-hcannon-turret2": 138,
+    "w93-dcannon-turret": 183, "w93-dcannon-turret2": 183,
+    "rocket-turret": 25, "w93-rocket-turret": 12.5, "w93-rocket-turret2": 12.5, "flamethrower-turret": 23,
+    "laser-turret": 20, "w93-plaser-turret": 25, "w93-plaser-turret2": 25, "w93-tlaser-turret": 20,
+    "w93-tlaser-turret2": 20, "w93-beam-turret": 45, "w93-beam-turret2": 45, "tesla-turret": 20,
+    "bob-laser-turret-2": 30, "bob-laser-turret-3": 60, "bob-laser-turret-4": 60, "bob-laser-turret-5": 60,
+    "bob-plasma-turret-1": 10, "bob-plasma-turret-2": 10, "bob-plasma-turret-3": 10, "bob-plasma-turret-4": 10,
+    "nh-hive-laser": 30, "railgun-turret": 120, "nh-breaker-mortar": 4,
+}
+# Ziel-Feuerkraft je Klasse (wirksame DPS inkl. Feuerrate CLASSES fire): gleichmäßig ×1,9 je Stufe, Kreuzer wie bisher.
+CLASS_DPS = {"scout": 75, "corvette": 145, "frigate": 275, "destroyer": 520, "cruiser": 980}
+# Charakter der Rolle: Jäger schießen mehr, Träger kämpfen mit Hangars/Enterern, Festungen mit Mauern und Schilden.
+ROLE_DPS = {"jaeger": 1.25, "belagerer": 0.9, "traeger": 0.65, "festung": 0.85, "laser": 1.0, "railgun": 1.05}
+# Werkzeuge statt Waffen: zählen nicht zum DPS-Budget (Mauerbrecher bricht Mauern, Anzahl aus loadout()).
+UTILITY_TURRETS = {"nh-breaker-mortar"}
+# Höchstens so viel Geschützfläche wie früher × AREA_SLACK (schwache Familien füllen sonst den ganzen Rumpf).
+AREA_SLACK = 1.5
+
+
+def dps_target(cls, role, rng):
+    """DPS-Budget (ohne Feuerrate) eines Angriffsschiffs; None = altes Flächen-Verfahren (Basen, Stationen, Sonder-Rollen)."""
+    if cls not in CLASS_DPS or role not in ROLE_DPS:
+        return None
+    return CLASS_DPS[cls] * ROLE_DPS[role] * rng.uniform(0.85, 1.15) / CLASSES[cls]["fire"]
+
+
+def archetype_loadout(w, t, rng, arche, role, dps=None):
+    """Ersetzt die Geschuetze aus loadout() durch die Familie des Charakters. Mit `dps`: Budget nach Feuerkraft
+    (TURRET_DPS), Fläche höchstens AREA_SLACK × bisher; ohne: Feuerkraft × ARMAMENT nach Fläche (Basen, Stationen)."""
+    if dps is not None:
+        return _dps_loadout(w, t, rng, arche, role, dps)
+    B = sum(cost(n) * c for n, c in w.items() if n in TURRETS) * ARMAMENT
     out = {k: v for k, v in w.items() if k not in TURRETS}
     if arche == "gemischt":
         fams = [f for f in FAMILIES if family(f, t)]
@@ -325,11 +377,66 @@ def archetype_loadout(w, t, rng, arche, role):
             out[n] = out.get(n, 0) + 1
             amount -= cost(n)
 
-    spend(picks, B * 0.65)
-    spend(["gun-turret", "w93-scattergun-turret"] if t >= 2 else ["gun-turret"], B * 0.2)
-    if second:
-        spend([second], B * 0.15)
+    spend(picks, B * LEAD)
+    spend(["gun-turret", "w93-scattergun-turret"] if t >= 2 else ["gun-turret"], B * CLOSE)
+    if second and second not in picks:
+        spend([second], B * SIDE)
     return out
+
+
+def _dps_loadout(w, t, rng, arche, role, D):
+    """Wie archetype_loadout, aber Leitwaffe/Nahabwehr/Nebenwaffe teilen sich ein DPS-Budget D."""
+    area_cap = sum(cost(n) * c for n, c in w.items() if n in TURRETS and n not in UTILITY_TURRETS) * ARMAMENT * AREA_SLACK
+    out = {k: v for k, v in w.items() if k not in TURRETS}
+    for n in UTILITY_TURRETS:
+        if w.get(n):
+            out[n] = w[n]
+    if arche == "gemischt":
+        fams = [f for f in FAMILIES if family(f, t)]
+        dom = sorted({n for f in rng.sample(fams, min(2, len(fams))) for n in family(f, t)})
+    else:
+        dom = family(arche, t) or family("sturm", t)
+    dom = [n for n in dom if n not in UTILITY_TURRETS] or family("sturm", t)
+    picks = rng.sample(dom, min(len(dom), rng.randint(2, 3)))
+    if role == "railgun" and "railgun-turret" in dom and "railgun-turret" not in picks:
+        picks[0] = "railgun-turret"
+    others = [f for f in FAMILIES if f != arche and family(f, t)]
+    side = [n for n in family(rng.choice(others), t) if n not in UTILITY_TURRETS] if others else []
+    second = rng.choice(side) if side else None
+    used = [0.0]
+
+    def spend(names, amount):
+        # kleinste Rest-Abweichung: lieber einen Turm weniger als das Budget weit zu überziehen
+        while amount > 0 and used[0] < area_cap:
+            n = rng.choice(names)
+            d = TURRET_DPS.get(n, 25)
+            if d > amount * 1.6 and any(TURRET_DPS.get(m, 25) <= amount * 1.6 for m in names):
+                names = [m for m in names if TURRET_DPS.get(m, 25) <= amount * 1.6]
+                continue
+            if d > amount * 1.6 and amount < d / 2:
+                break
+            out[n] = out.get(n, 0) + 1
+            amount -= d
+            used[0] += cost(n)
+        return amount
+
+    rest = spend(picks, D * LEAD)
+    # Fläche voll, Budget nicht erreicht: das stärkste Geschütz der Familie je Feld ergänzt (bleibt im Charakter)
+    if rest > 0 and used[0] >= area_cap:
+        best = max(dom, key=lambda n: TURRET_DPS.get(n, 25) / cost(n))
+        swap = min((n for n in picks if out.get(n)), key=lambda n: TURRET_DPS.get(n, 25) / cost(n), default=None)
+        while rest > 0 and swap and out.get(swap) and TURRET_DPS.get(best, 25) / cost(best) > TURRET_DPS.get(swap, 25) / cost(swap):
+            out[swap] -= 1
+            rest += TURRET_DPS.get(swap, 25)
+            used[0] -= cost(swap)
+            out[best] = out.get(best, 0) + 1
+            rest -= TURRET_DPS.get(best, 25)
+            used[0] += cost(best)
+    used[0] = min(used[0], area_cap * 0.9)  # Nahabwehr bekommt immer etwas Platz
+    spend(["gun-turret", "w93-scattergun-turret"] if t >= 2 else ["gun-turret"], D * CLOSE)
+    if second and second not in picks:
+        spend([second], D * SIDE)
+    return {k: v for k, v in out.items() if v or k not in TURRETS}
 
 
 def loadout(cls, role, rng):
@@ -684,6 +791,8 @@ def place_turrets(ship, rng, name, n, role, front_bias=None, max_md=3):
                 continue
             if not ship.free(u, v, w, h):
                 continue
+            if name == "flamethrower-turret" and any(c in ship.noflu for c in ship.foot(u, v, w, h)):
+                continue  # Rohranschluss: nicht neben Kraftwerk/Triebwerke (zöge deren Flüssigkeit)
             md = ship.min_dist(u, v, w, h)
             if md > max_md:
                 continue
@@ -1050,8 +1159,9 @@ def make_hull2(rng, shape, L, HW, eng_pairs, power=None):
          "waves": [(rng.uniform(0.08, 0.2), rng.uniform(1, 3.5), rng.uniform(0, 6.3)) for _ in range(3)]}
     eng_blocks = (engine_half_tiles(eng_pairs) + 1) // 2
     pow_len, pow_half = power_section(power)
-    body = L - ENGINE_ROWS // 2          # Blöcke vor Maschinen- und Triebwerkssektion
-    L = body + pow_len + ENGINE_ROWS // 2
+    eng_rows = ENGINE_ROWS // 2 if eng_pairs else 0  # Stationen: ohne Triebwerkssektion
+    body = L - eng_rows                  # Blöcke vor Maschinen- und Triebwerkssektion
+    L = body + pow_len + eng_rows
     hub_by = int(body * rng.uniform(0.35, 0.5))  # Hub eher vorn: dahinter Platz für das Kraftwerk
     half = set()
     for by in range(body):
@@ -1172,7 +1282,7 @@ def place_engines(ship, n_pairs):
 
 
 def is_ammo_turret(name):
-    return name in TURRETS and name not in ELECTRIC_ONLY
+    return name in TURRETS and name not in ELECTRIC_ONLY and name != "flamethrower-turret"
 
 
 def free_left(ship, c):
@@ -1527,7 +1637,7 @@ def generate(cls, shape, role, seed, theme="vanilla"):
             if not cover_shields(ship, rng, first=first):
                 FAILS[sys._getframe().f_lineno] = FAILS.get(sys._getframe().f_lineno, 0) + 1
                 continue
-        want = archetype_loadout(loadout(cls, role, rng), t, rng, theme, role)
+        want = archetype_loadout(loadout(cls, role, rng), t, rng, theme, role, dps_target(cls, role, rng))
         for name in TURRETS:
             place_turrets(ship, rng, name, want.get(name, 0), role)
         # Munitionsversorgung: Greifarm je Geschütz, Band von der Munitionsstraße (ab Fregatte, wenn Platz) oder vom Hub
@@ -1845,6 +1955,16 @@ def main():
         designs[key] = entry
         report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
                       f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
+    # Raumstationen (stationgen.py, User 2026-12-06: „eigenes Ding, nicht zusammengesteckte Schiffe“): Ring, Stern,
+    # Spindel, Gitter mit Kapseln und Solarflügeln, eigener Zufall – die übrigen Entwürfe bleiben gleich.
+    import stationgen
+    stdesigns, strep = stationgen.build(args.seed)
+    designs.update(stdesigns)
+    report += strep
+    # ERM-Festungen im All (User 2026-12-06): dieselben Bauformen aus Gebäuden der Rasse
+    fsdesigns, fsrep = stationgen.build_factions(args.seed)
+    designs.update(fsdesigns)
+    report += fsrep
     # Sonder-Schiffe (Zivile, Haendler, Kopfgeldjaeger, Kolonie-/Landungsschiffe), eigener Zufall (specialgen.py)
     import specialgen
     sdesigns, srep = specialgen.build(args.seed)

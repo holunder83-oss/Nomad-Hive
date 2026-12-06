@@ -12,6 +12,8 @@
 local config = require("scripts.config")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
+local lootpool = require("scripts.loot-pool")
+local menace = require("scripts.menace")
 
 local erm = {}
 
@@ -57,6 +59,10 @@ local function active(race)
   return r and script.active_mods["enemyracemanager"] and script.active_mods[r.mod] and true or false
 end
 erm.active = active
+menace.factions_active = function()
+  for race in pairs(erm.RACES) do if active(race) then return true end end
+  return false
+end
 
 local function kind_of(race) return "erm-" .. race end
 local function race_of(kind) return type(kind) == "string" and kind:match("^erm%-(.+)$") or nil end
@@ -82,7 +88,8 @@ end
 
 -- Stufe der ERM-Gebäude aus der Missions-Stufe (0–8 → 1–5).
 function erm.level(site)
-  return math.max(1, math.min(5, 1 + math.floor((site and site.tier or 0) / 2)))
+  -- + Bedrohung (scripts/menace.lua); fehlende ERM-Stufen fallen in erm.name auf die nächst niedrigere
+  return math.max(1, math.min(10, 1 + math.floor((site and site.tier or 0) / 2) + menace.erm_levels()))
 end
 
 -- Prototyp-Name; fehlt die Stufe, die nächst niedrigere.
@@ -251,7 +258,9 @@ local function buildable()
       and not rname:find("^nh%-") then
       for _, p in pairs(r.products) do
         local item = p.type == "item" and prototypes.item[p.name]
+        -- ohne Schrott (Holzkisten, Brennstoff-Bohrer, Masten …, scripts/loot-pool.lua)
         if item and item.place_result and not NOT_BUILDING[item.place_result.type] and not item.hidden
+          and lootpool.good(item)
           and item.type ~= "space-platform-starter-pack"
           and not (item.flags and item.flags.spawnable) and not p.name:find("^nh%-")
           and not p.name:find("^enemy_erm_") and not p.name:find("^erm_")
@@ -365,7 +374,19 @@ function erm.raid_race()
   return list[math.random(#list)]
 end
 
-function erm.raid_level(tier) return math.max(1, math.min(5, 1 + math.floor((tier or 0) / 2))) end
+function erm.raid_level(tier)
+  return math.max(1, math.min(10, 1 + math.floor((tier or 0) / 2) + menace.erm_levels()))
+end
+
+-- Namen eines Trupps (für den Abwurf aus dem Orbit, User 2026-12-06): wie raid_spawn, aber ohne zu erzeugen.
+function erm.raid_names(race, tier, n)
+  local r = erm.RACES[race]
+  local lvl = erm.raid_level(tier)
+  local pool = r.units[math.min(3, band(lvl) + menace.bands())]
+  local out = {}
+  for _ = 1, n do out[#out + 1] = erm.name(race, pool[math.random(#pool)], math.min(10, lvl)) end
+  return out
+end
 
 -- Trupp der Rasse bei `at` erzeugen (n Einheiten, Stufe nach Fortschritt).
 function erm.raid_spawn(surface, race, tier, at, n)

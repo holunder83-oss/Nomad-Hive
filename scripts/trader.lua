@@ -8,11 +8,13 @@
 -- Angebote je Force und Besuch, gekauft wird aus dem Hub eines eigenen Schiffs am selben Ort, die Ware fliegt hinein.
 
 local config = require("scripts.config")
+local lootpool = require("scripts.loot-pool")
 local reputation = require("scripts.reputation")
 local intel = require("scripts.intel")
 local ships = require("scripts.hive-ships")
 local combat = require("scripts.combat")
 local lootfly = require("scripts.loot-fly")
+local loottab = require("scripts.loot-tab")
 local progress = require("scripts.progress")
 
 local trader = {}
@@ -38,52 +40,7 @@ local function target_forces()
 end
 
 -- ===== Werte: grobe Rohstoff-Kosten je Gegenstand (Rezepte rekursiv), zwischengespeichert =====
-local recipe_of, value_cache
-local function index()
-  if recipe_of then return end
-  recipe_of, value_cache = {}, {}
-  local function usable(name, r)
-    return not r.hidden and not name:find("recycling", 1, true) and not name:find("barrel", 1, true)
-  end
-  -- erst Rezepte mit dem Namen des Gegenstands, dann alle anderen
-  for name, r in pairs(prototypes.recipe) do
-    if usable(name, r) then
-      for _, p in pairs(r.products) do
-        if p.type == "item" and p.name == name then recipe_of[name] = r end
-      end
-    end
-  end
-  for name, r in pairs(prototypes.recipe) do
-    if usable(name, r) then
-      for _, p in pairs(r.products) do
-        if p.type == "item" and not recipe_of[p.name] then recipe_of[p.name] = r end
-      end
-    end
-  end
-end
-
-local function value(name, depth, seen)
-  index()
-  if value_cache[name] then return value_cache[name] end
-  depth, seen = depth or 0, seen or {}
-  local r = recipe_of[name]
-  if not r or depth > 12 or seen[name] then return 1 end
-  seen[name] = true
-  local sum = 0
-  for _, ing in pairs(r.ingredients) do
-    sum = sum + (ing.amount or 1) * (ing.type == "item" and value(ing.name, depth + 1, seen) or 0.1)
-  end
-  local out = 0
-  for _, p in pairs(r.products) do
-    if p.type == "item" and p.name == name then
-      out = out + (p.amount or ((p.amount_min or 1) + (p.amount_max or 1)) / 2) * (p.probability or 1)
-    end
-  end
-  seen[name] = nil
-  local v = math.max(0.5, (sum + (r.energy or 0.5) * 0.5) / math.max(0.01, out))
-  value_cache[name] = v
-  return v
-end
+local value = lootpool.value  -- scripts/loot-pool.lua (gemeinsam mit Überfällen/Bergungsgut)
 
 -- Waren, die die Force herstellen kann (freigeschaltete Rezepte), nach Art (User 2026-12-03: „mehrheitlich
 -- verschiedene Gebäude; Greifarme und so mehr als 20 Stück; gern Nomad-Böden, Waffen, Kasernen – gut, eher teuer“):
@@ -616,8 +573,19 @@ local function offers_for(st, force)
   return list
 end
 
-local function have(inv, name)
-  return inv and inv.get_item_count({name = name, quality = "normal"}) or 0
+-- Mit `force`: auch das Beute-Lager zählt (Hive-Daten liegen dort, scripts/loot-tab.lua).
+local function have(inv, name, force)
+  local n = inv and inv.get_item_count({name = name, quality = "normal"}) or 0
+  if force then n = n + loottab.count(force, name, "normal") end
+  return n
+end
+
+-- Bezahlen: erst aus dem Hub, Rest aus dem Beute-Lager.
+local function pay_costs(inv, force, costs)
+  for _, c in pairs(costs) do
+    local got = inv.remove{name = c.name, count = c.count, quality = "normal"}
+    if got < c.count then loottab.take(force, c.name, c.count - got, "normal") end
+  end
 end
 
 -- ===== Fraktionsware (User, 2026-12-05) =====
@@ -758,10 +726,10 @@ function trader.build(player)
     end
     local ok = own ~= nil and not o.sold
     for _, c in pairs(o.costs) do
-      local enough = have(inv, c.name) >= c.count
+      local enough = have(inv, c.name, player.force) >= c.count
       if not enough then ok = false end
       local l = cost.add{type = "label", caption = icon(c.name) .. " " .. c.count,
-        tooltip = {"", prototypes.item[c.name].localised_name, ": ", have(inv, c.name), " / ", c.count}}
+        tooltip = {"", prototypes.item[c.name].localised_name, ": ", have(inv, c.name, player.force), " / ", c.count}}
       if not enough then l.style.font_color = {r = 1, g = 0.35, b = 0.3} end
     end
     if o.sold then
@@ -827,12 +795,12 @@ function trader.buy(player, i)
   if not (o and own and not o.sold) then return end
   local inv = own.hub.get_inventory(defines.inventory.hub_main)
   for _, c in pairs(o.costs) do
-    if have(inv, c.name) < c.count then
+    if have(inv, c.name, player.force) < c.count then
       player.create_local_flying_text{text = {"nomad-hive.trader-cant-afford"}, create_at_cursor = true}
       return
     end
   end
-  for _, c in pairs(o.costs) do inv.remove{name = c.name, count = c.count, quality = "normal"} end
+  pay_costs(inv, player.force, o.costs)
   o.sold = true
   send_pod(own, {{name = o.item, count = o.count, quality = o.quality}})
   config.tell(player.force, {"nomad-hive.trader-bought", player.name, icon(o.item, o.quality), o.count, own.name})
@@ -936,8 +904,8 @@ function trader.buy_for_test(player_force, i)
   local o = offers_for(st, player_force)[i]
   if not o then return "no-offer" end
   local inv = own.hub.get_inventory(defines.inventory.hub_main)
-  for _, c in pairs(o.costs) do if have(inv, c.name) < c.count then return "cant-afford" end end
-  for _, c in pairs(o.costs) do inv.remove{name = c.name, count = c.count, quality = "normal"} end
+  for _, c in pairs(o.costs) do if have(inv, c.name, player_force) < c.count then return "cant-afford" end end
+  pay_costs(inv, player_force, o.costs)
   o.sold = true
   send_pod(own, {{name = o.item, count = o.count, quality = o.quality}})
   return "ok"

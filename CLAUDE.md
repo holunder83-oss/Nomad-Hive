@@ -21,7 +21,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Hunks committen (ggf. `git hash-object` + `git update-index --cacheinfo`).
 - Generator (seit 2026-12-05 mehr Vielfalt: Gruppen Schaltraum/Werkstatt/Schmelze/Nachschub/Werft, Bänder/Greifarme/
   Kisten nach Stufe, TIER_PARTS; Schilde decken jedes Feld des Rumpfs ab: cover_shields setzt Generator-Paare gierig
-  vor den Geschützen, Radius 11 statt 12 als Rand) (`tools/shipgen/`, erzeugt scripts/ship-designs.lua, scripts/base-designs.lua, locale/*/ship-designs.cfg)
+  vor den Geschützen, Radius 11 statt 12 als Rand; seit 2026-12-06 Balance, User: „Leiter beheben, indem wir die
+  Schiffe besser bauen, nicht Kanonen wegnehmen“ → Angriffsschiffe bekommen ein DPS-Budget je Klasse CLASS_DPS
+  75/145/275/520/980 × ROLE_DPS, verteilt nach TURRET_DPS (Werte wie combat.lua, gemessen mit balance.py), Fläche
+  höchstens AREA_SLACK × bisher, Mauerbrecher außerhalb des Budgets; Basen/Stationen/Sonder-Rollen weiter nach Fläche) (`tools/shipgen/`, erzeugt scripts/ship-designs.lua, scripts/base-designs.lua, locale/*/ship-designs.cfg)
   gehört der Generator-Sitzung. `python tools/shipgen/shipgen.py`, Vorschau `preview.py` (Artifact „Hive-Werft“).
   Seit 2026-12-05 (User: „alle möglichen Sachen generieren“) zusätzlich: `specialgen.py` Sonder-Schiffe mit eigenen
   Klassen (civil, trader, bounty-frigate/-destroyer/-cruiser, colony-2..4, landing-2..4; Feld size_class = Hive-Größe
@@ -60,11 +63,51 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Nomads `create_mothership` erwartet den Force-Namen. Headless lädt keine Bilder, kartiert nichts, hat keine GUI-/
   Auswahl-Ereignisse → das nur im Spiel prüfbar. Icons per /qol-Export rendern.
 - Erste Termine werden bei Tick 0 geplant – später gesetzter Zeitraffer (nh-time-scale) gilt erst danach.
-- run.ps1-Marker ist case-insensitiv → eigenes Endwort (TESTENDE). Leistung: remote profile(true) → Log „[nh-prof]“,
-  ganze Ticks per `factorio --benchmark`.
+- run.ps1-Marker ist case-insensitiv → eigenes Endwort (TESTENDE). Leistung: remote profile(true) → Log „[nh-prof]“
+  (scripts/prof.lua: prof.timed(label, fn, ...) summiert je Teil, alle 10 s Summe + Aufrufe; Teile c:/v:/b:/s:/vh:),
+  ganze Ticks per `factorio --benchmark`. Hive-Orte laufen auf 5 Sekunden verteilt (sites.tick(slot)), Gefechtsleiste
+  schreibt nur Geändertes (ps.cells), fight_info zählt Gebäude/Geschütze alle 3 s (INFO_EVERY).
 - Viele Remote-Befehle (`nomad-hive`) für Tests: spawn_ship (auch "class:<klasse>"), engage, open_mission(kind, tier,
   planet), open_outpost, invade, raid_now, ally_order, fill_barracks, sat_launch, sat_bomb, trader_call, hive_skill,
   set_option, progress_tier, fire, battle_bar … Befehle /nh-ship, /nh-mission, /nh-threat, /nh-skip, /nh-hive-skill.
+- Balance-Arena (scripts/arena.lua, User 2026-12-06): /nh-arena alle|ring [n] [stufe 1–3] | <a> <b> [n] [stufe] | stop,
+  eigene Oberfläche nh-arena (gepflastert, Fernsicht), Seiten hive/allies/biters/zerg/toss/redarmy, Anzeigetafel
+  nh_arena, Ergebnis Chat + Log „[nh-arena]“. Remote arena/arena_all/arena_ffa/arena_stop/arena_status. Sicht: Zuschauer-Force
+  nh-arena-eye (unzerstörbare Radare, befreundet, teilt Karte, Waffenruhe) – Fernsicht zeigt sonst nur Eigenes (schwarz).
+- Assimilierte Hive-Truppen (scripts/hive-troops.lua, User 2026-12-06: „20 % Hive, 80 % andere Truppen, absolut
+  random“): troops.pick(tier, kind) für alle Hive-Bodentruppen (Basis-Wellen, Kasernen per on_entity_spawned,
+  Invasionen, Überfälle, Gegenschläge, Funde, Schwarm, Arena), fremd = Beißer oder aktive ERM-Rasse gleich oft,
+  Stufe aus Fortschritt + menace.bands (80 % höchste), ERM-Stufe 1/3/5 + menace.erm_levels. Nicht beim Entern.
+  Einstellung nh-hive-assimilate, config.HIVE_TROOPS. Gemessen: ERM-Einheiten unter Hive-Flagge gleich stark (Spiegel).
+- Beute-Pool (scripts/loot-pool.lua, User 2026-12-06: „kein Schrott, mehr Gebäude“): Rohwert über Rezepte (auch
+  Händler), Gebäude ab 20 (Rohstoffe/Munition seit User 2026-12-06 wieder erlaubt: min_item 0), keine
+  Böden/Verderbliches/ERM-Wirtschaft, Liste junk (billige Gebäude, Pistole/Schrotflinte/leichte Rüstung); gefüllte Fässer
+  (User: „lustig, große Anzahl“) mit barrel_share 15 % je Wurf, 20–100 Stück, jede Sorte unabhängig von der Forschung; je Wurf 50 % Gebäude
+  (2–6 Stück). Genutzt von Überfällen/Funden/Zivil-Ladung (early_loot), Bergungsgut, Zerg-Gebäuden, Wrack-Bauteilen
+  (Schrott-Zutaten fallen weg). Feste Platten/Stahl-Beute in Missionen und Schiffen → Bergungsgut. Spielbeginn:
+  LOOT_POOL.starter. Remote test_loot("raid"|"salvage"|"zerg").
+- Hub-Leiste (User 2026-12-06): kein ausklappbares Kampf-Fenster mehr; schmale Knopfleiste, Kern-Knopf klappt das
+  Menü „Schiffe am Ort“ daneben auf (Ansehen/Angreifen/Handeln, Hive-Fertigungen). Lage im Kampf nur in der
+  Gefechtsleiste, dort blauer Balken fürs eigene Schiff (Hub-Leben, Schilde, Speicher; own_row/own_update).
+- Hive-Fenster (User 2026-12-06 „Missionen und Aufträge sind dasselbe“): Reiter Einsätze | Plätze | Hive | Verlauf.
+  Einsätze: Angebote (erster Auftrag, Aufträge der Zivilschiffe, Außenposten anfordern) + laufende Einsätze mit
+  Herkunfts-Schild (sites.status origin: job/outpost/signal; site.origin = "job" in open_job_at). Außenposten beliebig
+  viele (nur freie Plätze), MISSION.max_open gilt nur für Hive-Signale. Plätze: erledigte Plätze + Test-Knöpfe.
+  Zivilschiffe bringen Aufträge erst nach dem ersten Auftrag (civil.first_done; missions finish setzt nh_first_job
+  state "done", abgebrochen → wieder angeboten). Remote first_job/first_job_done.
+  Hinfliegen (Karte und angepinnte Leiste, slotbar.course/send): vorübergehender Halt, ausgegraut am Ort; bei Ankunft
+  platform.paused = true (storage.nh_course_hold, User: bleibt dort, auch wenn der Flugplan woanders hin will).
+  Remote test_course(index, ort).
+- Beute-Lager: Linksklick = Stapel in die Hand (cursor), Strg = in den Hub, Umschalt = alles; mit etwas in der Hand
+  klicken bzw. Knopf = zurück ins Lager (nicht Blaupausen/Rüstung mit Inhalt). Überall einsetzbar (User): Linksklick (nh-troops-click) auf
+  ein eigenes Gebäude außer Reichweite legt den Stapel per insert hinein. Fernsicht/Karte: echte Stapel verschwinden
+  dort (keine Figur) → nur cursor_ghost als Symbol, Klick füllt direkt aus dem Lager, versehentliche Geister
+  (on_built_entity, Filter entity-ghost) weg. Remote test_loot_add/test_loot_hand.
+- Sammel-Reparatur nh-mass-repair-1..3 (scripts/mass-repair.lua): 3/6/12 Gebäude zugleich, 60 HP/s, Reparaturpacks
+  aus Hub/Figur an Bord, Liste über on_entity_damaged. Wiederaufbau-Nachschub (scripts/rebuild-supply.lua): fehlt
+  ein Teil für Geister im Hub → aus Figuren an Bord, dann Logistiknetz der Plattform in den Hub.
+- Schildgenerator-Qualität je Stufe: +30 % Speicher, +1 Radius, +10 % Überlast-Grenze, −1 s Ausfall (bis 3 s).
+  Schild-Neustart-Forschung: Menge 300 × Stufe^1,6, ab Stufe 6 mit Hive-Paketen.
 
 ## Dateien (Überblick)
 - control.lua verteilt Ereignisse; config.lua alle Zahlen; settings.lua Einstellungen.
@@ -95,7 +138,21 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   zerstörter Gebäude erst nach 2 min, eines je 20 s (User: „repariert zu schnell“): Todes-Geister
   räumt growth.tick ab und setzt sie aus g.queue einzeln neu (sonst bauten Drohnen sie mit Bauteil-Material sofort).
   Grenze (Stufe 0 Bauplan): insgesamt höchstens GROWTH.rebuild.cap 0,5 × Gebäude (g.peak), dann aufgegeben + Meldung.
+- **Bedrohung** (scripts/menace.lua, User 2026-12-06: „je mehr Hive-Wissenschaft erforscht, desto schwerer“, Hive und
+  Fraktionen gemeinsam): Punkte je Force aus Trigger-Forschungen (je 0,5, auch neue Nauvis-Trigger Erweiterte
+  Ölverarbeitung/Raketensilo) und verbrauchten Hive-Paketen (500 = 1), Stufe 0–12 (config.MENACE). Wirkt: Hive-Angriffe
+  +1 Klasse je 3 (threat prod_bonus), Skilltree schneller, sites.bonus, ERM-Stufe (erm.level, faction-ships
+  brood_unit, hive-ships bopts.level), Brut/Welle (combat brood), ERM-Feuerkraft (quality_of), Festungen früher
+  (missions.fortress_size). Anzeige Hive-Fenster Reiter Hive, Remote menace(points). Kapseln je Rasse (drop-pods
+  rec.style, combat enemy_pods race=def.faction): Zerg-Brutkokon (tools/gfx/cocoon.py, graphics/pods/, platzt auf,
+  Kriechfleck, Flak trifft leichter), Protoss Warp-Kreis (nicht abschießbar, Gruppen −1), Rote Armee rot getönt. Fraktions-Überfälle (invasions
+  early_tick) fallen ebenso aus dem Orbit: inv.erm_pods, Handler "erm-raid" (raid.landed je Kapsel, Einheiten in
+  raid.units, erm.order), erm.raid_names; ohne Landestelle Rückfall raid_spawn.
 - Hive-Entwicklung: Skilltree (4 Äste, 30 Stufen) wächst über Zeit, Chat-Meldung, abschaltbar.
+  Verdeckt (User 2026-12-05): je Force storage.nh_skill_known; Knoten erst sichtbar nach Entschlüsseln im Hive-Fenster
+  (config.HIVE_SKILLS.decode = 5 Hive-Daten aus Inventar/Hub), sonst nur „hat sich weiterentwickelt“ (hive-skill-learned-hidden).
+- Hive-Fenster (windows.lua) mit Reitern (User 2026-12-05 „aufräumen“): Missionen | Aufträge & Außenposten (+ Test-Knöpfe)
+  | Hive (Mütter, Kolonien, Kolonieschiffe, Fertigung, Entwicklung) | Verlauf; Reiter gemerkt in state(player).hive_tab.
 - Hive-Labore in Basen mit Paketen aller Art/Qualität; beim Löschen einer Platz-Oberfläche wird Bodenbeute geborgen.
 - Beißer und Hive bekämpfen sich. Vulkanus-Würmer auf Plätzen erst ab Fortschritt 7.
 
@@ -131,7 +188,45 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Kampflinien (User): Hub-Knopf (immer, ohne Forschung; Vorlagen-Teil ab Auto-Zielen) links → Kampflinien-Fenster (scripts/lane-window.lua): Gruppen mit Anzahl je
   Geschützart (storage.nh_lane_groups, Entwurf bis „Speichern“), Vorlage speichern/löschen; in der Gefechtsleiste
   Gruppen-Knöpfe, Auswahl "grp:<id>" → eine Linie für die ganze Gruppe (l.group/l.label/l.kinds). nh-fight-lanes aus = alter Kampf. Stabiler Stand davor: tools/backup/kampf-frontal-2026-12-05/.
-- ERM-Knöpfe der Verknüpfungsleiste standardmäßig aus (scripts/erm-shortcuts.lua, Spieler-Einstellung nh-erm-shortcuts).
+- 2026-12-06 (User): Linien-Schüsse brauchen eine Kollisionsbox (Vanilla-Rakete/-Laser haben keine → flogen durch);
+  ammo-shots.lua gibt sie allen Kampf-Geschossen. Zerstörte Spieler-Gebäude im Kampf bekommen einen Geist
+  (combat.on_died_rebuild, Spieler-Forces haben create_ghost_on_entity_death aus). Gefechtsleiste: Entern-Knopf je Gegner
+  (allies.board, storage.nh_boarders, nach dem Kampf / vor ships.remove zurück in die Kaserne), Einklappen (ps.folded,
+  neuer Gegner klappt auf), Lage-Text bricht um. Kampflinien-Fenster: Scrollen, Auto-Feuer je Art. > 5 Geschützarten in
+  einer Ziehung = Bündel (l.bundle, ein dicker Balken). Hive-Daten ins Beute-Lager (Händler/Entschlüsseln zahlen daraus).
+- 2026-12-06 (User, zweite Runde): ALLE Beute ins Beute-Lager (LOOT_TAB.direct leer, auch Hive-Kerne; Hive-Labor-Pakete und
+  Boden-Bergung per loottab.drop direkt, sonst Kiste). Enterkapseln (scripts/pod-window.lua, storage.nh_pods, Hub-Knopf
+  wie Kampflinien): Anzahl je Einheitenart je Kapsel, Rest = Verteidigung; Gefechtsleiste Kapsel wählen → nh-board-tool,
+  Klick = Landestelle (allies.board opts counts/at/all). Fahrzeuge (nh-av-) und Flugzeuge (nh-aa-, nur beim Entern) fliegen
+  mit; je Kampf ALLIES.pod.count Kapseln (+nh-ally-pod-count-1..4), je Kapsel load Ladeplätze (+5 je nh-ally-pod-load-1..5),
+  Platzbedarf Fahrzeug 4, Flugzeug 5, sonst 1; storage.nh_pods_used["own:enemy"]. Entern-Knopf = alle übrigen Kapseln. In Kapseln eingeteilte Truppen steigen beim Ausfall nicht aus (allies sortie_free), nur der Rest; Kapseln nehmen nach der Kaserne auch Ausgestiegene von Deck mit.
+  Echte Kapsel (scripts/drop-pods.lua, Bilder prototypes/drop-pod.lua aus den Frachtkapsel-Grafiken, nur rendering):
+  hebt an der Kaserne ab, fliegt ans Ziel, setzt auf, öffnet, Truppen steigen einzeln aus (Handler pods.handlers.board in
+  allies; Kampf vorbei vor dem Aussteigen → zurück in die Kaserne). Gedacht auch für Abwürfe aus dem Orbit (rec.high).
+  Kapseln starten nacheinander (delay, eigene Flugbahn). Kapsel-Abwurfstation nh-pod-station (prototypes/pod-station.lua,
+  2×2, dunkles Frachtraum-Bild; scripts/pod-stations.lua): muss an Hub/Frachtraum/Station grenzen (Bauprüfung, sonst
+  zurück ins Inventar/Hub), je Schiff 1 + nh-ally-pod-count-1..5 (bis 6); jede Station = eine Kapsel, dann 60 s
+  Nachladen (storage.nh_pod_ready). Forschung nh-pod-station schaltet sie frei. Gefechtsleiste Haken „Auto-Linien aus“
+  (ps.hide_auto, lanes apply_vis): blendet eigene Auto- und Hive-Linien je Spieler aus, Warnung schwerer Schüsse bleibt.
+- Bodenabwurf (User 2026-12-06, scripts/ground-drop.lua): Hub-Knopf nur über einem Planeten (Station + Besatzung) →
+  Planetenansicht + Leiste (Kapsel-Vorlagen oder „Alle“), nh-board-tool auf dem Planeten = Landestelle, nur kartiert
+  (sonst überall, auch in Hive-Basen). allies.board(own, nil, {ground, at, counts|all}): Kapsel aus dem Orbit (high),
+  Truppen-Höchstzahl gilt, Einheiten → s.units (barracks = Kaserne an Bord, Platz bleibt belegt, u.pod), guard bewacht
+  die Landestelle. Gelandete Kapsel = Entität nh-ground-pod (1500 HP, storage.nh_ground_pods). Entscheidungen: Schiff
+  fliegt weg → Truppen bleiben unten; Zurückholen kostenlos per Kapsel, solange sie steht, sonst keine Rettung.
+  Stufe B (allies run_orders/ground_pods_tick): „Einsteigen“ → zur eigenen Kapsel (u.pod, sonst nächste der Force),
+  hinein (pod.inside, Kasernenplatz über sortie_out reserviert); 2 s niemand mehr unterwegs + ein Schiff der Force mit
+  Kaserne über dem Planeten → Kapsel hebt ab (drop-pods "return", landet an der Station, Insassen in die Besatzung);
+  sonst warten (Meldung). Kapsel zerstört → Insassen verloren, ohne Kapsel kein Einsteigen (Meldung). Stufe C: Hive-
+  Invasions- und Überfall-Kapseln = dieselbe Kapsel (invasions drop_pods → drop-pods "hive-pod", land_pod beim Öffnen;
+  altes Projektil nh-drop-pod nur noch für alte Spielstände). Remote ground_open/ground_drop/ground_pods/ground_recall. Schildblasen Deckkraft SHIELD_BUBBLE_ALPHA 0,3. Schuss-Sounds je
+  Geschütz (prototypes/combat-sounds.lua: nh-shot-<geschütz> aus attack_parameters.sound, sonst nh-shot-kind-<art>),
+  Schildtreffer mit Sound. Schildbrecher config.SHIELD_BREAK je Schadensart (Plasma 3, Tesla/elektrisch 2,5, Laser 1,4,
+  Feuer 1,2).
+- Grafik-Test (Screenshots echter Böden/GUI): factorio.exe mit SteamAppId=427520, --load-game, game.take_screenshot
+  (show_gui); Freeplay-Intro im Test abschalten (set_skip_intro), sonst pausiert das Spiel.
+- ERM-Knöpfe der Verknüpfungsleiste: bleiben benutzbar (User 2026-12-06: gemeint war nur der Sichtbarkeits-Haken, den
+  Mods nicht setzen können; die frühere Sperre per set_shortcut_available hebt scripts/erm-shortcuts.lua wieder auf).
   Einstellung nh-fight-lanes aus = alter Kampf (FIGHT_SIDE). Stabiler Stand davor: tools/backup/kampf-frontal-2026-12-05/.
   Linien-Vorlage je Schiff: Knopf in der Hub-Leiste links unter dem Satelliten-Knopf (gui.lua → battlebar.add_tpl_button)
   ab Auto-Zielen; nicht in der Gefechtsleiste, nicht oben am Rand (User).
@@ -150,7 +245,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   blinken HEAVY_WARN = 4 s vorher rot auf ihrer Linie (combat warn_heavy, Linie bleibt bis zum Schuss). Blasen je Generator
   von blau (voll) nach rot (leer), ausgefallen fast durchsichtig, eigene wie Hive-Schilde. Hive-Kraftwerke echt angeordnet; zerstört →
   Strom/Schilde weg.
-- Enterer: Drohnen von allen Seiten, Soldaten auf dem Fundament (abschaltbar).
+- Enterer: Drohnen von allen Seiten, Soldaten auf dem Fundament (abschaltbar). Hive-Soldaten und Fraktions-Brut kommen
+  per Landekapsel (combat enemy_pods → drop-pods Handler "enemy-board", ENEMY_POD.per je Kapsel): Abheben am Angreifer-
+  Hub, Landung am Rand des Opfers auf der Seite zum Angreifer, ab Fortschritt ENEMY_POD.deep_tier (6) überall (User:
+  „außerhalb des Schiffs, außer Late-Game-Gegner“). Flak schießt Kapseln sichtbar im Anflug ab (rec.shot).
 
 ### Beute und Wirtschaft
 - Hive-Kerne (je Klasse) → Hive-Daten → Hive-Wissenschaft (25 Pakete je Daten, abschaltbar); Beute fliegt sichtbar in
@@ -277,6 +375,25 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   fleet_tick: gefallener Hub → Schiff im Umkreis m.r zerlegt, Beute je Schiff (ship_loot), echter Hub wird
   unverwundbar; Sieg erst mit dem letzten (dann nh_hub_down). Gefechtsleiste „Verband n/m“. Einstellung nh-fleets,
   Remote spawn_fleet/fleet_status.
+- Raumstationen (User 2026-12-06: „eigenes Ding, nicht zusammengesteckte Schiffe“): tools/shipgen/stationgen.py,
+  eigene Bauformen ring/stern/spindel/gitter, Kapseln mit Aufgaben (geschuetz/hangar/kraftwerk/schild/dock/labor),
+  Solarflügel, ohne Triebwerke, Mauern am ganzen Rand (Geschütz-Kapseln doppelt, Solarflügel ohne; Ersatz-Hub-Platz
+  als occ -1); 24 Entwürfe class "station", station = small|medium|large, Feld pods {u, v, r, role}.
+  fleet.spawn_station(size, …) + station_pods: Ersatz-Hub je Kapsel, Kampf wie Verband (Kapsel fällt einzeln, Beute
+  erst mit der ganzen Station: m.pod). hive-sites build_station: Mütter groß, Kolonien klein/mittel, Missionen ab
+  Stufe 5 klein (ab 7 auch mittel), sonst Wachstation; config.STATION, Einstellung nh-stations, Remote
+  spawn_station(größe|entwurf|"rasse:größe"). ERM-Festungen im All (User 2026-12-06): stationgen.build_factions,
+  je Rasse 9 (s/m/l) aus echten ERM-Gebäuden, Stil FACTION_STYLE (Zerg: Stern/Ring ohne Mauern, Herz hive; Protoss:
+  Ring/Spindel, Mauern an Geschütz-Kapseln, Pylone, Herz nexus; Rote Armee: Gitter/Spindel/Ring, doppelte Mauern,
+  Solarflügel, Herz lab), class "station" + faction. fleet.station_kind(size, race); missions: Orbit-Ziel label
+  "faction" ab Stufe STATION.fortress_from 5 (klein, ab 7 mittel, ab 8 groß) statt des Fraktions-Schiffs. Test mit ERM:
+  ERM-Zips + Abhängigkeiten (erm_unit_control, advanced_target_priorities, factorio-world, *_economy) in Test-Mods
+  kopieren. Waffen-Charakter: Leitwaffe LEAD 0,8 der Fläche, Feuerkraft × ARMAMENT 1,4 (Platz begrenzt: im
+  Schnitt +15–30 % Geschütze), neue Familie "feuer" (flamethrower-turret, nie neben Rohren/noflu, kein Munitionsband).
+  Kampf: fluid-turret feuert jetzt im Schiffskampf (combat flame_volley: Strahl nh-flame-stream, Treffer im Umkreis,
+  Bodenfeuer nur auf Fundament, Nachbrennen; Spieler zahlen flame_fluid aus dem Turm; KI-Linien Breitseite).
+  Raketen: Salve aus rocket_burst 4 einzelnen Raketen nh-burst-* (je ¼ Schaden, eigener Splitter), rocket_gap 6 Ticks.
+  Grafik-Test: take_screenshot mit fremder surface stürzte ab → set_controller remote auf die Oberfläche.
 - Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,

@@ -4,6 +4,7 @@
 -- nächsten Hive-Basis (Hive-Ort) bzw. dem Vorposten (Invasion) auf dieser Oberfläche startet ein Trupp aus Flugzeugen,
 -- Fahrzeugen, Soldaten und Drohnen gegen den Schützen. Je Oberfläche höchstens alle COUNTER.cooldown.
 local config = require("scripts.config")
+local troops = require("scripts.hive-troops")
 local veh = require("scripts.hive-vehicles")
 local sites = require("scripts.hive-sites")
 
@@ -75,8 +76,8 @@ function counter.strike(surface, shooter, hit_pos)
     local e, is_unit = veh.spawn(surface, from, veh.pick(bonus))
     if is_unit then add(e) end
   end
-  for _ = 1, C.soldiers + bonus * C.soldiers_per_tier do add(spawn_unit(surface, "nh-soldier", from)) end
-  for _ = 1, C.drones + bonus * C.drones_per_tier do add(spawn_unit(surface, "nh-drone", from)) end
+  for _ = 1, C.soldiers + bonus * C.soldiers_per_tier do add(spawn_unit(surface, troops.pick(nil, "soldier"), from)) end
+  for _ = 1, C.drones + bonus * C.drones_per_tier do add(spawn_unit(surface, troops.pick(nil, "drone"), from)) end
   send(units, shooter)
   -- 5 min lang nicht von der Bodenabwehr (sites.defend) in deren Welle holen lassen
   storage.nh_counter_units = storage.nh_counter_units or {}

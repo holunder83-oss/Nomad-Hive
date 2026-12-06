@@ -7,11 +7,14 @@
 
 local prof = require("scripts.prof")
 local config = require("scripts.config")
+local lootpool = require("scripts.loot-pool")
+local troops = require("scripts.hive-troops")
 local ships = require("scripts.hive-ships")
 local veh = require("scripts.hive-vehicles")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local erm = require("scripts.erm-missions")
+local droppods = require("scripts.drop-pods")
 
 local inv = {}
 
@@ -435,7 +438,7 @@ end
 local function spawn_units(surface, pos, count)
   local units = {}
   for i = 1, count do
-    local name = (i % 3 == 0) and "nh-drone" or "nh-soldier"
+    local name = troops.pick(nil, (i % 3 == 0) and "drone" or "soldier")
     local p = surface.find_non_colliding_position(name, pos, 10, 0.5)
     local u = p and surface.create_entity{name = name, position = p, force = config.FORCE}
     if u then units[#units + 1] = u end
@@ -443,19 +446,78 @@ local function spawn_units(surface, pos, count)
   return units
 end
 
--- Landekapseln abwerfen: kommen schräg von oben, schlagen um `site` herum ein.
+local land_pod  -- unten
+
+-- Landekapseln abwerfen: dieselbe Kapsel wie beim Bodenabwurf der Spieler (scripts/drop-pods.lua, Stufe C,
+-- User 2026-12-06: „einheitlich“). Fallen nacheinander aus dem Orbit, landen um `site` herum; was aussteigt,
+-- bestimmt land_pod beim Öffnen (Überfall-Anteil, Fahrzeug oder Trupp).
 local function drop_pods(surface, site, count, bonus)
   storage.nh_pod_bonus = storage.nh_pod_bonus or {}
   storage.nh_pod_bonus[surface.index] = bonus or 0
-  for i = 1, count do
-    local target = {x = site.x + math.random(-14, 14), y = site.y + math.random(-14, 14)}
-    local from = {x = target.x - 60 + math.random(-10, 10), y = target.y - 180}
-    surface.create_entity{name = "nh-drop-pod", position = from, target = target, speed = 0.6 + i * 0.03,
-      force = config.FORCE}
+  local delay = 0
+  for _ = 1, count do
+    local want = {x = site.x + math.random(-14, 14), y = site.y + math.random(-14, 14)}
+    local at = surface.find_non_colliding_position("nh-ground-pod", want, 10, 1) or want
+    droppods.launch{kind = "hive-pod", surface = surface, at = {x = at.x, y = at.y}, units = {{}}, high = true,
+      delay = delay, ctx = {bonus = bonus or 0}}
+    delay = delay + math.random(10, 40)
   end
 end
 
--- Effekt "nh-drop-pod": Kapsel ist aufgeschlagen.
+-- Fraktions-Trupp aus dem Orbit: je ENEMY_POD.per Einheiten eine Kapsel der Rasse (Protoss eine weniger), nacheinander
+-- um die Landestelle verteilt. Gibt die Zahl der Kapseln zurück.
+function inv.erm_pods(surface, site, race, names, raid_id)
+  local per = config.ENEMY_POD.per - (race == "toss" and 1 or 0)
+  local count, delay = 0, 0
+  for i = 1, #names, per do
+    local units = {}
+    for j = i, math.min(#names, i + per - 1) do units[#units + 1] = names[j] end
+    local a, d = math.random() * 2 * math.pi, 3 + math.random() * 9
+    local at = surface.find_non_colliding_position("nh-ground-pod", {site.x + math.cos(a) * d, site.y + math.sin(a) * d},
+      12, 1)
+    if at then
+      count = count + 1
+      droppods.launch{kind = "erm-raid", surface = surface, at = at, units = units, high = true, style = race,
+        delay = delay, ctx = {raid = raid_id, race = race}}
+      delay = delay + math.random(15, 45)
+    end
+  end
+  return count
+end
+
+local function raid_pod_done(rec)
+  if rec.ctx.done then return end
+  rec.ctx.done = true
+  local raid = inv.early_raid(rec.ctx.raid)
+  if raid then raid.landed = raid.landed + 1 end
+end
+
+droppods.handlers["erm-raid"] = {
+  spawn = function(rec, name, pos)
+    local surface = rec.surface
+    local raid = inv.early_raid(rec.ctx.raid)
+    local r = erm.RACES[rec.ctx.race]
+    local at = r and surface.find_non_colliding_position(name, pos, 8, 0.5)
+    if at then
+      local ok, u = pcall(surface.create_entity, {name = name, position = at, force = r.force})
+      if ok and u and u.valid and raid then
+        raid.units[#raid.units + 1] = u
+        if not (raid.target and raid.target.valid) then raid.target = nearest_target(surface, at) end
+        if raid.target and raid.target.valid then erm.order(u, raid.target) end
+      end
+    end
+    if rec.exited >= #rec.units then raid_pod_done(rec) end
+  end,
+  lost = function(rec) raid_pod_done(rec) end,
+}
+
+droppods.handlers["hive-pod"] = {
+  spawn = function(rec, _, pos)
+    if rec.surface and rec.surface.valid then land_pod(rec.surface, pos, rec.ctx and rec.ctx.bonus) end
+  end,
+}
+
+-- Effekt "nh-drop-pod": alte Kapsel (Projektil aus Spielständen vor Stufe C) ist aufgeschlagen.
 function inv.on_trigger(event)
   if event.effect_id ~= "nh-drop-pod" then return end
   local surface = game.surfaces[event.surface_index]
@@ -466,6 +528,11 @@ function inv.on_trigger(event)
     local p = surface.find_non_colliding_position(wreck, pos, 4, 0.5)
     if p then surface.create_entity{name = wreck, position = p, force = config.FORCE} end
   end
+  land_pod(surface, pos)
+end
+
+-- Kapsel offen: Einheiten aussteigen lassen
+land_pod = function(surface, pos, pod_bonus)
   local cfg = config.INVASION
   -- Kapsel eines frühen Überfalls: wenige Soldaten, die zum Überfall gehören (Beute, wenn alle besiegt sind).
   local raid_id = storage.nh_pod_raid and storage.nh_pod_raid[surface.index]
@@ -474,15 +541,16 @@ function inv.on_trigger(event)
     -- Anteil dieser Kapsel am Thema des Überfalls (raid.plan, beim Abwurf verteilt)
     local part = raid.plan and raid.plan[raid.landed + 1] or {infantry = 2}
     local list = {}
-    local function add(name, n)
+    local function add(kind, n)
       for _ = 1, n do
+        local name = troops.pick(nil, kind)
         local p = surface.find_non_colliding_position(name, pos, 10, 0.5)
         local u = p and surface.create_entity{name = name, position = p, force = config.FORCE}
         if u then list[#list + 1] = u end
       end
     end
-    add("nh-soldier", part.infantry or 0)
-    add("nh-drone", part.drones or 0)
+    add("soldier", part.infantry or 0)
+    add("drone", part.drones or 0)
     if (part.vehicles or 0) > 0 then
       for _, u in pairs(veh.spawn_many(surface, pos, part.vehicles, raid.bonus or 0, nil, nil, raid.style)) do
         list[#list + 1] = u
@@ -494,7 +562,7 @@ function inv.on_trigger(event)
     attack(surface, track(list), pos)
     return
   end
-  local bonus = storage.nh_pod_bonus and storage.nh_pod_bonus[surface.index] or 0
+  local bonus = pod_bonus or storage.nh_pod_bonus and storage.nh_pod_bonus[surface.index] or 0
   local units
   local chance = config.VEHICLES.pod_chance[math.min(bonus, #config.VEHICLES.pod_chance - 1)] or 0
   if math.random() < chance then
@@ -516,6 +584,26 @@ local function early_state()
   return storage.nh_early
 end
 
+-- Test/Remote: Stand der laufenden Überfälle
+function inv.raid_status()
+  local out = {}
+  for _, r in pairs(early_state().raids) do
+    local live, cmds = 0, {}
+    for _, u in pairs(r.units) do
+      if u.valid then
+        live = live + 1
+        local c = u.commandable
+        cmds[#cmds + 1] = string.format("%s@%d,%d:%s", u.name:match("%-%-(.-)%-%-") or u.name, u.position.x, u.position.y,
+          c and c.has_command and tostring(c.command and c.command.type) or "-")
+      end
+    end
+    out[#out + 1] = {race = r.race or r.theme, pods = r.pods, landed = r.landed, units = #r.units, live = live,
+      target = r.target and r.target.valid and (r.target.name .. "@" .. math.floor(r.target.position.x) .. ","
+        .. math.floor(r.target.position.y)) or "-", cmds = table.concat(cmds, " ")}
+  end
+  return out
+end
+
 function inv.early_raid(id)
   for _, r in pairs(early_state().raids) do if r.id == id then return r end end
 end
@@ -535,22 +623,8 @@ end
 -- Recycling, keine versteckten), Qualität unabhängig von der Forschung bis legendär.
 local function early_loot(force, group)
   local cfg = config.EARLY_RAID
-  local pool, seen = {}, {}
-  for name, recipe in pairs(force.recipes) do
-    -- ohne Recycling und Fässer (Füllen/Leeren)
-    if recipe.enabled and not recipe.prototype.hidden and not name:find("recycling", 1, true)
-      and not name:find("barrel", 1, true) then
-      for _, p in pairs(recipe.products) do
-        local item = p.type == "item" and prototypes.item[p.name]
-        if item and not seen[p.name] and not item.hidden and not (item.flags and item.flags.spawnable)
-          and not p.name:find("^nh%-") then
-          seen[p.name] = true
-          pool[#pool + 1] = item
-        end
-      end
-    end
-  end
-  table.sort(pool, function(a, b) return a.name < b.name end)
+  -- ohne Schrott, die Hälfte Gebäude (scripts/loot-pool.lua)
+  local pool = lootpool.of(force).all
   local qpool = {}
   for _, q in pairs(cfg.quality) do if prototypes.quality[q[1]] then qpool[#qpool + 1] = q end end
   -- Meist aus der Item-Gruppe des Themas (Kampf, Logistik, Produktion, Zwischenprodukte)
@@ -559,14 +633,12 @@ local function early_loot(force, group)
   local out, taken = {}, {}
   for _ = 1, math.random(cfg.loot_kinds[1], cfg.loot_kinds[2]) do
     if #pool == 0 then break end
-    local from = (#themed > 0 and math.random() < cfg.theme_loot) and themed or pool
-    local item = from[math.random(#from)]
-    if not taken[item.name] then
+    local item = lootpool.pick(force, themed, cfg.theme_loot)
+    if item and not taken[item.name] then
       taken[item.name] = true
       local count
-      if item.place_result then
-        count = math.random(1, cfg.building_max)
-      else
+      count = lootpool.count(item)
+      if not count then
         count = math.random(1, math.max(1, math.floor(item.stack_size * cfg.stack_part)))
       end
       local q = #qpool > 0 and pick_weighted(qpool, 2)[1] or nil
@@ -668,16 +740,25 @@ function inv.early_tick()
           if race and not erm.active(race) then race = nil end
           if race then
             -- Fraktions-Überfall (ERM): Trupp der Rasse statt Hive-Kapseln
+            -- Abwurf aus dem Orbit in den Kapseln der Rasse (User 2026-12-06): Kokons, Warp, rote Kapseln
             st.next_id = st.next_id + 1
             local n = erm.RAID.units + erm.RAID.per_tier * tier + 2 * config.opt("strength")
-            local units = erm.raid_spawn(surface, race, tier, site, n)
-            local target = nearest_target(surface, site)
-            st.raids[#st.raids + 1] = {id = st.next_id, force = force.index, surface = surface, at = site,
-              units = units, pods = 1, landed = 1, since = game.tick, race = race, tier = tier,
-              target = erm.send(surface, race, units, target), loot_group = "combat"}
+            local names = erm.raid_names(race, tier, n)
+            local raid = {id = st.next_id, force = force.index, surface = surface, at = site,
+              units = {}, pods = 0, landed = 0, since = game.tick, race = race, tier = tier,
+              target = nearest_target(surface, site), loot_group = "combat"}
+            st.raids[#st.raids + 1] = raid
+            surface.request_to_generate_chunks(site, 1)
+            surface.force_generate_chunk_requests()
+            raid.pods = inv.erm_pods(surface, site, race, names, raid.id)
+            if raid.pods == 0 then
+              -- keine Landestelle für Kapseln: wie früher direkt am Rand
+              raid.units = erm.raid_spawn(surface, race, tier, site, n)
+              raid.target = erm.send(surface, race, raid.units, raid.target)
+            end
             fs.count = (fs.count or 0) + 1
             fs.last = game.tick
-            config.tell(force, {"nomad-hive.erm-raid-" .. race, tostring(#units), gps(site, surface)})
+            config.tell(force, {"nomad-hive.erm-raid-" .. race, tostring(n), gps(site, surface)})
             force.play_sound{path = "utility/alert_destroyed"}
           elseif site then
             local theme = pick_theme(tier)

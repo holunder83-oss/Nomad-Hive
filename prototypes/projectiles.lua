@@ -185,3 +185,37 @@ for _, name in pairs{"rocket", "cannon-projectile"} do
     data:extend{p}
   end
 end
+-- Raketensalven (User 2026-12-06: „bei Raketen soll man merken, dass Raketen da sind“): statt einer Salven-Rakete
+-- (× SALVO Schaden) fliegen SALVO einzelne Raketen kurz nacheinander, je mit normalem Schaden und kleinem Splitter-
+-- Umkreis (Summe wie vorher). scripts/combat.lua nimmt nh-burst-<geschoss>, wenn es das gibt.
+for _, name in pairs{"rocket", "explosive-rocket"} do
+  local base = data.raw.projectile[name]
+  if base then
+    local p = table.deepcopy(base)
+    p.name = "nh-burst-" .. name
+    p.hidden = true
+    local splash = {type = "area", radius = 2.5, force = "not-same", action_delivery = {type = "instant",
+      target_effects = {{type = "damage", damage = {amount = 240 / SALVO, type = "explosion"}}}}}
+    local boom = {type = "direct", action_delivery = {type = "instant",
+      target_effects = {{type = "create-entity", entity_name = "explosion"}}}}
+    if p.action and p.action.type then p.action = {p.action, splash, boom}
+    elseif p.action then table.insert(p.action, splash) table.insert(p.action, boom)
+    else p.action = {splash, boom} end
+    data:extend{p}
+  end
+end
+
+-- Flammenstrahl im Schiffskampf (Feuerschiffe): nur Bild des Flammenwerfer-Strahls, Schaden und Brand per Skript
+-- (über die Schilde, scripts/combat.lua flame). Schneller als der echte Strahl (kommt vom Bildrand).
+local fstream = data.raw.stream and data.raw.stream["flamethrower-fire-stream"]
+if fstream then
+  local s = table.deepcopy(fstream)
+  s.name = "nh-flame-stream"
+  s.hidden = true
+  s.action = nil
+  s.initial_action = nil
+  s.final_action = nil
+  s.particle_horizontal_speed = 0.6
+  s.particle_horizontal_speed_deviation = 0.01
+  data:extend{s}
+end

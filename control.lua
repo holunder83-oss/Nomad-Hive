@@ -16,6 +16,7 @@ local turretassist = require("scripts.turret-assist")
 local sats = require("scripts.satellites")
 local invasions = require("scripts.invasions")
 local windows = require("scripts.windows")
+local slotbar = require("scripts.slot-bar")
 local power = require("scripts.hive-power")
 local allies = require("scripts.allies")
 local air_weapons = require("scripts.air-weapons")
@@ -37,12 +38,26 @@ local salvage = require("scripts.salvage")
 local loottab = require("scripts.loot-tab")
 local lanes = require("scripts.lanes")
 local lanewin = require("scripts.lane-window")
+local podwin = require("scripts.pod-window")
+local droppods = require("scripts.drop-pods")
+local grounddrop = require("scripts.ground-drop")
+local podst = require("scripts.pod-stations")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
 local swarm = require("scripts.swarm")
 local fleet = require("scripts.fleet")
+local menace = require("scripts.menace")
+local arena = require("scripts.arena")
+local troops = require("scripts.hive-troops")
+local rebuild_supply = require("scripts.rebuild-supply")
+local massrepair = require("scripts.mass-repair")
+local test_erm = require("scripts.erm-missions")
+script.on_event(defines.events.on_entity_spawned, troops.on_spawned)
+-- Entern (scripts/allies.lua): Kampfstand und Zurückholen vor dem Löschen eines Feindschiffs
+allies.fight_of = combat.fight_of
+ships.on_remove = allies.recall
 combat.on_wreck = wrecks.start
 civil.on_jobs_changed = function(player) windows.open(player, "missions") end
 sites.on_opened = finds.roll
@@ -93,7 +108,10 @@ script.on_event(defines.events.on_player_created, function(event)
   start.on_player_created(event)
   ermshortcuts.on_player(event)
 end)
-script.on_event(defines.events.on_player_joined_game, ermshortcuts.on_player)
+script.on_event(defines.events.on_player_joined_game, function(event)
+  ermshortcuts.on_player(event)
+  loottab.on_joined(event)
+end)
 script.on_event(defines.events.on_runtime_mod_setting_changed, ermshortcuts.on_setting)
 script.on_configuration_changed(function()
   hive_force()
@@ -111,60 +129,72 @@ script.on_configuration_changed(function()
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
+-- Je Teil wird aufsummiert und alle 10 s als Summe und Aufrufzahl ausgegeben (alle Teile, nicht nur Kampf).
 local dmg_prof, dmg_count
-local function timed(label, fn, ...)
-  if not storage.nh_prof then return fn(...) end
-  local p = helpers.create_profiler()
-  fn(...)
-  p.stop()
-  log({"", "[nh-prof] ", label, " ", p})
-end
+local prof = require("scripts.prof")
+local timed, prof_dump = prof.timed, prof.dump
 
 script.on_nth_tick(config.FIRE_TICKS, function(event)
   -- Schusslinien früherer Versionen wegräumen (Striche auf beiden Schiffen), einmal je Spielstand
   if storage.nh_lane_migrated ~= 3 then lanes.migrate() storage.nh_lane_migrated = 3 end
   timed("combat", combat.tick)
-  lanes.visibility_tick()
-  if storage.nh_prof and dmg_prof then
-    log({"", "[nh-prof] damaged x", dmg_count, " ", dmg_prof})
+  timed("lane-vis", lanes.visibility_tick)
+  if storage.nh_prof and event.tick % 600 == 0 then
+    if dmg_prof then log({"", "[nh-prof] damaged x", dmg_count, " sum ", dmg_prof}) end
     dmg_prof, dmg_count = nil, 0
+    prof_dump()
   end
-  sats.move()
-  windows.tick()
-  allies.tick(event.tick)
-  allybar.tick()
-  thudland.tick()
-  trader.tick()
-  trader.gui_tick()
-  if event.tick % 60 < config.FIRE_TICKS then civil.tick() end
-  wrecks.tick()
-  wrecks.gui_tick()
-  loottab.tick()
-  shipstatus.tick()
-  start.tick()
+  timed("sats.move", sats.move)
+  timed("windows", windows.tick)
+  timed("allies", allies.tick, event.tick)
+  timed("allybar", allybar.tick)
+  timed("thudland", thudland.tick)
+  timed("trader", trader.tick)
+  timed("trader.gui", trader.gui_tick)
+  if event.tick % 60 < config.FIRE_TICKS then timed("civil", civil.tick) end
+  timed("wrecks", wrecks.tick)
+  timed("wrecks.gui", wrecks.gui_tick)
+  timed("loottab", loottab.tick)
+  timed("grounddrop", grounddrop.tick)
+  arena.tick()
+  timed("rebuild-supply", rebuild_supply.tick)
+  timed("mass-repair", massrepair.tick)
+  timed("shipstatus", shipstatus.tick)
+  timed("start", start.tick)
   -- Die 5-Sekunden-Aufgaben laufen in verschiedenen Ticks (Leistung, User 2026-12-02: vorher alle im selben Tick).
   local phase = event.tick % 300
   if phase == 0 then timed("regroup", invasions.regroup) else timed("dispatch", invasions.dispatch) end
-  threat.tick()
+  timed("threat", threat.tick)
+  -- Hive-Orte auf 5 Sekunden verteilt (Platz 0 = phase 120 mit den gemeinsamen Teilen)
+  timed("sites", sites.tick, math.floor((phase - 120) / 60) % 5)
   if phase == 120 then
-    timed("sites", sites.tick)
     timed("finds", finds.tick)
     timed("swarm", swarm.tick)
-    sats.tick()
+    timed("sats", sats.tick)
   end
   if phase == 180 then timed("invasions", invasions.tick) end
-  if phase == 60 then hiveweapons.tick() end
+  if phase == 60 then timed("hiveweapons", hiveweapons.tick) end
   -- Geschütze gegen Hive-Gebäude (nicht-militärische Ziele) alle 2 s, versetzt zu den 5-s-Aufgaben
   if event.tick % 120 == 60 then timed("turrets", turretassist.tick) end
   if event.tick % 600 == 0 then ships.check_start() end
 end)
 
 script.on_event(defines.events.on_tick, function(event)
-  if storage.nh_prof and event.tick % 60 == 30 then timed("movers", movers.on_tick, event) else movers.on_tick(event) end
-  lootfly.on_tick(event)
-  combat.on_tick(event)
-  shields.fx_tick(event.tick)
-  thudland.on_tick()
+  if not storage.nh_prof then
+    movers.on_tick(event)
+    lootfly.on_tick(event)
+    droppods.on_tick(event)
+    combat.on_tick(event)
+    shields.fx_tick(event.tick)
+    thudland.on_tick()
+    return
+  end
+  timed("t:movers", movers.on_tick, event)
+  timed("t:lootfly", lootfly.on_tick, event)
+  timed("t:droppods", droppods.on_tick, event)
+  timed("t:combat", combat.on_tick, event)
+  timed("t:shields.fx", shields.fx_tick, event.tick)
+  timed("t:thudland", thudland.on_tick)
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
@@ -174,6 +204,7 @@ end)
 -- Schadens-Ereignisse beim Messen aufsummieren (dmg_prof/dmg_count oben bei timed).
 script.on_event(defines.events.on_entity_damaged, function(event)
   counter.on_damaged(event)
+  massrepair.on_damaged(event)
   air_weapons.on_damaged(event)
   if not storage.nh_prof then return combat.on_damaged(event) end
   local p = helpers.create_profiler()
@@ -195,18 +226,27 @@ end)
 script.on_event(defines.events.on_gui_closed, function(event)
   loottab.on_closed(event)
   lanewin.on_closed(event)
+  podwin.on_closed(event)
   shieldnet.on_closed(event)
   thudland.on_closed(event)
+  windows.on_closed(event)
 end)
 script.on_event(defines.events.on_gui_selected_tab_changed, windows.on_tab_changed)
 script.on_event(defines.events.on_string_translated, loottab.on_translated)
 script.on_event(defines.events.on_gui_text_changed, function(event)
   if lanewin.on_value(event) then return end
+  if podwin.on_value(event) then return end
   loottab.on_text_changed(event)
 end)
-script.on_event(defines.events.on_gui_value_changed, function(event) lanewin.on_value(event) end)
+script.on_event(defines.events.on_gui_value_changed, function(event)
+  if lanewin.on_value(event) then return end
+  podwin.on_value(event)
+end)
 script.on_event(defines.events.on_gui_click, function(event)
   if lanewin.on_click(event) then return end
+  if podwin.on_click(event) then return end
+  if grounddrop.on_click(event) then return end
+  if arena.on_click(event) then return end
   if allybar.on_click(event) then return end
   if wrecks.on_click(event) then return end
   if civil.on_click(event) then return end
@@ -219,6 +259,7 @@ script.on_event(defines.events.on_gui_click, function(event)
 end)
 script.on_event(defines.events.on_research_finished, function(event)
   threat.on_research_finished(event)
+  menace.on_research_finished(event)
   sites.on_research_finished(event)
   invasions.on_research_finished(event)
   allies.sync_vehicle_recipes(event.research.force)
@@ -240,10 +281,13 @@ for _, n in pairs(power.DIED_NAMES) do power_names[n] = true end
 for _, t in pairs(salvage.DIED_TYPES) do
   if t ~= "lab" then died_events[#died_events + 1] = {filter = "type", type = t} end
 end
+-- Geister im Schiffskampf (combat.REBUILD_TYPES)
+for _, t in pairs(combat.REBUILD_TYPES) do died_events[#died_events + 1] = {filter = "type", type = t} end
 script.on_event(defines.events.on_entity_died, function(event)
   local e = event.entity
   if not e.valid then return end
   if e.type == "space-platform-hub" then start.on_hub_died(event) return end
+  combat.on_died_rebuild(e)
   salvage.on_died(event, ships.is_target_force)  -- vor den Laboren: deren Beute leert das Labor
   if not e.valid then return end
   if e.type == "lab" then hivelabs.on_died(event) return end
@@ -266,7 +310,11 @@ for _, n in pairs(hiveweapons.NAMES) do
 end
 for _, f in pairs(died_filter) do robot_filter[#robot_filter + 1] = f end
 robot_filter[#robot_filter + 1] = {filter = "name", name = "nh-ship-status"}
+built_filter[#built_filter + 1] = {filter = "name", name = podst.NAME}
+robot_filter[#robot_filter + 1] = {filter = "name", name = podst.NAME}
 local function on_built(event)
+  podst.on_built(event, function(force) return (allies.pod_limits(force)) end)
+  if not (event.entity and event.entity.valid) then return end
   shipstatus.on_built(event)
   allies.on_built(event)
   hiveweapons.on_built(event)
@@ -276,11 +324,25 @@ script.on_event(defines.events.on_robot_built_entity, function(event)
   on_built(event)
 end, robot_filter)
 -- Filter gehen nur bei einzeln angemeldeten Ereignissen.
-for _, ev in pairs({defines.events.on_built_entity, defines.events.script_raised_built, defines.events.script_raised_revive,
+for _, ev in pairs({defines.events.script_raised_built, defines.events.script_raised_revive,
   defines.events.on_space_platform_built_entity}) do
   script.on_event(ev, on_built, built_filter)
 end
-script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, allybar.on_input)
+-- Spieler baut: dazu Geister (Lager-Symbol in der Hand, scripts/loot-tab.lua)
+local player_built_filter = {}
+for _, f in pairs(built_filter) do player_built_filter[#player_built_filter + 1] = f end
+player_built_filter[#player_built_filter + 1] = {filter = "type", type = "entity-ghost"}
+script.on_event(defines.events.on_built_entity, function(event)
+  if event.entity and event.entity.valid and event.entity.type == "entity-ghost" then
+    loottab.on_ghost_built(event)
+    return
+  end
+  on_built(event)
+end, player_built_filter)
+script.on_event({"nh-troops-click", "nh-troops-queue", "nh-troops-cancel"}, function(event)
+  allybar.on_input(event)
+  if event.input_name == "nh-troops-click" then loottab.on_world_click(event) end
+end)
 script.on_event(defines.events.on_gui_location_changed, function(event)
   allybar.on_moved(event)
   thudland.on_moved(event)
@@ -313,6 +375,7 @@ end
 script.on_event(defines.events.on_player_selected_area, function(event)
   if lanes.on_selected(event, "select") then return end
   if thudland.on_selected(event, false) then return end
+  if grounddrop.on_selected(event) then return end
   if battlebar.on_selected(event, false) then return end
   if wrecks.on_selected(event, false) then return end
   if allybar.on_selected(event, false) then return end
@@ -358,6 +421,8 @@ local function ship_command(command, kind, count)
   end
 end
 
+-- Balance-Arena (scripts/arena.lua): /nh-arena alle|ring [n] [stufe] | <a> <b> [n] [stufe] | stop
+commands.add_command("nh-arena", {"nomad-hive.command-arena"}, function(command) arena.command(command) end)
 commands.add_command("nh-scout", {"nomad-hive.command-scout"}, function(command) ship_command(command, "scout") end)
 commands.add_command("nh-ship", {"nomad-hive.command-ship"}, function(command)
   local kind, count = (command.parameter or ""):match("^%s*(%S*)%s*(%d*)")
@@ -456,6 +521,7 @@ remote.add_interface("nomad-hive", {
   wrecks = function() return wrecks.status() end,
   wreck_always = function(on) storage.nh_wreck_always = on or nil end,
   loot_tab = function(force) return loottab.report(game.forces[force or "player"]) end,
+  loot_ask_delete = function(player_index, key) loottab.ask_delete(game.get_player(player_index), key) end,
   wreck_mark = function(id, max) return wrecks.mark_some(id, max) end,
   force = function() return hive_force() end,
 
@@ -577,6 +643,37 @@ remote.add_interface("nomad-hive", {
   profile = function(on) storage.nh_prof = on or nil end,
   -- Alle Kasernen der Force füllen: remote.call("nomad-hive", "fill_barracks", force_name, item?)
   fill_barracks = function(force, item) return allies.fill(game.forces[force or "player"], item) end,
+  -- Test: Besatzung von `own` entert `enemy` (Knopf in der Gefechtsleiste); Kampflinien-Fenster öffnen
+  board = function(own, enemy) return allies.board(own, enemy, {all = true}) end,
+  boarders = function() return table_size(storage.nh_boarders or {}) end,
+  lane_window = function(player_index, own) lanewin.open(game.get_player(player_index), own) end,
+  pod_window = function(player_index, own) podwin.open(game.get_player(player_index), own) end,
+  set_pods = function(own, list) podwin.set_pods(own.index, list) end,
+  board_kinds = function(own) return allies.board_kinds(own) end,
+  -- Bodenabwurf (Test): Leiste öffnen bzw. sofort abwerfen (counts nil = alle bereiten Stationen)
+  ground_open = function(player_index, own) grounddrop.open(game.get_player(player_index), own) end,
+  ground_drop = function(own, x, y, counts)
+    local surface = grounddrop.planet_of(own)
+    if not surface then return 0, 0, "no-planet" end
+    return allies.board(own, nil, {ground = surface, at = {x = x, y = y}, counts = counts, all = counts == nil})
+  end,
+  ground_pods = function() return table_size(storage.nh_ground_pods or {}) end,
+  pods_count = function() return droppods.count() end,
+  -- Test: Kapseln im Anflug (Stil, Art, Ziel)
+  pod_styles = function() local o = {} for _, r in pairs(storage.nh_drop_pods or {}) do o[#o + 1] = {style = r.style, kind = r.kind, x = r.at and r.at.x, y = r.at and r.at.y} end return o end,
+  -- alle abgeworfenen Truppen auf `surface_name` „Einsteigen“ lassen (Test der Rückholung)
+  ground_recall = function(surface_name)
+    local n = 0
+    for _, u in pairs(storage.nh_allies and storage.nh_allies.units or {}) do
+      if u.entity.valid and u.entity.surface.name == surface_name then
+        u.order = {kind = "board"}
+        u.issued = nil
+        n = n + 1
+      end
+    end
+    return n
+  end,
+  board_pod = function(own, enemy, counts, at) return allies.board(own, enemy, {counts = counts, at = at}) end,
   -- Zerstörtrupp sofort gegen eine Entität (Test): counter_strike(entity, x, y)
   counter_strike = function(shooter, x, y) return counter.strike(shooter.surface, shooter, {x = x, y = y}) end,
   -- Diagnose: Kasernen einer Force (Besatzung, Truppen, Ausgang, Grenzen)
@@ -622,6 +719,28 @@ remote.add_interface("nomad-hive", {
   -- Spielweise-Einstellung setzen (Tests; andere Mods dürfen nh-* nicht selbst schreiben): set_option("raids", false)
   -- Test: Überfall sofort (race = zerg/toss/redarmy/"hive", nil = würfeln)
   raid_now = function(force_name, race) invasions.raid_now(game.forces[force_name or "player"], race) end,
+  raid_status = function() return invasions.raid_status() end,
+  -- Test: Beute würfeln ("raid" | "salvage" | "zerg") für die Force des Spielers 1 bzw. „player“
+  test_course = function(index, location)
+    for _, f in pairs(game.forces) do
+      local p = f.platforms[index]
+      if p and p.valid then return slotbar.send(p, location) end
+    end
+  end,
+  test_loot_add = function(name, count, quality) loottab.add(game.forces.player, name, count, quality) end,
+  test_loot_hand = function(name, quality, entity) return loottab.test_hand(game.get_player(1), name, quality, entity) end,
+  test_loot = function(kind)
+    local f = game.forces.player
+    if kind == "salvage" then return lootfly.normalize({{"nh-ship-salvage", 6}}, f) end
+    if kind == "zerg" then return test_erm.roll_buildings(f, 6) end
+    return invasions.early_loot(f, nil)
+  end,
+  -- Balance-Arena: arena(a, b, n, stufe), arena_all(n, stufe), arena_ffa(n, stufe), arena_stop(), arena_status()
+  arena = function(a, b, n, band, player) return arena.start(game.get_player(player or 1), a, b, n, band) end,
+  arena_all = function(n, band, player) return arena.all(game.get_player(player or 1), n, band) end,
+  arena_ffa = function(n, band, player) return arena.ffa(game.get_player(player or 1), n, band) end,
+  arena_stop = function() arena.stop() end,
+  arena_status = function() return arena.status() end,
   set_option = function(name, value) settings.global["nh-" .. name] = {value = value} end,
 
   -- Kampf zwischen zwei Plattformen starten.
@@ -645,6 +764,12 @@ remote.add_interface("nomad-hive", {
     local stub = {force = f, name = "Test", surface = game.surfaces.nauvis, print = function(m) log(serpent.line(m)) end}
     return civil.accept_first(stub)
   end,
+  -- erster Auftrag: Stand lesen / als erfüllt setzen (danach bringen Zivilschiffe Aufträge)
+  first_job = function(force) return storage.nh_first_job and storage.nh_first_job[game.forces[force or "player"].index] end,
+  first_job_done = function(force)
+    storage.nh_first_job = storage.nh_first_job or {}
+    storage.nh_first_job[game.forces[force or "player"].index] = {state = "done", done = game.tick}
+  end,
   intel = function(force) return storage.nh_intel and storage.nh_intel[game.forces[force or "player"].index] end,
   -- Stufe 3: Spur von Hand (quelle: civil/radio/wreck/trader/scan/first), Ankunft eines Satelliten simulieren
   intel_add = function(force, source, planet) return intel.add(game.forces[force or "player"], source or "radio", {planet = planet}) end,
@@ -661,6 +786,34 @@ remote.add_interface("nomad-hive", {
     local p = ships.spawn(config.resolve(kind or "class:corvette") or kind, location or "nauvis", force)
     if p and (n or 3) > 1 then fleet.extend(p, n or 3) end
     return p and p.index
+  end,
+  -- Raumstation (Test): Größe small|medium|large oder Entwurfsname, an den Ort des Spieler-Schiffs
+  spawn_station = function(size, location, force_name)
+    local force = game.forces[force_name or "player"]
+    if not location and force then
+      for _, pf in pairs(force.platforms) do
+        if pf.valid and pf.space_location then location = pf.space_location.name break end
+      end
+    end
+    local opts = {station = true, title = "Wachstation", loot = config.STATION_LOOT}
+    local p
+    if config.SHIPS[size or ""] then
+      p = ships.spawn(size, location or "nauvis", force, opts)
+      if p then fleet.station_pods(p) end
+    else
+      -- "zerg:large" = ERM-Festung der Rasse
+      local race, sz = (size or ""):match("^(%w+):(%w+)$")
+      opts.race = race
+      p = fleet.spawn_station(sz or size or "medium", location or "nauvis", force, opts)
+    end
+    return p and p.index
+  end,
+  -- Bedrohung (scripts/menace.lua): ohne Wert Stand lesen, sonst Punkte setzen
+  menace = function(points, force)
+    local f = game.forces[force or "player"]
+    if points then menace.set(f, points) end
+    return {level = menace.level(f), points = menace.points(f), max = menace.max(), hive_tiers = menace.hive_tiers(f),
+      erm_levels = menace.erm_levels(), brood = menace.brood_extra(), gun = menace.gun_mult()}
   end,
   fleet_status = function(index)
     for _, e in pairs(ships.data()) do
