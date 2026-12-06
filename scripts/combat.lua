@@ -653,12 +653,12 @@ end
 -- Tesla (User, 2026-12-03: „Tesla-Projektil sehr enttäuschend“): echter Space-Age-Blitzstrahl vom Rand ins Ziel,
 -- springt dann wie der Tesla-Turm auf bis zu TESLA.bounces Gebäude in TESLA.jump Feldern (je Sprung weniger
 -- Schaden, Elektro, über die Schilde). Fehlschuss: Strahl endet im Leeren.
-local function tesla_chain(f, shooter, target, victim, miss)
+local function tesla_chain(f, shooter, target, victim, miss, v_in)
   local surface = target.surface
   local cfg = config.TESLA
   local to = miss or (victim and victim.valid and victim.position)
   if not to then return end
-  local from = incoming(f, target, to)
+  local from = incoming(f, target, to, v_in)  -- aus Richtung der Schusslinie (sonst Standardseite)
   local hit = not miss and victim and victim.valid
   surface.create_entity{name = "nh-tesla-beam-start", position = from, source_position = from,
     target = hit and victim or nil, target_position = not hit and to or nil, duration = cfg.duration,
@@ -717,7 +717,14 @@ local function special_hit(s)
   elseif s.beam then
     -- Dauerstrahl: Strahl bleibt auf dem Ziel, trifft beam_hits-mal
     local v = s.victim
-    if not (v and v.valid) then return end
+    if not (v and v.valid) then
+      -- Schusslinie ohne Gebäude darauf: Strahl ins Leere (sichtbar, kein Schaden)
+      if s.to then
+        rendering.draw_line{color = {r = 0.4, g = 1, b = 0.8, a = 0.6}, width = 4, from = s.from, to = s.to,
+          surface = surface, time_to_live = W.beam_hits * W.beam_gap}
+      end
+      return
+    end
     rendering.draw_line{color = {r = 0.4, g = 1, b = 0.8, a = 0.85}, width = 5, from = s.from, to = v,
       surface = surface, time_to_live = W.beam_hits * W.beam_gap}
     rendering.draw_line{color = {r = 1, g = 1, b = 1, a = 0.9}, width = 2, from = s.from, to = v,
@@ -816,7 +823,7 @@ function combat.on_tick(event)
       if f and s.shooter.valid and s.turret.valid then trace(f, s.shooter, s.turret, s.kind) end
     elseif s.tesla then
       local f = fights()[s.fight]
-      if f and s.shooter.valid and s.target.valid then tesla_chain(f, s.shooter, s.target, s.victim, s.miss) end
+      if f and s.shooter.valid and s.target.valid then tesla_chain(f, s.shooter, s.target, s.victim, s.miss, s.v_in) end
     elseif s.rail then
       local f = fights()[s.fight]
       if f and s.shooter.valid and s.target.valid and s.turret.valid then
@@ -1312,7 +1319,7 @@ laser_volley = function(f, shooter, target, list, decided)
           local aim_at = miss or p
           if kind == "beam" then
             later(delay, {beam = true, target = target, victim = victim, force = shooter.force,
-              from = incoming(f, target, p, v_in)})
+              from = incoming(f, target, p, v_in), to = {x = p.x, y = p.y}})
             goto next_bolt
           end
           if kind == "thermal" then
@@ -1322,7 +1329,7 @@ laser_volley = function(f, shooter, target, list, decided)
           end
           if kind == "tesla" and prototypes.entity["nh-tesla-beam-start"] then
             later(delay, {tesla = true, fight = key(f.a, f.b), shooter = shooter, target = target, victim = victim,
-              miss = miss})
+              miss = miss, v_in = v_in})
             goto next_bolt
           end
           local bolt = {surface = target.surface, name = BOLT[kind] or "nh-laser-bolt", force = shooter.force,

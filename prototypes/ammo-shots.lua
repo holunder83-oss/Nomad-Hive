@@ -100,3 +100,18 @@ for _, kind in pairs{"projectile", "artillery-projectile"} do
   end
 end
 data:extend{{type = "mod-data", name = "nh-proj-damage", data = dmg}}
+
+-- Schusslinien (User 2026-12-06: „Raketen explodieren nicht, sondern fliegen einfach weiter“): Linien-Schüsse fliegen
+-- direction_only und treffen nur, was ihre Kollisionsbox berührt. Vanilla-Raketen und -Laser (und viele Mod-Geschosse)
+-- haben keine → flogen durch das ganze Schiff. Jedes Geschoss des Schiffskampfs bekommt eine (Mörser nicht: Bogen).
+local COMBAT_SHOT = {"^nh%-salvo%-", "^nh%-shot%-", "^nh%-laser%-bolt$", "^nh%-plasma%-bolt$", "^nh%-pulse%-bolt$",
+  "^nh%-tesla%-bolt$"}
+for name, p in pairs(data.raw.projectile) do
+  for _, pat in pairs(COMBAT_SHOT) do
+    if name:find(pat) then
+      if not p.collision_box then p.collision_box = {{-0.15, -0.3}, {0.15, 0.3}} end
+      p.hit_at_collision_position = true
+      break
+    end
+  end
+end
