@@ -113,19 +113,19 @@ function ships.build(surface, def, offset, opts)
     if def.tiles then
       for u = def.tiles.u[1], def.tiles.u[2] - 1 do
         for v = def.tiles.v[1], def.tiles.v[2] - 1 do
-          tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u, v}}
+          tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u + ox, v + oy}}
         end
       end
     end
     for _, t in pairs(def.tile_list or {}) do
-      tiles[#tiles + 1] = {name = "space-platform-foundation", position = {t[1] or t.u, t[2] or t.v}}
+      tiles[#tiles + 1] = {name = "space-platform-foundation", position = {(t[1] or t.u) + ox, (t[2] or t.v) + oy}}
     end
     if def.tile_rows then
       local u0, v0 = def.tile_rows.u0 or 0, def.tile_rows.v0 or 0
       for row, text in ipairs(def.tile_rows.rows or {}) do
         for col = 1, #text do
           if text:sub(col, col) == "#" then
-            tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u0 + col - 1, v0 + row - 1}}
+            tiles[#tiles + 1] = {name = "space-platform-foundation", position = {u0 + col - 1 + ox, v0 + row - 1 + oy}}
           end
         end
       end

@@ -102,9 +102,10 @@ function fleet.extend(platform, n)
       if at then
         local bopts = {force = platform.force}
         if def.faction then bopts.tier = math.floor((def.tier or 1) * 1.6) end
+        -- Verbindung ZUERST: Fundament ohne Verbindung zum Hub verwirft die Plattform sofort (Schiffe ohne Boden)
+        link(surface, anchor.at, at)
         ships.build(surface, def, at, bopts)
         local hub = surface.create_entity{name = "nh-fleet-hub", position = at, force = platform.force}
-        link(surface, anchor.at, at)
         members[#members + 1] = {kind = kind, at = at, r = r, hub = hub}
       end
     end
