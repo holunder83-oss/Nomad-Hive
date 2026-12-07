@@ -397,14 +397,37 @@ function tab.test_hand(player, name, quality, entity)
   return {ok = ok, left = it and it.count or 0, hand = pstate(player).hand}
 end
 
--- Mit dem Lager-Symbol in der Hand gesetzte Geister (Klick auf freien Boden in der Fernsicht) wieder weg
+-- Mit dem Lager-Symbol in der Hand gesetzte Geister (Fernsicht/Karte): User 2026-12-07 „konnte den Turm aus der Karte
+-- nicht aufs Schiff setzen“ → der Geist wird sofort gebaut und ein Stück aus dem Lager abgebucht; ist das Lager leer
+-- oder passt das Gebäude nicht hin, verschwindet der Geist wieder.
 function tab.on_ghost_built(event)
   local g = event.entity
   if not (g and g.valid and g.type == "entity-ghost" and event.player_index) then return end
   local hand = storage.nh_loot_ui and storage.nh_loot_ui[event.player_index] and storage.nh_loot_ui[event.player_index].hand
   if not (hand and hand.ghost) then return end
   local items = g.ghost_prototype.items_to_place_this
-  if items and items[1] and items[1].name == hand.name then g.destroy() end
+  local it = items and items[1]
+  if not (it and it.name == hand.name) then return end
+  local player = game.get_player(event.player_index)
+  local s = store_of(g.force)
+  local k = key_of(hand.name, hand.quality)
+  local e = s.items[k]
+  local need = it.count or 1
+  if not e or e.count < need then
+    g.destroy()
+    if player then say(player, {"nomad-hive.loot-tab-empty"}) end
+    return
+  end
+  local _, built = g.revive{raise_revive = true}
+  if not (built and built.valid) then
+    if g.valid then g.destroy() end
+    if player then say(player, {"nomad-hive.loot-tab-cant-insert"}) end
+    return
+  end
+  e.count = e.count - need
+  if e.count <= 0 then s.items[k] = nil end
+  s.dirty = true
+  hand.used = game.tick
 end
 
 -- Löschen bestätigen (User 2026-12-06: „Bestätigungsfenster mit Haken ‚für diese Sitzung nicht mehr anzeigen‘“).
