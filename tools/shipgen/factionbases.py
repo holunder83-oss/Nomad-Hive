@@ -213,7 +213,8 @@ def toss_base(rng, size):
     R = (21, 29, 39)[k]
     g = Grid(blob(rng, R + 5, wobble=0.08), "toss")
     T = lambda b: pname("toss", b)
-    g.put_center(T(("gateway", "nexus", "nexus")[k]), 0, 0, margin=1)
+    # immer ein Nexus: die Mission hat die Phase „Nexus zerstören“ (kleine Basen hatten nur ein Tor → Phase sofort erledigt)
+    g.put_center(T("nexus"), 0, 0, margin=1)
     # Pylonen-Raster (Abstand 12), die naechsten am Zentrum
     pts = []
     rot = rng.choice([0, math.pi / 4])
