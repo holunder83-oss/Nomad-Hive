@@ -108,21 +108,8 @@ function wrecks.start(platform, force, intact)
     w.label = rendering.draw_text{text = "", surface = surface, target = {entity = hub, offset = {0, -4}},
       color = GREEN, scale = 2.5, alignment = "center", forces = {force}}
   end
-  -- Wertvolles markieren: Hive-Waffen (gold) und Gebäude in Qualität (Qualitäts-Symbol)
-  local hw = hive_weapon_set()
-  for _, e in pairs(surface.find_entities_filtered{force = platform.force}) do
-    if #w.marks >= c.max_marks then break end
-    if salvageable(w, e) then
-      local item = salvage.item_of(e)
-      if item and hw[item] then
-        w.marks[#w.marks + 1] = rendering.draw_circle{color = {r = 1, g = 0.8, b = 0.2}, radius = 1.4, width = 3,
-          target = e, surface = surface, forces = {force}}
-      elseif e.quality and e.quality.name ~= "normal" and item and prototypes.recipe[item] then
-        w.marks[#w.marks + 1] = rendering.draw_sprite{sprite = "quality/" .. e.quality.name, target = {entity = e,
-          offset = {-0.6, -0.6}}, x_scale = 0.6, y_scale = 0.6, surface = surface, forces = {force}}
-      end
-    end
-  end
+  -- Wertvolles bleibt unmarkiert (User 2026-12-07: „Loot soll versteckt sein, nicht so offensichtlich“); Qualität
+  -- zeigt das Spiel selbst im Alt-Modus unten links am Gebäude.
   -- Beute-Kisten: was den Kampf überstanden hat, ist gefüllt (Bergen nimmt den Inhalt mit, salvage.yield contents)
   local cc = c.chests
   local chests = surface.find_entities_filtered{force = platform.force, type = {"container", "logistic-container"}}
@@ -143,11 +130,7 @@ function wrecks.start(platform, force, intact)
           pcall(inv.insert, {name = item.name, count = n, quality = config.hive_weapon_quality(tier)})
         end
       end
-      if not inv.is_empty() then
-        filled = filled + 1
-        w.marks[#w.marks + 1] = rendering.draw_circle{color = {r = 0.3, g = 0.85, b = 1}, radius = 0.8, width = 3,
-          target = e, surface = surface, forces = {force}}
-      end
+      if not inv.is_empty() then filled = filled + 1 end
     end
   end
   w.chests = filled
