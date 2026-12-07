@@ -584,7 +584,6 @@ remote.add_interface("nomad-hive", {
   end,
   abort_mission = function(parent, force) return sites.abort(parent, game.forces[force or "player"]) end,
   wipe_slot = function(parent, force) return sites.wipe(parent, game.forces[force or "player"]) end,
-  site_status = function(parent) local st = sites.status(parent) if st then st.surface = st.surface and st.surface.name end return st end,
   finish_phase = function(parent) return sites.debug_finish_phase(parent) end,
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).

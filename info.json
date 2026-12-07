@@ -18,6 +18,9 @@
     "? robotarmy",
     "? heavy_gun_turret",
     "? scattergun_turret",
-    "? Aircraft-space-age"
+    "? Aircraft-space-age",
+    "? enemyracemanager",
+    "? Repair_Turret",
+    "? shield-generators"
   ]
 }
