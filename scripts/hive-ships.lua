@@ -154,7 +154,10 @@ function ships.build(surface, def, offset, opts)
           if opts.level then name = erm_level(name, opts.level) end
           if not prototypes.entity[name] and p.alt then name = p.alt end
           parts[#parts + 1] = {name = name, position = {(p.u or 0) + ox, (p.v or 0) + oy}, direction = p.direction,
-            quality = p.quality or erm_quality(name, opts.tier) or (ship_tier and config.hive_ship_quality(ship_tier)), mod = p.mod and name == p.name}
+            -- „or nil“: ship_tier ist bei Nicht-Hive-Schiffen false → quality = false ließ create_entity scheitern
+            -- (Zivilschiffe, Wanderer, Kopfgeldjäger, Mauern/Masten der Fraktions-Schiffe waren nackt)
+            quality = p.quality or erm_quality(name, opts.tier) or (ship_tier and config.hive_ship_quality(ship_tier)) or nil,
+            mod = p.mod and name == p.name}
         end
       end
     end
