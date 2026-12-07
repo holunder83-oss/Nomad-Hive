@@ -145,6 +145,30 @@ function shields.active_count(surface, force)
   return n
 end
 
+-- Energie-Schnittstellen (Editor-/Cheat-Strom, User 2026-12-07: „Akkus auch von der Energie-Schnittstelle laden“):
+-- Factorio lädt Akkus nur aus dem Überschuss echter Kraftwerke, nie aus einer Schnittstelle. Hängt eine erzeugende
+-- Schnittstelle im selben Stromnetz, lädt das Skript die Schild-Akkus mit ihrer Laderate (je Aufruf = 1 s).
+local CHARGE_RATE = {["nh-shield-battery"] = 2000000, ["nh-shield-capacitor"] = 10000000}
+local function feed_from_interfaces(surface, batteries)
+  if #batteries == 0 then return end
+  local nets = {}
+  for _, e in pairs(surface.find_entities_filtered{type = "electric-energy-interface"}) do
+    -- Echte Kraftwerke als Schnittstelle (z. B. Hive-Kraftkern, primary-output) laden Akkus schon selbst.
+    local prio = e.prototype.electric_energy_source_prototype.usage_priority
+    if e.power_production > 0 and e.electric_network_id and prio ~= "primary-output" and prio ~= "secondary-output" then
+      nets[e.electric_network_id] = true
+    end
+  end
+  if not next(nets) then return end
+  local secs = config.FIRE_TICKS / 60
+  for _, b in pairs(batteries) do
+    if b.electric_network_id and nets[b.electric_network_id] then
+      local room = b.electric_buffer_size - b.energy
+      if room > 0 then b.energy = b.energy + math.min(room, (CHARGE_RATE[b.name] or 0) * secs) end
+    end
+  end
+end
+
 -- Jede Sekunde: Schiffsakku gleichmaessig auf die Generatoren verteilen.
 function shields.charge(platform)
   if not (platform.valid and platform.surface) then return end
@@ -169,6 +193,7 @@ function shields.charge(platform)
     end
   end
   local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
+  feed_from_interfaces(surface, batteries)
   local available = 0
   for _, b in pairs(batteries) do available = available + b.energy end
   -- Messen (je Aufruf = 1 s): was seit dem letzten Mal in die Akkus kam, was Treffer verbraucht haben.
