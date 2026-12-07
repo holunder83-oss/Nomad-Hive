@@ -9,7 +9,9 @@ local config = require("scripts.config")
 
 local supply = {}
 
-local GHOSTS = {"entity-ghost", "tile-ghost"}
+-- Dazu Liefer-Anfragen (Module usw., User 2026-12-07: „Module werden nicht aus dem Inventar genommen“): die Plattform
+-- liefert sie aus dem Hub, also auch dafür nachlegen.
+local WANTS = {"entity-ghost", "tile-ghost", "item-request-proxy"}
 
 local function watched()
   storage.nh_rebuild_watch = storage.nh_rebuild_watch or {}
@@ -21,18 +23,27 @@ function supply.watch(platform)
 end
 
 local function needed(platform)
-  local ghosts = platform.surface.find_entities_filtered{type = GHOSTS, force = platform.force}
+  local ghosts = platform.surface.find_entities_filtered{type = WANTS, force = platform.force}
   if #ghosts == 0 then return nil end
   local out = {}
+  local function add(name, q, n)
+    local k = name .. "|" .. q
+    local e = out[k] or {name = name, quality = q, count = 0}
+    e.count = e.count + n
+    out[k] = e
+  end
   for _, g in pairs(ghosts) do
-    local items = g.ghost_prototype.items_to_place_this
-    local it = items and items[1]
-    if it then
-      local q = g.type == "tile-ghost" and "normal" or g.quality.name
-      local k = it.name .. "|" .. q
-      local e = out[k] or {name = it.name, quality = q, count = 0}
-      e.count = e.count + (it.count or 1)
-      out[k] = e
+    if g.type ~= "item-request-proxy" then
+      local items = g.ghost_prototype.items_to_place_this
+      local it = items and items[1]
+      if it then add(it.name, g.type == "tile-ghost" and "normal" or g.quality.name, it.count or 1) end
+    end
+    if g.type ~= "tile-ghost" then
+      local ok, reqs = pcall(function() return g.item_requests end)
+      for _, r in pairs(ok and reqs or {}) do
+        local q = r.quality
+        add(r.name, type(q) == "table" and q.name or q or "normal", r.count or 1)
+      end
     end
   end
   return out
@@ -102,7 +113,7 @@ function supply.tick()
       if (#force.players > 0 or force.name == "player") and not config.is_ai(force) then
         for _, p in pairs(force.platforms) do
           if p.valid and p.surface and not w[p.index]
-            and p.surface.count_entities_filtered{type = GHOSTS, force = force, limit = 1} > 0 then
+            and p.surface.count_entities_filtered{type = WANTS, force = force, limit = 1} > 0 then
             w[p.index] = p
           end
         end
