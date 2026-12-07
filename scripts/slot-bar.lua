@@ -131,7 +131,10 @@ end
 function bar.send(p, location)
   local ok = pcall(function()
     local sch = p.get_schedule()
-    local idx = sch.add_record{station = location, temporary = true}
+    -- Wartebedingung: ohne sie fliegt das Schiff im selben Tick weiter, bevor course_tick es am Ziel sieht (User
+    -- 2026-12-07: „automatischer Halt bei Mission funktioniert nicht“); das Anhalten selbst macht on_platform_state.
+    local idx = sch.add_record{station = location, temporary = true,
+      wait_conditions = {{type = "time", compare_type = "or", ticks = 30 * 60}}}
     sch.go_to_station(idx)
     p.paused = false
   end)
@@ -142,10 +145,12 @@ function bar.send(p, location)
   return ok
 end
 
-local function course_tick()
+local function course_tick(only)
   for index, h in pairs(storage.nh_course_hold or {}) do
     local p = h.platform
-    if not (p and p.valid) then
+    if only and index ~= only then
+      -- nur das Schiff aus dem Ereignis
+    elseif not (p and p.valid) then
       storage.nh_course_hold[index] = nil
     elseif p.space_location and p.space_location.name == h.location then
       p.paused = true
@@ -159,6 +164,12 @@ local function course_tick()
       config.tell(p.force, {"nomad-hive.win-course-arrived", p.name, name})
     end
   end
+end
+
+-- Ankunft sofort im Zustands-Ereignis der Plattform anhalten (control.lua)
+function bar.on_platform_state(event)
+  local p = event.platform
+  if p and p.valid and storage.nh_course_hold and storage.nh_course_hold[p.index] then course_tick(p.index) end
 end
 
 local function build(player, parent, title, head, list, here)

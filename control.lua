@@ -270,7 +270,10 @@ script.on_event(defines.events.on_research_reversed, function(event)
   allies.sync_vehicle_recipes(event.research.force)
   allies.sync_barracks(event.research.force)
 end)
-script.on_event(defines.events.on_space_platform_changed_state, ships.on_platform_state)
+script.on_event(defines.events.on_space_platform_changed_state, function(event)
+  ships.on_platform_state(event)
+  slotbar.on_platform_state(event)
+end)
 local died_filter = {}
 for _, n in pairs(power.DIED_NAMES) do died_filter[#died_filter + 1] = {filter = "name", name = n} end
 died_filter[#died_filter + 1] = {filter = "type", type = "space-platform-hub"}
