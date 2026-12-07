@@ -115,7 +115,7 @@ local config = {
   FIRE_TICKS = 60,
   START_DISTANCE = 30,
   -- Länge der Mündungsspur je Schuss (Felder ab Turm, combat trace).
-  TRACE_REACH = 6,
+  TRACE_REACH = 6, TRACE_REACH_ENEMY = 14,
   -- Gatling: Anteil der Kugeln, die auf ein Geschuetz/einen Hangar zielen (Rest: irgendein Gebaeude),
   -- Streuung um den Zielpunkt (Felder), zusaetzliche Startentfernung fuer zeitversetzte Ankunft (Dauerfeuer).
   MILITARY_CHANCE = 0.4,

@@ -61,10 +61,11 @@ local function sprite_of(name)
   return "entity/" .. name
 end
 
--- Auto-Feuer je Geschützart (User 2026-12-06: „Auto-Feuer muss im Kampflinien-Menü an- und abschaltbar sein“):
--- gleicher Schalter wie Rechtsklick in der Gefechtsleiste (combat.toggle_auto).
+-- Auto-Linien je Geschützart (User 2026-12-07: „gemeint war nur, ob die Kampflinien am Anfang vom Kampf gezeichnet
+-- werden, nicht die ganze Automatik“): aus = diese Art bekommt keine automatische Linie (g.auto_lanes), feuert aber
+-- weiter selbst. Die Automatik schaltet weiter der Rechtsklick auf die Waffe in der Gefechtsleiste.
 local function auto_button(b, own, name)
-  local on = combat.group(own, name).auto ~= false
+  local on = combat.group(own, name).auto_lanes ~= false
   b.style = on and "slot_sized_button_green" or "slot_sized_button_red"
   b.tooltip = {"", prototypes.entity[name].localised_name, "\n", {on and "nomad-hive.lw-auto-on" or "nomad-hive.lw-auto-off"}}
 end
@@ -248,9 +249,9 @@ function win.on_click(event)
     for _, k in pairs(kinds_of(own)) do
       if tags.nh == "lw_auto_all" or k.name == tags.kind then
         local g = combat.group(own, k.name)
-        if tags.nh == "lw_auto" then combat.toggle_auto(own, k.name)
-        elseif tags.on then g.auto = nil
-        else g.auto = false end
+        if tags.nh == "lw_auto" then g.auto_lanes = g.auto_lanes == false and nil or false
+        elseif tags.on then g.auto_lanes = nil
+        else g.auto_lanes = false end
         if grid and grid[k.name] then auto_button(grid[k.name], own, k.name) end
       end
     end

@@ -528,11 +528,19 @@ local function trace(f, shooter, turret, kind)
   -- Nur ein kurzer Mündungsstreifen (User 2026-12-07, Screenshot: „was sind all diese Linien, sieht schlimm aus“):
   -- früher bis START_DISTANCE hinter den Schiffsrand – mit schrägen Schusslinien liefen sie quer über den Bildschirm.
   -- Das echte Geschoss fliegt ohnehin sichtbar.
-  local reach = config.TRACE_REACH or 6
+  -- Gegner (Hive, Fraktionen, Zivile): längerer Streifen und Mündungsblitz, damit man beim Zielen auf ihr Schiff
+  -- sieht, dass es zurückschießt (User 2026-12-07: „ich sehe die feindlichen Schiffe nicht schießen“).
+  local hostile = config.is_ai(shooter.force)
+  local reach = hostile and (config.TRACE_REACH_ENEMY or 14) or (config.TRACE_REACH or 6)
+  if hostile then
+    rendering.draw_light{sprite = "utility/light_medium", target = tp, surface = surface, color = t.color,
+      scale = 1.2, intensity = 1, time_to_live = math.max(6, t.ttl)}
+  end
   for _ = 1, t.lines or 1 do
     local j = math.random(-10, 10) / 10
     local to = {tp.x + v.x * reach - v.y * j, tp.y + v.y * reach + v.x * j}
-    rendering.draw_line{color = t.color, width = t.width, from = tp, to = to, surface = surface, time_to_live = t.ttl}
+    rendering.draw_line{color = t.color, width = hostile and t.width * 1.5 or t.width, from = tp, to = to,
+      surface = surface, time_to_live = hostile and t.ttl * 2 or t.ttl}
   end
   -- Raketen und Granaten fliegen sichtbar vom Turm weg Richtung Gegner (nur Grafik, kein Schaden).
   local fx = FX[kind]
@@ -983,7 +991,8 @@ local function ai_lanes(f, shooter, target, list, guns)
       local n = t.name
       if not seen[n] then
         seen[n] = true
-        if hive or (combat.group(shooter, n).auto ~= false and not lanes.has_manual(shooter, target, n)) then
+        local g = combat.group(shooter, n)
+        if hive or (g.auto ~= false and g.auto_lanes ~= false and not lanes.has_manual(shooter, target, n)) then
           want[n] = SPRAY_KIND[kind_of(t)] and "broadside" or "focus"
         end
       end
