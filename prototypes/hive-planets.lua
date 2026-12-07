@@ -137,10 +137,14 @@ end
 -- Mission erzeugt und danach wieder gelöscht (scripts/hive-sites.lua); dazwischen ist der Platz leer.
 local SLOT_PLANETS = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"}
 local SLOT_POS = {{0.9, 0.018}, {1.5, -0.016}, {2.1, 0.03}}  -- {Abstand +, Winkel +} je Platz
+-- Vulkanus hat keine eigene Beschriftungsrichtung, sein Name steht rechts daneben – dort lagen Platz 1 und 3 (User
+-- 2026-12-07: „Vulkanus 1 und 3 verdecken immer noch den Namen“). Daher als Spalte genau über dem Planeten
+-- (1,8 / 3,4 / 5,0 Einheiten nach oben, umgerechnet in Abstand/Winkel).
+local SLOT_POS_OF = {vulcanus = {{1.505, -0.0147}, {2.906, -0.0247}, {4.349, -0.0328}}}
 for _, near_name in pairs(SLOT_PLANETS) do
   local near = data.raw.planet[near_name]
   if near then
-    for n, pos in ipairs(SLOT_POS) do
+    for n, pos in ipairs(SLOT_POS_OF[near_name] or SLOT_POS) do
       local name = "nh-hive-" .. near_name .. "-" .. n
       local planet = table.deepcopy(near)
       planet.name = name
