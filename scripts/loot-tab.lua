@@ -465,7 +465,7 @@ function tab.on_click(event)
   if not (el and el.valid and el.tags and el.tags.nh) then return false end
   local nh = el.tags.nh
   if nh ~= "lt_toggle" and nh ~= "lt_close" and nh ~= "lt_delete" and nh ~= "lt_item"
-    and nh ~= "lt_confirm_yes" and nh ~= "lt_confirm_no" then return false end
+    and nh ~= "lt_confirm_yes" and nh ~= "lt_confirm_no" and nh ~= "lt_putback" then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
   if nh == "lt_confirm_no" then
@@ -473,10 +473,11 @@ function tab.on_click(event)
     return true
   end
   if nh == "lt_confirm_yes" then
+    local key = el.tags.key  -- der Knopf verschwindet mit dem Dialog
     local f = player.gui.screen[CONFIRM]
     if f and f.children[1].nh_lt_noask and f.children[1].nh_lt_noask.state then pstate(player).no_confirm = true end
     close_confirm(player)
-    delete_kind(player, el.tags.key)
+    delete_kind(player, key)
     return true
   end
   if nh == "lt_putback" then
