@@ -9,6 +9,7 @@ local battlebar = require("scripts.battle-bar")
 local movers = require("scripts.movers")
 local mortar = require("scripts.mortar")
 local shields = require("scripts.shields")
+local sr = require("scripts.ship-repair")
 local shipstatus = require("scripts.ship-status")
 local threat = require("scripts.threat")
 local sites = require("scripts.hive-sites")
@@ -844,6 +845,12 @@ remote.add_interface("nomad-hive", {
   -- Schildzustand einer Plattform (fuer Tests).
   shield_status = function(platform) return shields.status(platform) end,
   shield_gens = function(platform) return shields.generator_list(platform) end,  -- Test: Generatoren einzeln
+  -- Test: Reparaturknopf (scripts/ship-repair.lua): run = false → Plan und Kosten, sonst reparieren
+  ship_repair = function(platform, run)
+    if run then return sr.run(platform) end
+    local plan = sr.plan(platform)
+    return {n = plan.n, hp = math.floor(plan.hp), costs = sr.costs(plan), in_fight = combat.in_fight(platform)}
+  end,
   -- Test: Schwimmfundament unter `platform` am Landeplatz `origin` auf `ground` auslegen
   thud_pave = function(platform, ground, origin) return thudland.pave(platform, ground, origin) end,
 

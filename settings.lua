@@ -85,6 +85,9 @@ data:extend{
     minimum_value = 0.25, maximum_value = 100, order = "ce7"},
   flag("ground-salvage", "m3"),  -- zerstörte Hive-Gebäude am Boden hinterlassen Bergungskisten (scripts/salvage.lua)
   flag("loot-tab", "m4"),  -- Beute ins endlose Beute-Lager statt in den Hub (scripts/loot-tab.lua)
+  flag("ship-repair", "m5"),  -- Reparaturknopf in der Hub-Leiste (scripts/ship-repair.lua)
+  {type = "int-setting", name = "nh-repair-cost", setting_type = "runtime-global", default_value = 100,
+    minimum_value = 0, maximum_value = 300, order = "cm6"},
   {type = "double-setting", name = "nh-grace-hours", setting_type = "runtime-global", default_value = 0,
     minimum_value = 0, maximum_value = 24, order = "d-c"},
   {type = "double-setting", name = "nh-loot", setting_type = "runtime-global", default_value = 1,

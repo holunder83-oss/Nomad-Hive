@@ -5,6 +5,7 @@
 local prof = require("scripts.prof")
 local config = require("scripts.config")
 local rebuild_supply = require("scripts.rebuild-supply")
+local shiprepair = require("scripts.ship-repair")
 local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
 local shields = require("scripts.shields")
@@ -42,6 +43,7 @@ function combat.in_fight(platform)
   end
   return false
 end
+shiprepair.in_fight = combat.in_fight
 lanes.enemies_of = function(platform)
   local out = {}
   for _, f in pairs(fights()) do
@@ -1510,6 +1512,7 @@ function combat.rebuild_ghost(s)
     recipe = s.recipe})
   if ok and ghost then
     count("rebuild-ghost")
+    shiprepair.mark(s.surface.platform, ghost)  -- Reparaturknopf (scripts/ship-repair.lua)
     rebuild_supply.watch(s.surface.platform)  -- Teile aus Spielerinventar/Logistiknetz in den Hub (scripts/rebuild-supply.lua)
   end
 end

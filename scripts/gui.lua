@@ -11,6 +11,7 @@ local prof = require("scripts.prof")
 local grounddrop = require("scripts.ground-drop")
 local battlebar = require("scripts.battle-bar")
 local trader = require("scripts.trader")
+local shiprepair = require("scripts.ship-repair")
 
 local gui = {}
 
@@ -128,6 +129,7 @@ function gui.build(player)
   end
   battlebar.add_tpl_button(col, player, platform)
   grounddrop.add_button(col, player, platform)
+  shiprepair.add_button(col, player, platform, fighting)  -- Reparaturknopf (scripts/ship-repair.lua)
   -- Händler am selben Ort (User, 2026-12-04: „eigener Knopf wie Satelliten und Schild“)
   local tp = trader.platform()
   if tp and tp.space_location and platform.space_location and tp.space_location.name == platform.space_location.name
@@ -233,6 +235,14 @@ function gui.on_click(event)
   if tags.nh == "trade" or tags.nh == "trader_buy" or tags.nh == "trader_close" or tags.nh == "trader_dismiss"
     or tags.nh == "trader_intel" then
     if player then trader.on_click(event, player) end
+    return
+  end
+  if tags.nh == "ship_repair" then
+    local own = platform_by_index(tags.platform)
+    if player and own then
+      shiprepair.run(own, player)
+      gui.build(player)
+    end
     return
   end
   if tags.nh == "sat_control" then

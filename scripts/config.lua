@@ -663,6 +663,8 @@ local config = {
       ["empty-barrel"] = true, ["barrel"] = true, ["rail"] = true}},
   -- Sammel-Reparatur (scripts/mass-repair.lua): Gebäude zugleich je Forschungsstufe, Lebenspunkte je Sekunde
   MASS_REPAIR = {count = {3, 6, 12}, heal = 60},
+  -- Reparaturknopf (scripts/ship-repair.lua): Sofort-Zuschlag auf alle Kosten, ein Reparaturset je pack_hp Lebenspunkte
+  SHIP_REPAIR = {surcharge = 0.25, pack = "repair-pack", pack_hp = 300},
   HIVE_TROOPS = {own = 0.2, top_band = 0.8},
   SWARM = {after = 10, warn = {60, 10, 1}, call_delay = {30, 60}, units = 30, ring = {20, 40}, duration = 25,
     evac_wait = 12},
