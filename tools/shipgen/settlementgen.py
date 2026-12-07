@@ -33,7 +33,7 @@ NORTH, EAST = 0, 4
 
 # Größe: Radius, Hauptstraßen, Seitengassen je Hauptstraße, Platz-Radius, Annahmestellen, Verteidigungsplätze
 SPEC = {
-    "dorf": dict(R=(22, 28), mains=(3, 4), sides=(1, 2), plaza=4, depots=1, defense=(5, 7), count=12,
+    "dorf": dict(R=(24, 30), mains=(3, 4), sides=(2, 3), plaza=4, depots=1, defense=(5, 7), count=12,
                  de="Dorf", en="Village"),
     "stadt": dict(R=(38, 46), mains=(4, 5), sides=(2, 4), plaza=6, depots=2, defense=(9, 12), count=10,
                   de="Stadt", en="Town"),
@@ -145,13 +145,16 @@ def build_one(rng, size):
     # Rathaus am Platz (Nordseite), Markt gegenüber, Laternen im Kreis
     hw, hh = SIZES["hall"]
     hall = False
-    for du in (0, -2, 2, -4, 4):
-        if g.put("nh-town-hall-civil", du - hw // 2, -P - hh - 1, margin=0):
+    spots = []
+    for du in (0, -2, 2, -4, 4, -6, 6):
+        spots += [(du - hw // 2, -P - hh - 1), (du - hw // 2, P + 2), (-P - hw - 1, du - hh // 2), (P + 2, du - hh // 2)]
+    for (u, v) in sorted(spots, key=lambda c: abs(c[0] + hw / 2) + abs(c[1] + hh / 2)):
+        if g.put("nh-town-hall-civil", u, v, margin=0):
             hall = True
             break
-    g.occ.pop((0, 0), None)
-    for c in list(disk(1)):
-        g.occ.pop(c, None)
+    for du in range(-1, 2):  # 3x3 für den Markt freiräumen
+        for dv in range(-1, 2):
+            g.occ.pop((du, dv), None)
     g.put("market", -1, -1)
     for c in [(u, v) for (u, v) in plaza]:
         g.occ[c] = -1
@@ -218,8 +221,8 @@ def build_one(rng, size):
                 order = rng.choices([["house", "hut"], ["hut"], ["apartment", "house", "hut"],
                                      ["warehouse", "house", "hut"]], [6, 3, 1 if size != "dorf" else 0, 1])[0]
             else:
-                if rng.random() < 0.3:
-                    continue  # außen Lücken: Gärten, Felder
+                if size != "dorf" and rng.random() < 0.3:
+                    continue  # außen Lücken: Gärten, Felder (Dörfer bleiben dicht)
                 order = rng.choices([["hut"], ["house", "hut"], ["warehouse", "hut"]], [6, 2, 1])[0]
             dirs = [(1, 0), (-1, 0), (0, 1), (0, -1)]
             rng.shuffle(dirs)
@@ -246,6 +249,19 @@ def build_one(rng, size):
                         break
                 if done:
                     break
+
+    # Hinterhöfe: freie Flächen zwischen den Straßen auffüllen (Hütten und Häuser, innen auch Wohnblocks)
+    fill = {"dorf": 14, "stadt": 30, "grossstadt": 60}[size]
+    tries = 0
+    while fill > 0 and tries < fill * 40:
+        tries += 1
+        a = rng.random() * 2 * math.pi
+        d = rng.uniform(P + 3, R_in - 3)
+        kind = rng.choice(["hut", "hut", "house"] if d > R * 0.5 or size == "dorf" else ["house", "apartment", "hut"])
+        w, h = SIZES[kind]
+        if g.put(f"nh-town-{kind}-civil", round(math.cos(a) * d - w / 2), round(math.sin(a) * d - h / 2), margin=0):
+            count[kind] += 1
+            fill -= 1
 
     # Wachtürme: beidseits jedes Tors an einer Hauptstraße, direkt hinter der Mauer
     for pts in mains:

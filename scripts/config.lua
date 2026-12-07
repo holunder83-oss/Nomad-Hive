@@ -472,6 +472,9 @@ local config = {
     reward = {leicht = 0.5, mittel = 0.8, schwer = 1.2, boss = 2.5},
     keep = {leicht = 0.6, mittel = 0.85, schwer = 1, boss = 1}},  -- Anteil Geschütze (× Stufen-Wert)
 
+  -- Siedlungen (scripts/towns.lua, docs/plan-siedlungen.md): Anteil der Missionen, die eine besetzte Stadt sind
+  -- (Hive-Missionen bzw. Fraktions-Missionen), Ruf fürs Befreien.
+  TOWN = {chance = 0.2, faction_chance = 0.25, rep = 10},
   -- Zwischenfälle in Missionen (scripts/mission-events.lua, User 2026-12-07: „Missionen sollen spannend sein“).
   -- count: {ab Missions-Stufe, Anzahl}; weights/from_tier je Art; Zeiten in Minuten (Zeitraffer gilt).
   MISSION_EVENTS = {
@@ -500,6 +503,7 @@ local config = {
     bunker = {{name = "nh-hive-core", count = 20}, {name = "low-density-structure", count = 20}},
     startrampe = {{name = "low-density-structure", count = 40}, {name = "rocket-fuel", count = 40}},
     gefaengnis = {{name = "nh-hive-data", count = 20}, {name = "nh-hive-core", count = 10}},
+    stadt = {{name = "nh-hive-core", count = 15}, {name = "nh-ship-salvage", count = 8}, {name = "nh-ally-soldier", count = 6}},
   },
 
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,

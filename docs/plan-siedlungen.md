@@ -17,7 +17,9 @@ entweder zerstören, verteidigen oder auch ‚stelle xy/h her‘ …“
    (Dorf 12 / Stadt 10 / Großstadt 6: Platz, schlingernde Hauptstraßen, Gassen, Ring; Häuser innen dicht und hoch,
    außen locker; Stadtmauer kurz vor dem Rand mit Toren nur an den Hauptstraßen, Gassen enden davor, Wachtürme an den
    Toren; Verteidigungsplätze `defense` an den Toren, hinter der Mauer und am Platz; Kacheln r = Straße, c = Platz).
-2. **Siedlung auf einem Platz bauen + Mission „zerstören“** (Hive-besetzt oder Fraktion): Häuser mit Bewohner-Endung,
+2. **Siedlung auf einem Platz bauen + Mission „zerstören“** (gebaut 2026-12-07: scripts/towns.lua, Missions-Arten
+   "stadt" = Entwurf mission-stadt und "erm-<rasse>-stadt", config.TOWN chance/faction_chance/rep, Rathaus-Tresor per
+   obj.offset, towns.liberate in missions finish, Tipps nh-tips-towns, Locale town.cfg) (Hive-besetzt oder Fraktion): Häuser mit Bewohner-Endung,
    Straßen als Kacheln, Verteidigung je Bewohner auf den `defense`-Plätzen (Hive: Kasernen/Geschütze, Fraktion:
    ERM-Gebäude), Wachen in den Gassen. Phasen: Orbit, Wachtürme, Rathaus einnehmen (Tresor), Rest zerstören.
    Befreit (Hive-besetzt) → wird Zivil-Siedlung mit Markt.

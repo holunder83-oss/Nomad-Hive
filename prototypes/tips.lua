@@ -28,6 +28,7 @@ local tips = {
   {"missions", "j", any(research("planet-discovery-vulcanus"), research("planet-discovery-fulgora"), after(150)),
     "item/nh-hive-data", 1},
   {"outposts", "j2", any(research("space-platform"), after(60)), "item/nh-hive-data", 1},
+  {"towns", "j3", any(research("space-platform"), after(90)), "entity/nh-town-hall-civil", 1},
   {"landing", "k", any(research("thud-orbital-ascent"), after(150)), "item/nh-hive-core", 1},
   {"ground-bases", "l", any(research("thud-orbital-ascent"), after(180)), "entity/nh-barracks", 1},
   {"troops", "m", research("nh-ally-barracks"), "item/nh-ally-barracks", 1},

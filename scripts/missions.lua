@@ -24,6 +24,8 @@ local factions = require("scripts.faction-ships")
 local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
 local mevents = require("scripts.mission-events")
+local towns = require("scripts.towns")
+local reputation = require("scripts.reputation")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -161,6 +163,15 @@ missions.TYPES = {
     {{k = "seize", label = "cells", vault = {{"nh-ally-soldier", 12}, {"nh-hive-data", 15}, {"nh-hive-gatling", 1}}}},
     {{k = "hold", minutes = 3}, loot = {{"nh-ally-soldier", 6}, {"nh-hive-core", 6}}},
     {{k = "base"}},
+  },
+  -- Von der Hive besetzte Stadt (Siedlungen, scripts/towns.lua): Wachtürme, Rathaus einnehmen, Besatzer vertreiben;
+  -- danach wird die Stadt befreit (Häuser zivil, Markt).
+  stadt = {
+    icon = "item/nh-ally-soldier", town = true,
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "kill", label = "town-towers", names = {"nh-town-tower-hive"}}, loot = {{"nh-hive-core", 4}}},
+    {{k = "seize", label = "townhall", offset = {0, -3}, vault = {{"nh-hive-data", 20}, {"nh-ship-salvage", 4}, {"nh-hive-gatling", 1}}}},
+    {{k = "base", label = "town"}, loot = {{"nh-ally-soldier", 4}}},
   },
   bunker = {
     icon = "item/stone-wall",
@@ -592,7 +603,7 @@ function missions.start(parent, site, kind)
       if obj.k == "seize" then
         site.mission.state[idx] = site.mission.state[idx] or {}
         site.mission.state[idx][i] = site.mission.state[idx][i] or {}
-        place_vault(parent, site, obj, site.mission.state[idx][i])
+        place_vault(parent, site, obj, site.mission.state[idx][i], obj.offset)
       end
     end
   end
@@ -693,6 +704,13 @@ local function finish(parent, site)
     end
   end
   mevents.close(site, more)  -- offene Zwischenfälle abschließen (Fluchtschiff entkommt, Blitz nur am Ende)
+  if site.town_owner and site.town_owner ~= "civil" then  -- Siedlung befreit: Häuser zivil, Markt, Ruf
+    local n = towns.liberate(site)
+    tell({"nomad-hive.town-liberated", title(site), n}, "utility/research_completed")
+    for _, f in pairs(game.forces) do
+      if ships.is_target_force(f) and f.is_space_location_unlocked(location(parent)) then reputation.add(f, config.TOWN.rep) end
+    end
+  end
   if not more and m.type ~= "kolonie" then
     -- Fraktions-Missionen: keine Hive-Grundbeute, nur die der Fraktion (def.loot) und die Bonus-Gebäude
     if not site.foe then

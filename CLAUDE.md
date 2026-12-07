@@ -59,7 +59,11 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   tools/gfx/houses.py → graphics/town/ + prototypes/town-sprites.lua, prototypes/town.lua (nh-town-<art>-<bewohner>),
   tools/shipgen/settlementgen.py (role "settlement", Feld settlement = dorf/stadt/grossstadt, defense-Plätze,
   Kacheln r/c, Stadtmauer mit Toren an Hauptstraßen). Die Mod baut sie noch nicht (Stufe 2, füllt dann die
-  defense-Plätze je Bewohner; Tore der Fraktionen → nh-faction-gate-<rasse>).
+  defense-Plätze je Bewohner; Tore der Fraktionen → nh-faction-gate-<rasse>). Stufe 2 gebaut: scripts/towns.lua
+  (towns.build über def.town in hive-sites build_base, Größe nach Missions-Stufe 0–2/3–5/6–8, Straßen/Platz als
+  Kacheln auch über Wasser, Markt unzerstörbar bis befreit), Missionen "stadt" (config.SHIPS["mission-stadt"],
+  20 % der Hive-Missionen) und "erm-<rasse>-stadt" (25 % der Fraktions-Missionen; erm race_of kennt "-stadt"),
+  am Ende towns.liberate (Häuser → nh-civil, Ruf +TOWN.rep). Remote open_mission("stadt"|"erm-zerg-stadt", stufe, planet).
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
 - Meldungen immer über `config.tell(target, msg, opts)` (Stufe aus Schlüssel, Einstellung nh-messages).

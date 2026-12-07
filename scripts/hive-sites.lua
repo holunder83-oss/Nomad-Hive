@@ -14,6 +14,7 @@ local growth = require("scripts.hive-growth")
 local travel = require("scripts.hive-travel")
 local missions = require("scripts.missions")
 local mevents = require("scripts.mission-events")
+local towns = require("scripts.towns")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local allies = require("scripts.allies")
@@ -205,6 +206,14 @@ local function build_base(parent, site)
     local range = config.BASE_DISTANCE[role]
     local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
     at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
+  end
+  if def.town then
+    -- Siedlung (scripts/towns.lua): Hive-besetzt ("hive") oder von einer Rasse ("race")
+    local owner = def.town == "race" and site.foe_race or def.town
+    if towns.build(surface, site, at, sites.lay_base, owner) then
+      site.base_kind = kind
+      return
+    end
   end
   if site.foe_race then
     -- Fraktions-Mission (ERM): Lager der Rasse statt Hive-Basis (keine Kasernen, Labore, Fahrzeuge, Wachstum).
@@ -537,7 +546,8 @@ local function migrate()
   for parent, site in pairs(data()) do
     -- Vor den Kolonien gab es feste Hives überall: wer stand, gilt als gegründet.
     if site.base_built and site.founded == nil then site.founded = true end
-    if site.surface and site.surface.valid and site.base_built and not site.growth and not site.destroyed then
+    if site.surface and site.surface.valid and site.base_built and not site.growth and not site.destroyed
+      and not site.town_owner then  -- Siedlungen wachsen nicht
       growth.init(site.surface, site, (def_of(parent).tier_bonus or 0))
     end
   end
@@ -1169,11 +1179,20 @@ function sites.open_at(m, tier, chain, kind)
     data()[m] = nil
   end
   -- Fraktions-Mission (ERM): per Befehl gewünscht oder zufällig (Hive und jede Rasse gleich oft, factions.roll)
+  local town_want
   if not kind and not storage.nh_base_role then
     local want = storage.nh_mission_want
     if want and erm.is_kind(want) then kind = want elseif not want then kind = factions.roll() end
+    -- Siedlungen (scripts/towns.lua): manche Missionen sind besetzte Städte
+    if not want and kind and config.SHIPS[kind .. "-stadt"] and math.random() < config.TOWN.faction_chance then
+      kind = kind .. "-stadt"
+    elseif not want and not kind and math.random() < config.TOWN.chance then
+      town_want = true
+      storage.nh_mission_want = "stadt"
+    end
   end
   local site = found(m, nil, "mission", tier, kind and erm.is_kind(kind) and kind or nil)
+  if town_want then storage.nh_mission_want = nil end
   if not site then return end
   site.chain = chain
   -- Funde abseits der Basis (scripts/finds.lua über control.lua, Bauplan Stufe 4)
@@ -1578,7 +1597,7 @@ function sites.debug_finish_phase(parent)
   for _, obj in ipairs(missions.TYPES[m.type][m.phase] or {}) do
     if obj.k == "base" and site.surface and site.surface.valid then
       for _, e in pairs(site.surface.find_entities_filtered{force = site.foe or config.FORCE}) do
-        if e.valid and e.type ~= "unit" then e.destroy() end
+        if e.valid and e.type ~= "unit" and not e.name:find("^nh%-town") and e.name ~= "market" then e.destroy() end  -- Häuser bleiben (Befreiung)
       end
     end
   end

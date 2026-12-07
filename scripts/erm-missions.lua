@@ -65,7 +65,8 @@ menace.factions_active = function()
 end
 
 local function kind_of(race) return "erm-" .. race end
-local function race_of(kind) return type(kind) == "string" and kind:match("^erm%-(.+)$") or nil end
+-- "erm-zerg" und Städte "erm-zerg-stadt" (scripts/towns.lua): Rasse ohne Endung
+local function race_of(kind) return type(kind) == "string" and (kind:match("^erm%-(.+)%-stadt$") or kind:match("^erm%-(.+)$")) or nil end
 
 function erm.is_kind(kind)
   local r = race_of(kind)
@@ -503,6 +504,18 @@ if active("redarmy") then
   }
   erm.SHIPS["erm-redarmy"] = {class = "base", role = "erm", mission = "erm-redarmy", foe = "redarmy",
     loot = {{ORGAN, 40}}}
+end
+-- Besetzte Städte der Rassen (Siedlungen, scripts/towns.lua): Wachtürme, Rathaus, Verteidigung, dann befreit
+for race, r in pairs(erm.RACES) do
+  if active(race) then
+    local kind = "erm-" .. race .. "-stadt"
+    erm.TYPES[kind] = {icon = "item/" .. r.loot, foe = race, town = true,
+      {{k = "kill", label = "town-towers", names = {"nh-town-tower-" .. race}}, loot = {{r.loot, 10}}},
+      {{k = "seize", label = "townhall", offset = {0, -3}, vault = {{B, 2}, {r.loot, 15}, {"nh-ship-salvage", 4}}}},
+      {{k = "base", label = "town"}},
+    }
+    erm.SHIPS[kind] = {class = "base", role = "erm", mission = kind, foe = race, town = "race", loot = {{B, 2}, {r.loot, 30}}}
+  end
 end
 for name, def in pairs(erm.SHIPS) do config.SHIPS[name] = def end
 
