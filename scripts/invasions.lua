@@ -871,7 +871,7 @@ function inv.start(force, t)
   -- "class:<klasse>" oder Liste erlaubt (Befehl /c … invade …): auf einen echten Entwurf auflösen.
   t.kind = config.resolve(t.kind) or t.kind
   -- eigenes Landungsschiff gleicher Größe (Generator specialgen.py: landing-2 … landing-4)
-  local size = ({scout = 2, corvette = 2, frigate = 3, destroyer = 4, cruiser = 4})[(config.SHIPS[t.kind] or {}).class or ""]
+  local size = ({scout = 2, corvette = 2, frigate = 3, destroyer = 4, cruiser = 4, battleship = 4, dreadnought = 4})[(config.SHIPS[t.kind] or {}).class or ""]
   local own = size and config.resolve("class:landing-" .. size)
   if own then t.kind = own end
   local def = config.SHIPS[t.kind]

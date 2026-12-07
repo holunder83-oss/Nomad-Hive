@@ -160,9 +160,10 @@ def brood(rng):
     return g, "Brut"
 
 
-KINDS = {"village": (village, 6, "Dorf", "Village"), "crash": (crash, 6, "Absturzstelle", "Crash site"),
-         "camp": (camp, 6, "Lager", "Camp"), "smuggler": (smuggler, 4, "Schmuggler-Versteck", "Smuggler hideout"),
-         "brood": (brood, 4, "Hive-Brutstätte", "Hive brood site")}
+# Anzahl je Art verdoppelt (2026-12-07, User: „gibt es alles in genügender Menge?“)
+KINDS = {"village": (village, 12, "Dorf", "Village"), "crash": (crash, 12, "Absturzstelle", "Crash site"),
+         "camp": (camp, 12, "Lager", "Camp"), "smuggler": (smuggler, 8, "Schmuggler-Versteck", "Smuggler hideout"),
+         "brood": (brood, 8, "Hive-Brutstätte", "Hive brood site")}
 
 
 def build(seed):

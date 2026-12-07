@@ -23,6 +23,7 @@ local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
 local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
+local mevents = require("scripts.mission-events")
 
 local missions = {}
 missions.sites = nil  -- von hive-sites gesetzt (lay_base, location, Rückruf ohne Kreis-require)
@@ -135,11 +136,30 @@ missions.TYPES = {
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:destroyer"}}},
     {{k = "camps", n = 2}},
     {{k = "hold", minutes = 3}, {k = "base"}},
-    {{k = "orbit", label = "flagship", ships = {"class:cruiser"}, delay = 2},
+    {{k = "orbit", label = "flagship", ships = {"class:dreadnought"}, delay = 2},  -- größte erlaubte Klasse
       loot = {{"nh-hive-core", 10}, {"nh-hive-data", 20}}}},
   kolonie = {
     icon = "item/nh-hive-core",
     {{k = "orbit", ships = {"@station"}}},
+    {{k = "base"}},
+  },
+  -- Neu 2026-12-07 (User: „Missionen sollen spannend sein“). Startrampe: Silos mit Countdown (`countdown` Minuten
+  -- ab Phasenbeginn, sonst startet `launch` in den Orbit, scripts/mission-events.lua).
+  startrampe = {
+    icon = "item/rocket-silo",
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "kill", label = "silos", names = {"rocket-silo"}, countdown = 12, launch = {"class:destroyer", "class:frigate"}},
+      {k = "camps", n = 1}, loot = {{"rocket-fuel", 40}, {"nh-hive-core", 4}}},
+    {{k = "seize", label = "launchcodes", vault = {{"nh-hive-data", 25}, {"nh-hive-rocket", 1}, {"nh-hive-railgun", 1}}}},
+    {{k = "base"}},
+  },
+  -- Gefangenenlager: Wachen ausschalten, Zellen öffnen (befreite Soldaten), Rückeroberung abwehren
+  gefaengnis = {
+    icon = "item/nh-ally-soldier",
+    {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"class:corvette"}, delay = 3}},
+    {{k = "kill", label = "guards", names = {"nh-barracks", "radar"}}, loot = {{"nh-hive-core", 6}}},
+    {{k = "seize", label = "cells", vault = {{"nh-ally-soldier", 12}, {"nh-hive-data", 15}, {"nh-hive-gatling", 1}}}},
+    {{k = "hold", minutes = 3}, loot = {{"nh-ally-soldier", 6}, {"nh-hive-core", 6}}},
     {{k = "base"}},
   },
   bunker = {
@@ -188,8 +208,8 @@ missions.title = title
 --   Schiff im Orbit → gelandeter T.H.U.D-Hub → Figur am Boden → sonst wartet sie im Orbit (scripts/loot-fly.lua).
 -- Stufen-Werte einer Mission (config.MISSION.scale, Zeile Stufe + 1); nil bei Missionen aus älteren Versionen
 -- (ohne Stufe → wie bisher, volle Stärke und Belohnung).
-local CLASSES = {"scout", "corvette", "frigate", "destroyer", "cruiser"}
-local CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5}
+local CLASSES = config.CLASSES
+local CLASS_INDEX = config.CLASS_INDEX
 function missions.scale(site)
   local tier = site and site.tier
   if not tier then return nil end
@@ -377,7 +397,9 @@ local function build_camps(parent, site, n)
   local look = config.LOOK[parent] or missions.sites.planet_of(parent)
   local pool = {}
   for name, def in pairs(config.SHIPS) do
-    if def.class == "base" and def.role == "colony" and (not def.planet or def.planet == look) then pool[#pool + 1] = name end
+    -- kleine Basen: Kolonien und leichte Außenposten (Generator 2026-12-07)
+    if def.class == "base" and (def.role == "colony" or (def.role == "outpost" and def.outpost == "leicht"))
+      and (not def.planet or def.planet == look) then pool[#pool + 1] = name end
   end
   table.sort(pool)
   site.mission.camps = site.mission.camps or {}
@@ -408,10 +430,11 @@ local function build_camps(parent, site, n)
 end
 
 -- Hive-Tresor in die Basis stellen (Inhalt = vault des Ziels), auf der Karte markieren.
-local function place_vault(parent, site, obj, o)
+-- `offset` ({dx, dy}, sonst unter der Mitte), `style` "prison" = Gefangenen-Tresor (Zwischenfall, eigene Texte).
+local function place_vault(parent, site, obj, o, offset, style)
   local s = site.surface
   if not (s and s.valid and site.base_at) then return end
-  local at = {site.base_at.x, site.base_at.y + 7}
+  local at = {site.base_at.x + (offset and offset[1] or 0), site.base_at.y + (offset and offset[2] or 7)}
   local pos = s.find_non_colliding_position("nh-hive-vault", at, 30, 1)
   local v = pos and s.create_entity{name = "nh-hive-vault", position = pos, force = config.FORCE}
   if not v then return end
@@ -428,8 +451,9 @@ local function place_vault(parent, site, obj, o)
   o.vault, o.have = v, 0
   for _, f in pairs(forces()) do
     if f.is_space_location_unlocked(location(parent)) then
-      local ok, tag = pcall(f.add_chart_tag, s, {position = v.position, icon = {type = "item", name = "nh-hive-gatling"},
-        text = "Hive-Tresor"})
+      local ok, tag = pcall(f.add_chart_tag, s, {position = v.position,
+        icon = {type = "item", name = style == "prison" and "nh-ally-soldier" or "nh-hive-gatling"},
+        text = style == "prison" and "Gefangene" or "Hive-Tresor"})
       if ok then o.tag = tag end
     end
   end
@@ -447,8 +471,9 @@ local function vault_label(o, text, color)
 end
 
 -- Einnehmen: eigene Leute nah dran, keine Hive-Verteidiger in der Nähe.
-local function seize_step(site, o)
+local function seize_step(site, o, style)
   local v = o.vault
+  local L = style == "prison" and "nomad-hive.prison-label-" or "nomad-hive.vault-label-"
   if not (v and v.valid) then return true end
   local left = math.max(0, SEIZE.seconds * 60 - (o.have or 0))
   local s, p = v.surface, v.position
@@ -462,28 +487,30 @@ local function seize_step(site, o)
   o.contested = nil
   o.idle = not mine
   if not mine then
-    vault_label(o, {"nomad-hive.vault-label-idle", math.ceil(left / 60), SEIZE.near}, {r = 0.85, g = 0.85, b = 0.85})
+    vault_label(o, {L .. "idle", math.ceil(left / 60), SEIZE.near}, {r = 0.85, g = 0.85, b = 0.85})
     return false
   end
   local foes = s.count_entities_filtered{position = p, radius = SEIZE.clear, force = foe(site),
     type = {"unit", "ammo-turret", "electric-turret", "fluid-turret", "car", "spider-vehicle"}, limit = 1}
   if foes > 0 then
     o.contested = true
-    vault_label(o, {"nomad-hive.vault-label-contested", math.ceil(left / 60)}, {r = 1, g = 0.35, b = 0.3})
+    vault_label(o, {L .. "contested", math.ceil(left / 60)}, {r = 1, g = 0.35, b = 0.3})
     return false
   end
   o.have = (o.have or 0) + 300
   left = math.max(0, SEIZE.seconds * 60 - o.have)
   if o.have < SEIZE.seconds * 60 then
-    vault_label(o, {"nomad-hive.vault-label-taking", math.ceil(left / 60)}, {r = 1, g = 0.85, b = 0.3})
+    vault_label(o, {L .. "taking", math.ceil(left / 60)}, {r = 1, g = 0.85, b = 0.3})
     return false
   end
   vault_label(o, nil)
   v.force = mine
   v.destructible = true
   v.minable_flag = false
-  config.tell(mine, {"nomad-hive.mission-vault-taken", string.format("[gps=%d,%d,%s]", p.x, p.y, s.name)})
-  mine.play_sound{path = "utility/research_completed"}
+  if style ~= "prison" then  -- Gefangene: eigene Meldung (scripts/mission-events.lua)
+    config.tell(mine, {"nomad-hive.mission-vault-taken", string.format("[gps=%d,%d,%s]", p.x, p.y, s.name)})
+    mine.play_sound{path = "utility/research_completed"}
+  end
   if o.tag and o.tag.valid then o.tag.destroy() end
   return true
 end
@@ -514,6 +541,7 @@ local function begin_phase(parent, site)
       o.have = o.have or 0
     end
   end
+  mevents.on_phase(parent, site, m.phase)  -- Zwischenfälle und Countdowns dieser Phase
 end
 
 -- Mission starten (nach dem Gründen des Orts). def.mission = Art.
@@ -569,6 +597,7 @@ function missions.start(parent, site, kind)
     end
   end
   thin_defences(site)
+  mevents.roll(parent, site)  -- Zwischenfälle (Verstärkung, Fluchtschiff, Selbstzerstörung, Gefangene, Blitzangriff)
   begin_phase(parent, site)
 end
 
@@ -663,12 +692,13 @@ local function finish(parent, site)
       more = false  -- kein freier Platz mehr: Kette endet hier mit voller Belohnung
     end
   end
+  mevents.close(site, more)  -- offene Zwischenfälle abschließen (Fluchtschiff entkommt, Blitz nur am Ende)
   if not more and m.type ~= "kolonie" then
     -- Fraktions-Missionen: keine Hive-Grundbeute, nur die der Fraktion (def.loot) und die Bonus-Gebäude
     if not site.foe then
       for _, it in pairs(chain_loot(site, config.MISSION.loot)) do list[#list + 1] = it end
     end
-    for _, it in pairs(chain_loot(site, def.loot or {})) do list[#list + 1] = it end
+    for _, it in pairs(chain_loot(site, config.mission_loot(def))) do list[#list + 1] = it end
     for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
     local op = missions.TYPES[m.type].outpost
     if op then
@@ -699,6 +729,7 @@ local function finish(parent, site)
     end
     -- Bezahlung des Auftraggebers (Zivil-Auftrag / erster Auftrag, scripts/civil.lua)
     for _, it in pairs(site.extra_loot or (chain and chain.extra_loot) or {}) do list[#list + 1] = it end
+    mevents.on_finish(site, list)  -- Blitzangriff: Zusatzbeute
     deliver(parent, site, list)
     tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
   elseif m.type == "kolonie" then
@@ -765,6 +796,8 @@ function missions.tick(parent, site)
   local m = site.mission
   if not m or m.done then return end
   local phases = missions.TYPES[m.type]
+  mevents.tick(parent, site)
+  if m.done then return end
   -- Ziele aller Phasen prüfen (Boden zählt auch vorher), die aktuelle entscheidet.
   for idx, phase in ipairs(phases) do
     m.state[idx] = m.state[idx] or {}
@@ -799,7 +832,7 @@ function missions.status(site)
   local phases = missions.TYPES[m.type]
   local out = {type = m.type, icon = phases.icon, phase = m.phase, count = #phases, done = m.done, started = m.started,
     phases = {}, bonus = m.type ~= "kolonie" and missions.bonus(site) or {}, chain = site.chain,
-    aborted = m.aborted, outpost = phases.outpost}
+    aborted = m.aborted, outpost = phases.outpost, events = mevents.status(site)}
   for idx, phase in ipairs(phases) do
     local st = m.state[idx] or {}
     local p = {key = m.type .. "-" .. idx, state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),
@@ -817,6 +850,8 @@ function missions.status(site)
         e.total = o.total or m.kill_totals[obj.label or i] or 0
         e.left = o.left or e.total
         e.names = obj.names
+        e.countdown = mevents.countdown(o)
+        e.launched = o.launched
       elseif obj.k == "camps" then
         e.total = o.total or #(m.camps or {})
         e.alive = o.alive or e.total
@@ -828,6 +863,7 @@ function missions.status(site)
         e.need = SEIZE.seconds * 60
         e.contested = o.contested
         e.idle = o.idle
+        e.lost = o.lost  -- Selbstzerstörung (Zwischenfall): Tresor gesprengt
         e.vault = obj.vault
         -- Eingenommen und noch etwas drin → Knopf „Beute in den Hub“
         local v = o.vault
@@ -843,5 +879,13 @@ end
 
 -- Abgeschlossene Missionen (neueste zuerst).
 function missions.log() return storage.nh_mission_log or {} end
+
+-- Für scripts/mission-events.lua
+missions.ship_kind = ship_kind
+missions.place_vault = place_vault
+missions.seize_step = seize_step
+missions.tell = tell
+missions.SEIZE = SEIZE
+mevents.M = missions
 
 return missions

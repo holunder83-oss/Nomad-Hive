@@ -77,7 +77,12 @@ local config = {
   -- Je Stufe eine Liste: das erste, was es gibt, zählt. "class:<klasse>" = zufälliger Generator-Entwurf dieser
   -- Klasse (scripts/ship-designs.lua), sonst die festen Platzhalter.
   TIERS = {{"class:scout", "scout"}, {"class:corvette", "raider"}, {"class:frigate", "breaker"},
-    {"class:destroyer", "warship"}, {"class:cruiser", "warship"}},
+    {"class:destroyer", "warship"}, {"class:cruiser", "warship"},
+    -- Late Game (User 2026-12-07: „late game sollen die Schiffe größer sein“): Schlachtschiff und Dreadnought
+    {"class:battleship", "class:cruiser", "warship"}, {"class:dreadnought", "class:battleship", "class:cruiser", "warship"}},
+  -- Klassen der Generator-Schiffe, klein → groß (Index = Stufe in TIERS)
+  CLASSES = {"scout", "corvette", "frigate", "destroyer", "cruiser", "battleship", "dreadnought"},
+  CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5, battleship = 6, dreadnought = 7},
   TIER_STEP_EVERY = 4,
   TRIGGERS = {
     -- klein, 5 min
@@ -249,6 +254,12 @@ local config = {
   -- Qualität bei Fraktions-Gebäuden (hive-ships.build): Chance je Geschütz/Nest = base + per_tier × Stufe (0–8),
   -- Qualität dann wie bei Hive-Waffen (config.hive_weapon_quality) – auf Stufe 8 etwa jedes dritte.
   FACTION_QUALITY = {base = 0.04, per_tier = 0.035},
+  -- Zusätzliche ERM-Stufe der Gebäude großer Fraktions-Schiffe (mehr Leben; Kampftest 2026-12-07)
+  FACTION_SHIP_LEVEL = {frigate = 2, destroyer = 2, cruiser = 1, battleship = 3, dreadnought = 2},
+  -- Hive-Schiffe (User 2026-12-07): jedes Gebäude auf einer Hive-Plattform mit `chance` in Qualität; Schiffsklasse bis
+  -- `low_until` (Späher–Zerstörer) nur `low`, darüber gleich wahrscheinlich jede aus `high`.
+  HIVE_SHIP_QUALITY = {chance = 0.1, low_until = 4, low = {"uncommon", "rare"},
+    high = {"uncommon", "rare", "epic", "legendary"}},
   ATTACK_RADIUS = 100,
 
   -- Bewegung im All (Felder pro Tick, Halteabstand vor dem Ziel, Suchradius).
@@ -455,9 +466,41 @@ local config = {
 
   OUTPOST = {boss_every = 10,
     tier_add = {leicht = -1, mittel = 0, schwer = 1, boss = 1},
+    -- Basen: eigene Außenposten-Basen des Generators (role "outpost", Feld outpost = Schwierigkeit); fehlen sie,
+    -- diese Rollen als Rückfall
     base_role = {leicht = "colony", mittel = "colony", schwer = "mission", boss = "mission"},
     reward = {leicht = 0.5, mittel = 0.8, schwer = 1.2, boss = 2.5},
     keep = {leicht = 0.6, mittel = 0.85, schwer = 1, boss = 1}},  -- Anteil Geschütze (× Stufen-Wert)
+
+  -- Zwischenfälle in Missionen (scripts/mission-events.lua, User 2026-12-07: „Missionen sollen spannend sein“).
+  -- count: {ab Missions-Stufe, Anzahl}; weights/from_tier je Art; Zeiten in Minuten (Zeitraffer gilt).
+  MISSION_EVENTS = {
+    count = {{0, 1}, {4, 2}},
+    weights = {reinforce = 30, escape = 25, fuse = 20, prisoners = 20, blitz = 25},
+    from_tier = {reinforce = 1, escape = 2, fuse = 2, prisoners = 0, blitz = 0},
+    reinforce = {minutes = {6, 9}, ships = {"class:destroyer", "class:frigate"}},
+    escape = {minutes = {3, 5}, ships = {"class:corvette", "class:scout"}, weapon = 0.5,
+      loot = {{"nh-hive-data", 20}, {"nh-hive-core", 8}, {"nh-ship-salvage", 4}}},
+    fuse = {minutes = {7, 10}},
+    prisoners = {soldiers = {4, 8}, data = 10},
+    blitz = {minutes_per_phase = 7, factor = 0.5, extra = {{"nh-ship-salvage", 6}}},
+  },
+  -- Eigene Beute je Missions-Art (User 2026-12-07: Beute getrennt vom Generator), zusätzlich zu MISSION.loot.
+  -- Missions-Arten ohne Eintrag nehmen weiter `loot` des Entwurfs (Fraktions-Basen).
+  MISSION_TYPE_LOOT = {
+    werft = {{name = "low-density-structure", count = 50}, {name = "processing-unit", count = 30}},
+    artillerie = {{name = "explosives", count = 150}, {name = "artillery-shell", count = 10}},
+    labor = {{name = "nh-hive-data", count = 40}, {name = "processing-unit", count = 20}},
+    depot = {{name = "engine-unit", count = 60}, {name = "steel-plate", count = 300}},
+    brut = {{name = "nh-hive-core", count = 30}},
+    schild = {{name = "battery", count = 150}, {name = "accumulator", count = 20}},
+    kraftwerk = {{name = "uranium-fuel-cell", count = 20}, {name = "steel-plate", count = 200}},
+    schmelze = {{name = "steel-plate", count = 400}, {name = "copper-plate", count = 400}},
+    horchposten = {{name = "nh-hive-data", count = 30}, {name = "radar", count = 10}},
+    bunker = {{name = "nh-hive-core", count = 20}, {name = "low-density-structure", count = 20}},
+    startrampe = {{name = "low-density-structure", count = 40}, {name = "rocket-fuel", count = 40}},
+    gefaengnis = {{name = "nh-hive-data", count = 20}, {name = "nh-hive-core", count = 10}},
+  },
 
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
     -- Ketten über mehrere Planeten (User, 2026-12-03): Länge {Abschnitte, Gewicht} ab Stufe min_tier; Endbelohnung
@@ -471,7 +514,7 @@ local config = {
     -- Geschütze, die stehen bleiben, Faktor auf Hive-Beute, Bonus-Gebäude (Arten, Stück, beste Qualität).
     scale = {
       planet_add = {nauvis = 0, vulcanus = 0, gleba = 0, fulgora = 1, aquilo = 1},
-      class_cap = {"scout", "scout", "corvette", "corvette", "frigate", "frigate", "destroyer", "cruiser", "cruiser"},
+      class_cap = {"scout", "scout", "corvette", "corvette", "frigate", "frigate", "destroyer", "cruiser", "battleship"},
       keep_turrets = {0.25, 0.35, 0.5, 0.6, 0.75, 0.9, 1, 1, 1},
       reward = {0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5},
       bonus_kinds = {{1, 1}, {1, 1}, {1, 2}, {1, 2}, {1, 3}, {2, 3}, {2, 3}, {2, 3}, {3, 3}},
@@ -499,11 +542,11 @@ local config = {
   STATION_LOOT = {{name = "nh-hive-core", count = 8}},  -- Wachstation besiegt
   -- Abstand der Hive-Basis vom Startpunkt (0, 0) der Oberfläche (User: „Scouten nützt nichts, alles spawnt am
   -- Spawnpoint“): zufällige Richtung, Felder je Rolle. Gefunden wird sie per Erkundung, Radar oder Satellit.
-  BASE_DISTANCE = {colony = {200, 500}, mission = {250, 600}, mother = {450, 900}},
+  BASE_DISTANCE = {colony = {200, 500}, mission = {250, 600}, outpost = {220, 550}, mother = {450, 900}},
   BASE_LOOT = {{name = "nh-hive-core", count = 15}, {name = "nh-hive-data", count = 25}},  -- Basis zerstört
   -- Hive-Kerne je besiegtem Angriffsschiff nach Klasse (zusätzlich zur Beute des Entwurfs; die Generator-Entwürfe
   -- haben selbst keine Kerne). Nicht für Stationen und Missions-Schiffe – die haben eigene Beute.
-  CLASS_LOOT = {scout = 2, corvette = 4, frigate = 7, destroyer = 11, cruiser = 16},
+  CLASS_LOOT = {scout = 2, corvette = 4, frigate = 7, destroyer = 11, cruiser = 16, battleship = 24, dreadnought = 34},
   -- Hive-Waffen als Fund (User, 2026-12-04): Gewichte für Zufallsfunde (Boss-/schwere Außenposten, Kreuzer-Wracks)
   HIVE_WEAPONS = {{"nh-hive-gatling", 10}, {"nh-hive-laser", 8}, {"nh-hive-rocket", 8}, {"nh-hive-flamer", 7},
     {"nh-hive-mortar", 6}, {"nh-hive-tesla", 5}, {"nh-hive-railgun", 4}, {"nh-hive-shield", 4}},
@@ -530,6 +573,10 @@ local config = {
     -- Wrack nur, wenn beim Sieg noch mehr als dieser Anteil der Gebäude steht (User 2026-12-05: „wenn noch mehr als
     -- 50 % aller Gebäude stehen, kann es ein Wrack geben“) – gezielt den Hub knacken lohnt sich
     min_standing = 0.5,
+    -- Beute-Kisten (User 2026-12-07: „Kisten sollen, wenn sie den Kampf überstehen, guten Loot haben, den man mit der
+    -- Wrack-Funktion bergen kann“): jede stehende Kiste mit `chance` gefüllt, `rolls` Würfe aus dem Beute-Pool
+    -- (Qualität nach Fortschritt), höchstens `max` Kisten je Wrack; Stückzahl sonstiger Ware = Anteil `stack` eines Stapels.
+    chests = {chance = 0.6, rolls = {1, 2}, max = 8, stack = {0.2, 0.5}},
     -- Chance nach Zustand (User 2026-12-05: „prozentbasiert“): knapp über min_standing `chance`, ganz heil
     -- `chance_max`, dazwischen linear (config.wreck_chance)
     chance_max = 0.8},
@@ -577,8 +624,14 @@ local config = {
   -- Flottenkämpfe (scripts/fleet.lua, User 2026-12-05): Größe {Schiffe, Gewicht}; ab Klasse heavy_class (4 =
   -- Zerstörer) heavy_extra mehr, Boss/Missionen extra; Begleiter bis escort_below Klassen kleiner; Abstand zwischen den
   -- Schiffen gap (Felder, eher groß), mindestens min_gap.
-  FLEET = {size = {{1, 40}, {2, 25}, {3, 17}, {4, 11}, {5, 7}}, heavy_class = 4, heavy_extra = {0, 2},
-    boss_extra = {2, 4}, mission_extra = {0, 2}, escort_below = 2, gap = {10, 70}, min_gap = 6},
+  -- 2026-12-07 (User: „1 großes Schiff, das Kompanie hat von 2–4 kleineren; im Late Game große Schiffe miteinander“):
+  -- Flaggschiff + `escorts` Begleiter {Anzahl, Gewicht}, je 1 bis escort_below Klassen kleiner, Klassen gemischt (jede
+  -- erst einmal, dann wieder von vorn). Späher fliegen allein. Ab Klasse late_class (6 = Schlachtschiff) zusätzlich
+  -- `late_partners` große Schiffe (Klasse late_below kleiner bis gleich groß). Boss/Missionen/schwer: extra Begleiter,
+  -- insgesamt höchstens `max` Schiffe.
+  FLEET = {escorts = {{0, 25}, {2, 35}, {3, 25}, {4, 15}}, escort_below = 3,
+    late_class = 6, late_partners = {{1, 45}, {2, 40}, {3, 15}}, late_below = 2,
+    heavy_extra = {0, 1}, boss_extra = {1, 2}, mission_extra = {0, 1}, max = 7, gap = {10, 70}, min_gap = 6},
   -- Raumstationen (scripts/fleet.lua spawn_station, User 2026-12-06): statt der Wachstation über Müttern (groß),
   -- Kolonien (klein/mittel) und Missionen ab Stufe mission_from (klein, ab mission_medium mittel).
   STATION = {mother = {"large"}, colony = {"small", "medium"}, mission_from = 5, mission = {"small"},
@@ -920,6 +973,23 @@ function config.hive_weapon_quality(tier, bonus)
     if r <= 0 then return q[1] end
   end
   return "normal"
+end
+
+-- Beute der Missions-Art eines Basis-Entwurfs (MISSION_TYPE_LOOT, sonst `loot` des Entwurfs).
+function config.mission_loot(def)
+  if not def then return {} end
+  return def.mission and config.MISSION_TYPE_LOOT[def.mission] or def.loot or {}
+end
+
+-- Qualität eines Gebäudes auf einem Hive-Schiff der Klassenstufe `tier` (1–7), sonst nil (= normal).
+function config.hive_ship_quality(tier)
+  local cfg = config.HIVE_SHIP_QUALITY
+  if math.random() >= cfg.chance then return nil end
+  local list = {}
+  for _, q in pairs((tier or 1) <= cfg.low_until and cfg.low or cfg.high) do
+    if prototypes.quality[q] then list[#list + 1] = q end
+  end
+  return list[1] and list[math.random(#list)] or nil
 end
 
 -- Beuteliste: Hive-Waffen ohne Qualität einzeln mit gewürfelter Qualität ({name, count} oder {name =, count =}).

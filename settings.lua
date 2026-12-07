@@ -75,6 +75,7 @@ data:extend{
   flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
   flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
   flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)
+  flag("mission-events", "e4b"),  -- Zwischenfälle in Missionen (scripts/mission-events.lua)
   flag("fleets", "e8"),  -- Gegner kommen als Verband mehrerer Schiffe (scripts/fleet.lua)
   flag("stations", "e9"),
   flag("hive-assimilate", "e9b"),  -- Hive-Truppen zu 80 % aus fremden Einheiten (scripts/hive-troops.lua)  -- Wachstationen mit angebauten Modulen (scripts/fleet.lua station)

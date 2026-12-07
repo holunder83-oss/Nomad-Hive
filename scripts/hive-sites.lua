@@ -13,6 +13,7 @@ local veh = require("scripts.hive-vehicles")
 local growth = require("scripts.hive-growth")
 local travel = require("scripts.hive-travel")
 local missions = require("scripts.missions")
+local mevents = require("scripts.mission-events")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local allies = require("scripts.allies")
@@ -78,13 +79,21 @@ local function generated(parent)
   local look = config.LOOK[parent] or sites.planet_of(parent)
   local hits = {}
   local want = role == "mission" and storage.nh_mission_want or nil  -- Befehl/Test: bestimmte Missions-Art
+  local diff = role == "outpost" and storage.nh_outpost_diff or nil  -- Außenposten: Basis der Schwierigkeit
   for name, def in pairs(config.SHIPS) do
     if def.class == "base" and (def.role or "colony") == role and (not def.planet or def.planet == look)
-      and (not want or def.mission == want) then
+      and (not want or def.mission == want) and (not diff or def.outpost == diff) then
       hits[#hits + 1] = name
     end
   end
   table.sort(hits)
+  -- Ohne eigene Außenposten-Basen (älterer Generator-Stand): wie früher Kolonie- bzw. Missions-Basen
+  if #hits == 0 and role == "outpost" then
+    storage.nh_base_role = config.OUTPOST.base_role[diff or "mittel"]
+    local r = generated(parent)
+    storage.nh_base_role = "outpost"
+    return r
+  end
   if #hits > 0 then return hits[math.random(#hits)] end
 end
 
@@ -353,9 +362,9 @@ local function check_destroyed(parent, site)
     -- Mehrstufige Mission (scripts/missions.lua): Beute und Sperre erst, wenn alle Phasen erledigt sind.
     site.lock_pending = nil
   elseif sites.is_mission(parent) then
-    -- Grundbeute jeder Mission + die eigene der Missions-Art (Generator: def.loot)
+    -- Grundbeute jeder Mission + die eigene der Missions-Art (config.MISSION_TYPE_LOOT)
     local def = site.base_kind and config.SHIPS[site.base_kind]
-    for _, list in pairs{config.MISSION.loot, def and def.loot or {}} do
+    for _, list in pairs{config.MISSION.loot, config.mission_loot(def)} do
       for _, item in pairs(list) do loot[#loot + 1] = item end
     end
     site.free_at = game.tick + config.ticks(config.MISSION.cooldown)
@@ -1354,7 +1363,7 @@ function sites.open_outpost(force, diff, prefer)
   local kind = variants[math.random(#variants)]
   local foe = d ~= "boss" and factions.roll()
   if foe then kind = foe end
-  storage.nh_base_role = cfg.base_role[d]
+  storage.nh_base_role = "outpost"  -- Basis der Schwierigkeit (generated, sonst cfg.base_role)
   storage.nh_lab_kind = d
   storage.nh_outpost_diff = d
   local ok, site = pcall(sites.open_at, m, tier, nil, kind)
@@ -1555,6 +1564,12 @@ function sites.mission_overview()
 end
 
 -- Test: aktuelle Phase einer Mission sofort als erfüllt markieren (Ziele erledigt, Basis gilt bei "base" als zerstört).
+-- Test: Zwischenfall `kind` (reinforce/escape/fuse/prisoners/blitz) zur laufenden Mission auf `parent`.
+function sites.debug_mission_event(parent, kind)
+  local ev, err = mevents.add(parent, data()[parent], kind)
+  return ev and {kind = ev.kind, phase = ev.phase, minutes = ev.minutes} or err
+end
+
 function sites.debug_finish_phase(parent)
   local site = data()[parent]
   local m = site and site.mission

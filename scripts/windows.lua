@@ -208,6 +208,10 @@ local function objective_line(parent, obj, phase_state, st, site_name)
     or (obj.label and (obj.k .. "-" .. obj.label) or obj.k)
   local text = colored(row, {"nomad-hive-mobj." .. key}, done and C_DIM or nil)
   text.style.width = 230
+  if done and obj.lost then  -- Tresor gesprengt (Zwischenfall Selbstzerstörung)
+    colored(row, {"nomad-hive.win-obj-lost"}, C_BAD)
+    return
+  end
   if done then
     colored(row, {"nomad-hive.win-obj-done"}, C_OK)
     if obj.k == "seize" and obj.vault_ready then
@@ -229,6 +233,9 @@ local function objective_line(parent, obj, phase_state, st, site_name)
     local gone = math.max(0, (obj.total or 0) - (obj.left or 0))
     bar(row, gone / total, C_BAD)
     colored(row, {"nomad-hive.win-obj-count", gone, obj.total or 0})
+    -- Countdown (Startrampe): läuft ab → Schiff startet
+    if obj.launched then colored(row, {"nomad-hive.win-obj-launched"}, C_BAD)
+    elseif obj.countdown then colored(row, {"nomad-hive.win-obj-countdown", clock(obj.countdown)}, C_WARN) end
   elseif obj.k == "camps" then
     local total = math.max(1, obj.total or 0)
     local gone = math.max(0, (obj.total or 0) - (obj.alive or 0))
@@ -360,6 +367,32 @@ local function mission_card(parent, player, name, st)
       for _, obj in ipairs(ph.objectives) do objective_line(list, obj, ph.state, st, name) end
     end
   end
+  -- Zwischenfälle (scripts/mission-events.lua): je Zeile Art, Zustand bzw. Uhr
+  if pr.events and #pr.events > 0 and not pr.done then
+    colored(list, {"nomad-hive.win-mev-title"}, C_HEAD, "default-bold")
+    local GOOD = {beaten = true, caught = true, defused = true, freed = true, made = true}
+    local BADS = {arrived = true, fled = true, blown = true, missed = true}
+    for _, ev in pairs(pr.events) do
+      local row = list.add{type = "flow", direction = "horizontal"}
+      row.style.vertical_align = "center"
+      row.style.horizontal_spacing = 8
+      row.style.left_padding = 26
+      local text = colored(row, {"nomad-hive.win-mev-" .. ev.kind, ev.kind == "prisoners" and (ev.count or 0) or (ev.phase or 1)},
+        GOOD[ev.state] and C_DIM or nil)
+      text.tooltip = {"nomad-hive.win-mev-tip-" .. ev.kind}
+      text.style.width = 300
+      if ev.left then
+        colored(row, {"nomad-hive.win-mev-left", clock(ev.left)}, ev.left < 3600 and C_BAD or C_WARN)
+      elseif ev.kind == "prisoners" and ev.state ~= "freed" then
+        bar(row, (ev.have or 0) / math.max(1, ev.need or 1), C_CHARGE)
+        if ev.contested then colored(row, {"nomad-hive.win-obj-contested"}, C_BAD) end
+      elseif ev.state == "waiting" then
+        colored(row, {"nomad-hive.win-mev-waiting", ev.phase or 1}, C_DIM)
+      elseif ev.state ~= "armed" then
+        colored(row, {"nomad-hive.win-mev-" .. ev.state}, GOOD[ev.state] and C_OK or (BADS[ev.state] and C_BAD or C_DIM))
+      end
+    end
+  end
   -- Belohnung und Lage
   local def = st.base_kind and config.SHIPS[st.base_kind]
   local final = {}
@@ -369,7 +402,7 @@ local function mission_card(parent, player, name, st)
     if not (def and def.foe) then  -- Fraktions-Missionen (ERM): keine Hive-Grundbeute
       for _, it in pairs(config.MISSION.loot) do final[#final + 1] = it end
     end
-    for _, it in pairs(def and def.loot or {}) do final[#final + 1] = it end
+    for _, it in pairs(config.mission_loot(def)) do final[#final + 1] = it end
     for _, it in pairs(pr and pr.bonus or {}) do final[#final + 1] = it end
   end
   if pr.outpost and not pr.done then

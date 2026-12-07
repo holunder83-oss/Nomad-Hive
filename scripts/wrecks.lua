@@ -1,7 +1,7 @@
 -- Wracks zum Ausschlachten (User, 2026-12-05: Beute-Vorschlag 4 „tönt supercool“, dann „das Bergen soll Sinn
 -- machen, max 60 Sekunden, bevor das Schiff explodiert, nur 10 % werden ein Wrack“): Ein besiegtes Hive-Schiff wird
 -- mit WRECK.chance zum Wrack und explodiert nach WRECK.seconds. Geschütze und Nester sind aus, manches angeschlagen.
--- Wertvolles ist markiert (Qualität, Hive-Waffen). In der Wrack-Leiste oben „Bergen“ → Ansicht zum Wrack,
+-- Wertvolles ist markiert (Qualität, Hive-Waffen, blau: Beute-Kisten mit Ware aus dem Beute-Pool). In der Wrack-Leiste oben „Bergen“ → Ansicht zum Wrack,
 -- Bergungswerkzeug in der Hand: Gebäude anklicken oder einrahmen. Bergungsdrohnen (WRECK.parallel gleichzeitig,
 -- Dauer nach Größe) zerlegen sie. Ausbeute wie am Boden (scripts/salvage.lua): Inhalt immer, das Gebäude selbst mit
 -- WRECK.keep (weniger, je angeschlagener), sonst ein Teil der Bauteile; Hive-Waffen mit WRECK.hive_weapon.
@@ -12,13 +12,15 @@ local ships = require("scripts.hive-ships")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local salvage = require("scripts.salvage")
+local lootpool = require("scripts.loot-pool")
 
 local wrecks = {}
 
 local TOOL = "nh-salvage-tool"
 local BAR = "nh_wreck_bar"
 local GREEN = {r = 0.35, g = 1, b = 0.45}
-local OFF_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "turret", "unit-spawner"}
+local OFF_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "turret", "unit-spawner",
+  "inserter"}  -- Greifarme aus: sonst verteilen sie die Beute der Kisten
 
 local function all()
   storage.nh_wrecks = storage.nh_wrecks or {}
@@ -121,6 +123,34 @@ function wrecks.start(platform, force, intact)
       end
     end
   end
+  -- Beute-Kisten: was den Kampf überstanden hat, ist gefüllt (Bergen nimmt den Inhalt mit, salvage.yield contents)
+  local cc = c.chests
+  local chests = surface.find_entities_filtered{force = platform.force, type = {"container", "logistic-container"}}
+  local filled, tier = 0, progress.tier(force) or 0
+  for i = #chests, 2, -1 do
+    local j = math.random(i)
+    chests[i], chests[j] = chests[j], chests[i]
+  end
+  for _, e in pairs(chests) do
+    if filled >= cc.max then break end
+    local inv = salvageable(w, e) and e.get_inventory(defines.inventory.chest)
+    if inv and math.random() < cc.chance then
+      for _ = 1, math.random(cc.rolls[1], cc.rolls[2]) do
+        local item = lootpool.pick(force)
+        if item then
+          local n = lootpool.count(item) or math.min(item.stack_size, math.max(1,
+            math.floor(item.stack_size * (cc.stack[1] + math.random() * (cc.stack[2] - cc.stack[1])))))
+          pcall(inv.insert, {name = item.name, count = n, quality = config.hive_weapon_quality(tier)})
+        end
+      end
+      if not inv.is_empty() then
+        filled = filled + 1
+        w.marks[#w.marks + 1] = rendering.draw_circle{color = {r = 0.3, g = 0.85, b = 1}, radius = 0.8, width = 3,
+          target = e, surface = surface, forces = {force}}
+      end
+    end
+  end
+  w.chests = filled
   all()[platform.index] = w
   config.tell(force, {"nomad-hive.wreck-start", name, c.seconds})
   return true

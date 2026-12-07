@@ -301,8 +301,7 @@ def generate(shape, size, seed):
         sg.place_interior(ship, rng, "accumulator", 3, (0, 0), min_d=2)
         sg.place_turrets(ship, rng, "repair-turret", 2, "festung", front_bias=0.0, max_md=6)
         ship.character = sg.place_character(ship, rng, "festung", TIER, True)
-        sg.place_deco(ship, rng, 0.04, ["storage-tank", "steel-chest", "radar", "small-lamp", "constant-combinator",
-                                        "roboport", "beacon"], radar=True)
+        sg.place_deco(ship, rng, 0.04, ["storage-tank", "radar", "roboport", "beacon"], radar=True)  # ohne Kisten (2026-12-07)
         if not sg.place_poles(ship, rng, "substation"):
             sg.FAILS["station-strom"] = sg.FAILS.get("station-strom", 0) + 1
             continue

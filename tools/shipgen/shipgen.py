@@ -93,6 +93,9 @@ ENT = {
     # Hive-Waffen (prototypes/hive-weapons.lua): fuer Spieler nur als Fund, die Hive selbst baut sie in den oberen Stufen
     "nh-hive-gatling": (2, 2, False),
     "nh-hive-laser": (2, 2, True),
+    # Planeten-Gebäude der Basen und Startrampe (2026-12-07, User: „alles thematisiert?“)
+    "rocket-silo": (9, 9, True), "heating-tower": (3, 3, False), "agricultural-tower": (3, 3, True),
+    "lightning-collector": (2, 2, False), "lightning-rod": (1, 1, False), "big-mining-drill": (5, 5, True),
 }
 POLES = {"medium-electric-pole": (3.5, 9.0), "substation": (9.0, 18.0)}  # Versorgung (halbe Kante), Kabel
 # Geschuetze optionaler Mods (Heavy Gun Turret, Scattergun Turret): Groesse aus dem Spiel (headless-Dump 2026-11-29),
@@ -154,9 +157,10 @@ MOD_NAMES = set(MOD_TURRETS) | set(MOD_SUPPORT)
 # Schildgenerator-Stufe je Entwurfs-Stufe (Shield Generators)
 # Schild-Generator-Paare und Akku-Paare je Stufe (2 = Korvette … 5 = Kreuzer)
 SHIELD_PAIRS = {2: 1, 3: 2, 4: 2, 5: 3}
-SHIELD_BATTERIES = {2: 1, 3: 2, 4: 2, 5: 3}
+SHIELD_BATTERIES = {2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 5}
 SHIELD_BY_TIER = {1: "shield-generators-generator", 2: "shield-generators-generator", 3: "shield-generators-generator-advanced",
-                  4: "shield-generators-generator-elite", 5: "shield-generators-generator-ultimate"}
+                  4: "shield-generators-generator-elite", 5: "shield-generators-generator-ultimate",
+                  6: "shield-generators-generator-ultimate", 7: "shield-generators-generator-ultimate"}
 # Reihenfolge beim Setzen: grosse zuerst
 TURRETS = (["railgun-turret", "tesla-turret"] + [n for n, (sz, _) in MOD_TURRETS.items() if sz[0] == 3] +
            ["rocket-turret", "flamethrower-turret", "nh-breaker-mortar", "laser-turret"] +
@@ -192,6 +196,11 @@ CLASSES = {
                       title="Zerstörer", power=("kern", 2, 1)),
     "cruiser":   dict(L=(18, 23), HW=(10, 12), tier=5, fire=1.0, minutes=10, pole="substation", count=32,
                       title="Kreuzer", power=("fusion", 2, 1)),
+    # Late Game (User 2026-12-07: „late game sollen die Schiffe größer sein“): zwei Klassen über dem Kreuzer
+    "battleship": dict(L=(24, 29), HW=(13, 15), tier=6, fire=1.0, minutes=11, pole="substation", count=24,
+                       title="Schlachtschiff", power=("fusion", 3, 2)),
+    "dreadnought": dict(L=(30, 36), HW=(16, 18), tier=7, fire=1.0, minutes=12, pole="substation", count=18,
+                        title="Dreadnought", power=("fusion", 4, 2)),
     # Wachstationen der Missionen (je Mission eine eigene, basegen.MISSIONS), nicht in der Angriffs-Leiter
     "mission":   dict(L=(11, 14), HW=(6, 7), tier=3, fire=0.65, minutes=8, pole="medium-electric-pole", count=0,
                       title="Wachstation", power=("kern", 1, 1)),
@@ -200,14 +209,16 @@ CLASSES = {
                       title="Stationsmodul", power=("kern", 1, 1)),
     # power = (Art, Modul-Paare gewuenscht, mindestens); ohne power: Solar + Akkus
 }
-ENGINES = {"scout": 1, "corvette": 1, "frigate": 1, "destroyer": 2, "cruiser": 2, "mission": 1, "station": 0}  # Triebwerks-Paare
+ENGINES = {"scout": 1, "corvette": 1, "frigate": 1, "destroyer": 2, "cruiser": 2, "battleship": 3, "dreadnought": 3,
+           "mission": 1, "station": 0}  # Triebwerks-Paare
 SHAPES_EN = {"keil": "Wedge", "pfeil": "Arrow", "nadel": "Needle", "hammer": "Hammer", "katamaran": "Catamaran",
              "schwarm": "Swarm", "sichel": "Sickle", "gabel": "Fork", "kreuz": "Cross", "rochen": "Manta",
              "turm": "Tower"}
 ROLES_EN = {"jaeger": "Hunter", "belagerer": "Besieger", "traeger": "Carrier", "festung": "Fortress",
             "laser": "Laser Boat", "railgun": "Railgun Boat"}
 CLASSES_EN = {"scout": "Scout", "corvette": "Corvette", "frigate": "Frigate", "destroyer": "Destroyer",
-              "cruiser": "Cruiser", "mission": "Guard Station", "station": "Station Module"}
+              "cruiser": "Cruiser", "battleship": "Battleship", "dreadnought": "Dreadnought",
+              "mission": "Guard Station", "station": "Station Module"}
 SHAPES = {"keil": "Keil", "pfeil": "Pfeil", "nadel": "Nadel", "hammer": "Hammer", "katamaran": "Katamaran",
           "schwarm": "Schwarm", "sichel": "Sichel", "gabel": "Gabel", "kreuz": "Kreuz", "rochen": "Rochen",
           "turm": "Turm"}
@@ -219,6 +230,8 @@ ROLES_BY_CLASS = {
     "frigate": ["jaeger", "belagerer", "traeger", "festung", "laser"],
     "destroyer": ["jaeger", "belagerer", "traeger", "festung", "laser", "railgun"],
     "cruiser": ["jaeger", "belagerer", "traeger", "festung", "laser", "railgun"],
+    "battleship": ["jaeger", "belagerer", "traeger", "festung", "laser", "railgun"],
+    "dreadnought": ["jaeger", "belagerer", "traeger", "festung", "laser", "railgun"],
 }
 # Mauerstufe: 0 keine, 1 Bug, 2 Bug + Seiten, 3 rundum + doppelt am Bug
 ARMOR = {"jaeger": 1, "belagerer": 1, "traeger": 1, "festung": 3, "laser": 2, "railgun": 1}
@@ -335,7 +348,8 @@ TURRET_DPS = {
     "nh-hive-laser": 30, "railgun-turret": 120, "nh-breaker-mortar": 4,
 }
 # Ziel-Feuerkraft je Klasse (wirksame DPS inkl. Feuerrate CLASSES fire): gleichmäßig ×1,9 je Stufe, Kreuzer wie bisher.
-CLASS_DPS = {"scout": 75, "corvette": 145, "frigate": 275, "destroyer": 520, "cruiser": 980}
+CLASS_DPS = {"scout": 75, "corvette": 145, "frigate": 275, "destroyer": 520, "cruiser": 980, "battleship": 1650,
+             "dreadnought": 2700}
 # Charakter der Rolle: Jäger schießen mehr, Träger kämpfen mit Hangars/Enterern, Festungen mit Mauern und Schilden.
 ROLE_DPS = {"jaeger": 1.25, "belagerer": 0.9, "traeger": 0.65, "festung": 0.85, "laser": 1.0, "railgun": 1.05}
 # Werkzeuge statt Waffen: zählen nicht zum DPS-Budget (Mauerbrecher bricht Mauern, Anzahl aus loadout()).
@@ -466,7 +480,7 @@ def loadout(cls, role, rng):
         w["tesla-turret"] = r(0, t - 3) if t >= 4 else 0
         w["gun-turret"] = max(2, w["gun-turret"] - t)
     elif role == "railgun":
-        w["railgun-turret"] = 1 + (1 if t >= 5 else 0)
+        w["railgun-turret"] = 1 + (1 if t >= 5 else 0) + (t - 5 if t > 5 else 0)
         w["gun-turret"] = max(2, w["gun-turret"] - t)
     return w
 
@@ -1378,12 +1392,13 @@ def ammo_factory(ship, rng, ammo_recipe):
 CLUSTERS = {
     "bruecke":    ([("radar", 0, 0, NORTH), ("small-lamp", 3, 0, NORTH), ("display-panel", 3, 1, NORTH),
                     ("small-lamp", 3, 2, NORTH)], "bug", 1, False),
-    "signal":     ([("small-lamp", 0, 0, NORTH), ("display-panel", 0, 1, NORTH), ("small-lamp", 0, 2, NORTH),
-                    ("steel-chest", 1, 1, NORTH)], "bug", 1, False),
+    "signal":     ([("small-lamp", 0, 0, NORTH), ("display-panel", 0, 1, NORTH), ("small-lamp", 0, 2, NORTH)],
+                   "bug", 1, False),
     "drohnendeck": ([("roboport", 0, 0, NORTH), ("storage-chest", 4, 0, NORTH), ("storage-chest", 4, 1, NORTH),
                      ("passive-provider-chest", 4, 2, NORTH), ("passive-provider-chest", 4, 3, NORTH)], "mitte", 1, False),
-    "munitionslager": ([("steel-chest", i, j, NORTH) for i in range(3) for j in range(2)] +
-                       [("fast-inserter", 1, 2, NORTH), ("steel-chest", 1, 3, NORTH)], "mitte", 1, False),
+    # 2026-12-07 (User: „warum so viele Kisten?“): 3 statt 7 Kisten je Seite – Kisten tragen im Wrack Beute
+    "munitionslager": ([("steel-chest", 0, 0, NORTH), ("steel-chest", 2, 0, NORTH), ("fast-inserter", 1, 0, EAST),
+                        ("fast-inserter", 1, 1, NORTH), ("steel-chest", 1, 2, NORTH)], "mitte", 1, False),
     "waffenschmiede": ([("foundry", 0, 0, NORTH), ("fast-inserter", 5, 2, WEST), ("assembling-machine-3", 6, 1, NORTH)],
                        "mitte", 3, True),
     "railgunwerk": ([("electromagnetic-plant", 0, 0, NORTH), ("fast-inserter", 4, 2, WEST),
@@ -1677,9 +1692,11 @@ def generate(cls, shape, role, seed, theme="vanilla"):
         if t >= 2:
             place_collectors(ship, rng, rng.randint(0, 2))
         ship.character = place_character(ship, rng, role, t, bool(plant))
-        # wenig Deko: die Fabrik ist jetzt echt (Munitionsstraße, Triebwerks-Versorgung)
+        # wenig Deko: die Fabrik ist jetzt echt (Munitionsstraße, Triebwerks-Versorgung). Keine Kisten und Kombinatoren
+        # mehr (User 2026-12-07: „warum so viele Kisten?“ – 1×1-Deko füllte die Fläche mit ~50 leeren Kisten); Kisten
+        # gibt es nur noch in den Gruppen (Munitionslager, Nachschub …), im Wrack tragen sie Beute (scripts/wrecks.lua).
         place_deco(ship, rng, {"festung": 0.05, "traeger": 0.08}.get(role, 0.06) + 0.01 * t,
-                   ["storage-tank", "cargo-bay", "steel-chest", "iron-chest", "requester-chest", "constant-combinator"] +
+                   ["storage-tank", "cargo-bay"] +
                    (["radar", "assembling-machine-3", "assembling-machine-2", "electric-furnace"] if plant else []),
                    radar=bool(plant))
         demand = sum(DRAIN.get(e["name"], 0) for e in ship.ents)
@@ -1709,8 +1726,9 @@ def generate(cls, shape, role, seed, theme="vanilla"):
 # große Turbo – sieht unterschiedlich aus und gibt beim Bergen passendere Teile. Gleiche Größe, nach validate().
 TIER_PARTS = {
     "express-transport-belt": {1: "transport-belt", 2: "fast-transport-belt", 3: "express-transport-belt",
-                               4: "turbo-transport-belt", 5: "turbo-transport-belt"},
-    "fast-inserter": {4: "bulk-inserter", 5: "stack-inserter"},
+                               4: "turbo-transport-belt", 5: "turbo-transport-belt", 6: "turbo-transport-belt",
+                               7: "turbo-transport-belt"},
+    "fast-inserter": {4: "bulk-inserter", 5: "stack-inserter", 6: "stack-inserter", 7: "stack-inserter"},
     "steel-chest": {1: "iron-chest"},
 }
 
@@ -1896,12 +1914,14 @@ def main():
         if cls == "scout":
             shapes.remove("katamaran")
         n, idx, fails = 0, 0, 0
+        # Klassen über dem Kreuzer (2026-12-07) mit eigener Zufallsquelle: alle älteren Entwürfe bleiben gleich
+        rng_cls = master if c["tier"] <= 5 else random.Random(args.seed * 1000 + c["tier"])
         while n < c["count"] and fails < 150:
             role = roles[idx % len(roles)]
             shape = shapes[(idx * 7 + idx // len(roles)) % len(shapes)]
             idx += 1
-            seed = master.randrange(1 << 30)
-            theme = choose_arche(role, c["tier"], master)
+            seed = rng_cls.randrange(1 << 30)
+            theme = choose_arche(role, c["tier"], rng_cls)
             ship, attempts = generate(cls, shape, role, seed, theme)
             if not ship:
                 fails += 1
@@ -1934,6 +1954,37 @@ def main():
         for k in range(24):
             shape = shapes[(i * 5 + 3 + k // 3) % len(shapes)]  # Form wechseln, wenn sie nicht passt
             seed = master.randrange(1 << 30)
+            ship, attempts = generate("mission", shape, role, seed, arche)
+            if ship:
+                break
+        if not ship:
+            report.append(f"FEHLER {key} seed={seed}")
+            continue
+        entry = {"_title_en": f"Guard Station {m['code']}", "_theme": arche, "title": f"Wachstation {m['code']}",
+                 "class": "mission", "tier": 3, "role": role, "shape": shape,
+                 "mission": m["type"], "seed": seed}
+        entry.update(combat_fields("mission", role, ship))
+        entry["tile_rows"] = tile_rows(ship)
+        entry["entities"] = lua_entities(ship)
+        entry["recipes"] = lua_recipes(ship)
+        entry["_groups"] = getattr(ship, "character", [])
+        u0, v0, u1, v1 = bounds(ship.tiles)
+        entry["_stats"] = ship_stats(ship)
+        entry["_size"] = [u1 - u0 + 1, v1 - v0 + 1]
+        entry["_blueprint"] = blueprint_string(key, ship)
+        designs[key] = entry
+        report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
+                      f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1}")
+    # Wachstationen der weiteren Missions-Varianten (2026-12-07): eigener Zufall, ältere Entwürfe bleiben gleich
+    rng_m = random.Random(args.seed * 1000 + 77)
+    for i, m in enumerate(basegen.mission_plan_extra()):
+        key = f"mission-{m['type']}-{m['planet']}-{m['variant']}"
+        t = basegen.MISSION_TYPES[m["type"]]
+        role, arche = t["ship"]
+        ship = None
+        for k in range(24):
+            shape = shapes[(i * 3 + 1 + k // 3) % len(shapes)]
+            seed = rng_m.randrange(1 << 30)
             ship, attempts = generate("mission", shape, role, seed, arche)
             if ship:
                 break
@@ -1989,6 +2040,11 @@ def main():
     fdbases, fdrep = findgen.build(args.seed)
     bases.update(fdbases)
     report += fdrep
+    # Dörfer und Städte (Siedlungen, docs/plan-siedlungen.md), eigener Zufall (settlementgen.py)
+    import settlementgen
+    stbases, strep = settlementgen.build(args.seed)
+    bases.update(stbases)
+    report += strep
     write_lua(os.path.join(MOD, "scripts", "base-designs.lua"), bases, args.seed)
     write_locale({**designs, **bases})
     designs = {**designs, **bases}

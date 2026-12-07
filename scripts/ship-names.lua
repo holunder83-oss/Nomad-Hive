@@ -16,7 +16,7 @@ local SEP = {"'", "'", "-", ""}
 
 -- Titel nach Klasse (Generator-Entwürfe) bzw. nach Art (feste Entwürfe / SW-Testschiffe).
 local CLASS = {scout = "Späher", corvette = "Korvette", frigate = "Fregatte", destroyer = "Zerstörer",
-  cruiser = "Kreuzer", mission = "Wachstation"}
+  cruiser = "Kreuzer", battleship = "Schlachtschiff", dreadnought = "Dreadnought", mission = "Wachstation"}
 local KIND = {scout = "Späher", raider = "Plünderer", breaker = "Mauerbrecher", warship = "Kriegsschiff"}
 
 local function alien()

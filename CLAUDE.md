@@ -32,6 +32,34 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Landedeck; ROLE_ONLY = nie Zufalls-Extra), Felder civil=<art>/trader/bounty/colony_ship/landing_ship; `findgen.py`
   Fund-Anlagen (role find-village/-crash/-camp/-smuggler/-brood); Fraktionen verdoppelt (36 Schiffe je Rasse, 7 Basen
   je Größe). Mod wählt über config.pick_design(feld, wert) bzw. "class:<klasse>", Ersatz bleibt als Rückfall.
+  Seit 2026-12-07 (User: „alles bauen“): basegen.py baut je Mission (Art × Gelände) MISSION_VARIANTS 3 Basen (Schlüssel
+  base-mission-<art>-<planet>[-2|-3], weitere mit Neben-Charakter, eigenem Decknamen und Wachstation mission-…-<n>,
+  eigener Zufall) und Außenposten-Basen role "outpost", Feld outpost = leicht/mittel/schwer/boss (SPEC op-*, 3/3/3/2 je
+  Gelände). Mod: open_outpost setzt nh_base_role "outpost" (generated filtert nach nh_outpost_diff, Rückfall
+  OUTPOST.base_role), Missions-Außenlager (camps) nehmen auch leichte Außenposten.
+  Missions-Beute je Art macht die Mod (User 2026-12-07: „Beute getrennt vom Generator“): config.MISSION_TYPE_LOOT,
+  config.mission_loot(def) (Rückfall def.loot, z. B. Fraktions-Basen); basegen schreibt keine Missions-Beute mehr.
+  Vorschau (preview.py) zeigt auch Fraktions-Missionen (Phasen aus erm-missions.lua, + Orbit-Ziel in Phase 1) und
+  liest die Beute aus config.lua. Protoss-Basen haben immer einen Nexus (kleine hatten nur ein Tor → Phase leer).
+  Überholung 2026-12-07 (User: „alles vollständig, Missionen spannend, Fraktionen stark genug, alles thematisiert“):
+  Zwischenfälle (scripts/mission-events.lua, config.MISSION_EVENTS, Einstellung nh-mission-events, Locale
+  mission-events.cfg): je Hive-/Fraktions-Mission 1 (ab Stufe 4: 2) aus reinforce (Phase zu langsam → Verband),
+  escape (Fluchtschiff mit Beute, Uhr), fuse (Tresor-Selbstzerstörer), prisoners (zweiter Tresor style "prison" mit
+  nh-ally-soldier, freiwillig), blitz (Mission in der Zeit → Zusatzbeute). Kill-Ziele mit countdown/launch
+  (Startrampe). Fenster: Abschnitt „Zwischenfälle“. Remote mission_event(parent, kind). Neue Missions-Arten
+  startrampe (Raketensilos, Countdown 12 min) und gefaengnis (Wachen, Zellen = Soldaten, Rückeroberung halten).
+  Generator: KILL_TARGETS-Prüfung je Missions-Basis (sonst neu würfeln), Pflicht-Gebäude `must`, Planeten-Gebäude
+  PLANET_BUILDINGS (Aquilo Heiztürme, Fulgora Blitzsammler/-ableiter, Gleba Landwirtschaftstürme, Vulkanus große
+  Bohrer) in allen Basen, Funde 12/12/12/8/8. Fraktionen (Kampftest: Fregatten/Kreuzer verloren alle gegen die
+  Referenzflotte, die Hive-Schiffe gewannen): GUN_PAIRS je Stufe, größere Kreuzer, neue Klassen battleship/dreadnought
+  (4/3 je Rasse), Mod: ships.faction_opts (ERM-Stufe + config.FACTION_SHIP_LEVEL, auch für Verbands-Begleiter, die
+  vorher keine Bedrohungs-Stufe bekamen), factions.pick bis Klasse 7. FACTION_SHIP_LEVEL frigate/destroyer +2, cruiser +1,
+  battleship +3, dreadnought +2 (Kampftest danach: Fraktionen gewinnen 5/6 je Klasse gegen die Referenzflotte).
+- **Siedlungen** (Dörfer/Städte, User 2026-12-07): Bauplan `docs/plan-siedlungen.md`. Stufe 1 gebaut: Häuser
+  tools/gfx/houses.py → graphics/town/ + prototypes/town-sprites.lua, prototypes/town.lua (nh-town-<art>-<bewohner>),
+  tools/shipgen/settlementgen.py (role "settlement", Feld settlement = dorf/stadt/grossstadt, defense-Plätze,
+  Kacheln r/c, Stadtmauer mit Toren an Hauptstraßen). Die Mod baut sie noch nicht (Stufe 2, füllt dann die
+  defense-Plätze je Bewohner; Tore der Fraktionen → nh-faction-gate-<rasse>).
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
 - Meldungen immer über `config.tell(target, msg, opts)` (Stufe aus Schlüssel, Einstellung nh-messages).
@@ -235,6 +263,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   beide Seiten (COMBAT_PACE 2). Auto-Zielen per Forschung (braucht die 3 Space-Age-Planetenpakete) oder Einstellung.
 - Ein Geschoss je Turm (Raketen, Kanonen, Laser …), Gatling/Schrot Streufeuer; Stärke je Turm (power_of) und Qualität
   wirken. Animationen wichtig (Spuren, sichtbare Geschosse). Flammenwerfer nur gegen Enterer. Spezialmunition echt.
+- Gebäude-Qualität auf Hive-Schiffen (User 2026-12-07): jedes Gebäude mit 10 % in Qualität (ships.build, nur Hive-Force
+  auf Plattformen, nicht Fraktionen/Basen; config.HIVE_SHIP_QUALITY, config.hive_ship_quality), Klasse 1–4 (Späher bis
+  Zerstörer) nur ungewöhnlich/selten, ab Kreuzer gleich verteilt bis legendär. Wirkt im Kampf (quality_of) und beim Bergen.
 - Hubs: Leben ×5, immer abschießbar; Hive-Hubs nehmen doppelten Schaden (hält 2,5×). Hive-Schiff fällt mit seinem Hub.
   Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
@@ -267,7 +298,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Wracks (scripts/wrecks.lua, 2026-12-05): besiegtes Hive-Schiff (nicht Händler) wird ein Wrack nur, wenn > 50 % der Gebäude stehen (WRECK.min_standing), Chance linear 10 % → 80 % bei ganz heil (config.wreck_chance; Gefechtsleiste „Schiff n % intakt“ + Chance), explodiert
   nach 60 s (User). Raus aus ships.data, Geschütze/Nester disabled_by_script, Wertvolles markiert (gold = Hive-Waffe,
   Qualitäts-Symbol). Wrack-Leiste oben → „Bergen“ → `nh-salvage-tool`; 3 Drohnen parallel. config.WRECK, nh-wrecks,
-  Remote wrecks/wreck_mark/wreck_always.
+  Remote wrecks/wreck_mark/wreck_always. Beute-Kisten (User 2026-12-07: „Kisten sollen guten Loot haben, nicht Deko“): bei
+  wrecks.start bis WRECK.chests.max 8 stehende Kisten mit 60 % gefüllt (Beute-Pool, Qualität nach Fortschritt), blau
+  umrandet, Greifarme im Wrack aus; Generator setzt keine Deko-Kisten/-Kombinatoren mehr, Munitionslager 3 statt 7 Kisten.
 - Bergung (scripts/salvage.lua): zerlegtes Gebäude = es selbst (Chance, Qualität bleibt, nur mit Rezept) oder Teil der
   Rezept-Zutaten in derselben Qualität; Hive-eigene → Bergungsgut. Am Boden (Vorschlag 7): Hive-Gebäude, von Spieler-
   Force zerstört → Bergungskiste `nh-salvage-crate` (60 %), je Stelle nur einmal (Wiederaufbau gibt nichts),
@@ -370,7 +403,12 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   weitere Schiffe per ships.build mit Versatz + Ersatz-Hub `nh-fleet-hub` (simple-entity-with-force, Hub-Bild, 25000 HP),
   verbunden durch durchsichtige Fundament-Felder `nh-fleet-link` (prototypes/fleet.lua; sonst fielen getrennte Teile
   ab). Größe config.FLEET.size (1–5, Gewichte), +heavy (ab Zerstörer)/boss/mission; Begleiter bis 2 Klassen kleiner,
-  Fraktionen über factions.pick; Abstand gap 10–70 (Wurzel → eher groß). Genutzt in threat (Angriffe) und missions
+  Fraktionen über factions.pick; Abstand gap 10–70 (Wurzel → eher groß). Seit 2026-12-07 (User: „1 großes Schiff mit 2–4 kleineren,
+  im Late Game große Schiffe miteinander“): Flaggschiff + FLEET.escorts (0/2/3/4) Begleiter 1–3 Klassen kleiner, Klassen
+  gemischt (fleet.escorts, jede erst einmal); Späher allein; ab late_class 6 dazu 1–3 große Partner (Klasse −2 bis
+  gleich), max 7. Neue Klassen battleship (Stufe 6, ~58×80) und dreadnought (Stufe 7, ~72×93) im Generator (eigene
+  Zufallsquelle, alte Entwürfe unverändert), config.TIERS 7 Stufen, config.CLASSES/CLASS_INDEX. Später Verband kostet
+  beim Erzeugen bis ~1 s (alles in einem Tick). Genutzt in threat (Angriffe) und missions
   (Orbit-Ziele mit label; Wachstation allein). combat: Ersatz-Hub-Schaden wie Hive-Hub → storage.nh_fleet_down;
   fleet_tick: gefallener Hub → Schiff im Umkreis m.r zerlegt, Beute je Schiff (ship_loot), echter Hub wird
   unverwundbar; Sieg erst mit dem letzten (dann nh_hub_down). Gefechtsleiste „Verband n/m“. Einstellung nh-fleets,

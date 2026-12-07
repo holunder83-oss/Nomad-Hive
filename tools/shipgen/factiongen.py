@@ -81,7 +81,10 @@ CLASSES = {
     "corvette":  dict(L=(11, 13), HW=(6, 7), tier=2, fire=0.55, minutes=7, count=8),
     "frigate":   dict(L=(13, 16), HW=(7, 9), tier=3, fire=0.7, minutes=8, count=8),
     "destroyer": dict(L=(16, 19), HW=(9, 10), tier=4, fire=0.85, minutes=9, count=8),
-    "cruiser":   dict(L=(19, 23), HW=(10, 12), tier=5, fire=1.0, minutes=10, count=6),
+    "cruiser":   dict(L=(21, 25), HW=(11, 13), tier=5, fire=1.0, minutes=10, count=6),
+    # Late Game (2026-12-07, Kampftest: Fraktionen fehlten über dem Kreuzer, Verbände blieben klein)
+    "battleship":  dict(L=(25, 29), HW=(13, 15), tier=6, fire=1.0, minutes=11, count=4),
+    "dreadnought": dict(L=(30, 35), HW=(15, 17), tier=7, fire=1.0, minutes=12, count=3),
 }
 
 # Je Fraktion: Rumpfformen, Triebwerke/Mauern, Waffen (Name, Anteil, ab Stufe), Herz je Stufe, Nebengebaeude.
@@ -91,7 +94,8 @@ FACTIONS = {
         shapes=["schwarm", "rochen", "sichel", "kreuz", "gabel"], thrusters=False,
         walls=lambda t: 1 if t >= 3 else 0,  # Mauerstufe (shipgen.reserve_walls): Panzerplatten am Bug ab Fregatte
         guns=[("sunken_colony", 0.65, 1), ("spore_colony", 0.35, 1)],
-        heart={1: [], 2: ["spawning_pool"], 3: ["hatchery"], 4: ["lair"], 5: ["hive"]},
+        heart={1: [], 2: ["spawning_pool"], 3: ["hatchery"], 4: ["lair"], 5: ["hive"], 6: ["hive", "lair"],
+               7: ["hive", "hive", "lair"]},
         support=["spawning_pool", "hydraden", "spire", "chamber", "queen_nest", "defiler_mound", "greater_spire",
                  "ultralisk_cavern"],
         filler="nyduspit",
@@ -103,7 +107,8 @@ FACTIONS = {
         walls=lambda t: 1 if t >= 2 else 0,
         guns=[("cannon", 0.5, 1), ("interceptor-cannon", 0.25, 2), ("acid-cannon", 0.25, 3)],
         extra=[("shield_battery", 2)],  # (Name, ab Stufe): ein Paar
-        heart={1: [], 2: ["gateway"], 3: ["stargate"], 4: ["stargate", "fleet_beacon"], 5: ["nexus", "fleet_beacon"]},
+        heart={1: [], 2: ["gateway"], 3: ["stargate"], 4: ["stargate", "fleet_beacon"], 5: ["nexus", "fleet_beacon"],
+               6: ["nexus", "stargate", "fleet_beacon"], 7: ["nexus", "stargate", "stargate", "fleet_beacon"]},
         support=["forge", "cybernetics_core", "citadel_adun", "robotics_facility", "templar_archive",
                  "arbiter_tribunal", "robotics_support_bay"],
         pylons=True,
@@ -116,7 +121,9 @@ FACTIONS = {
         guns=[("gun-turret", 0.4, 1), ("rocket-turret", 0.3, 1), ("laser-turret", 0.3, 2), ("tesla-turret", 0.15, 3)],
         extra=[("artillery-turret", 4)],
         heart={1: ["assemble-machine"], 2: ["assemble-machine", "electric-furnace"], 3: ["lab", "assemble-machine"],
-               4: ["lab", "electric-furnace", "assemble-machine"], 5: ["lab", "lab", "electric-furnace"]},
+               4: ["lab", "electric-furnace", "assemble-machine"], 5: ["lab", "lab", "electric-furnace"],
+               6: ["lab", "lab", "electric-furnace", "assemble-machine"],
+               7: ["lab", "lab", "lab", "electric-furnace", "assemble-machine"]},
         support=["assemble-machine", "electric-furnace", "lab"],
         loot=[("enemy_erm_redarmy--organ", 15)],
     ),
@@ -125,12 +132,17 @@ FACTIONS = {
 NESTS = {pname(r, b) for r, boxes in BOXES.items() for b in boxes
          if not any(w in b for w in ("colony", "cannon", "battery", "turret"))}
 CLASSES_DE = {"scout": "Späher", "corvette": "Korvette", "frigate": "Fregatte", "destroyer": "Zerstörer",
-              "cruiser": "Kreuzer"}
+              "cruiser": "Kreuzer", "battleship": "Schlachtschiff", "dreadnought": "Dreadnought"}
+
+
+# Geschuetz-Paare je Stufe (2026-12-07, Kampftest gegen dieselbe Referenzflotte: Fregatten und Kreuzer der Fraktionen
+# verloren alle, die Hive-Schiffe gleicher Klasse gewannen) → etwa die Hälfte der Hive-Geschütze der Klasse als Paare.
+GUN_PAIRS = {1: 3, 2: 5, 3: 7, 4: 8, 5: 11, 6: 14, 7: 17}
 
 
 def gun_pairs(t, rng):
-    """Geschuetz-Paare je Stufe (Hive-Schiffe: 2–3 Paare beim Spaeher, ~10 beim Kreuzer)."""
-    return 1 + t + t // 2 + rng.randint(0, 1)
+    """Geschuetz-Paare je Stufe (Hive-Schiffe: Späher ~6, Fregatte ~14, Kreuzer ~22, Dreadnought ~35 Geschütze)."""
+    return GUN_PAIRS[t] + rng.randint(0, 1)
 
 
 def place_guns(ship, rng, name, pairs, guns, front_bias=1.0, max_md=3):
@@ -225,7 +237,7 @@ def generate(race, cls, shape, seed):
             HW = 6
         ship = Ship(make_hull(rng, shape, L, HW))
         if f["thrusters"]:
-            if place_thrusters(ship, rng, 1 if t < 4 else 2) < 1:
+            if place_thrusters(ship, rng, 1 if t < 4 else (2 if t < 6 else 3)) < 1:
                 continue
         walls = f["walls"](t)
         if walls:

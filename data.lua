@@ -20,3 +20,4 @@ require("prototypes.fleet")
 require("prototypes.pod-station")  -- Kapsel-Abwurfstation
 require("prototypes.drop-pod")  -- Bilder der eigenen Landekapsel (scripts/drop-pods.lua)
 require("prototypes.mass-repair")  -- Sammel-Reparatur auf Schiffen (scripts/mass-repair.lua)
+require("prototypes.town")  -- Häuser der Siedlungen (docs/plan-siedlungen.md)

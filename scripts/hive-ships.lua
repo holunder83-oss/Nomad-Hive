@@ -89,12 +89,25 @@ local function erm_quality(name, tier)
   return config.hive_weapon_quality(tier)
 end
 
+-- Bau-Optionen eines Fraktions-Schiffs (nil für andere): Qualitätswurf nach Schiffsstufe (1–7 ≈ Fortschritt 1–8),
+-- ERM-Stufe aus Bedrohung (scripts/menace.lua) + config.FACTION_SHIP_LEVEL je Klasse (große Schiffe zäher).
+function ships.faction_opts(def)
+  if not (def and def.faction) then return nil end
+  local b = {tier = math.min(8, math.floor((def.tier or 1) * 1.6))}
+  local lvl = 1 + menace.erm_levels() + (config.FACTION_SHIP_LEVEL[def.class] or 0)
+  if lvl > 1 then b.level = lvl end
+  return b
+end
+
 -- Aufbau auf eine Flaeche setzen (Hive-Plattform oder Boden einer Hive-Basis), verschoben um `offset`.
 -- `opts` (optional): force (sonst die Hive), level (ERM-Stufe der Fraktions-Gebäude), tier (Qualitätswurf 0–8).
 function ships.build(surface, def, offset, opts)
   config.unpack(def)
   opts = opts or {}
   local force = opts.force or hive()
+  -- Hive-Schiffe (nicht Fraktionen, nicht Basen am Boden): Gebäude mit Zufallsqualität nach Klassenstufe
+  local ship_tier = not def.faction and surface.platform and force.name == config.FORCE
+    and (config.CLASS_INDEX[def.size_class or def.class or ""] or def.tier or 1)
   local ox, oy = offset and offset.x or 0, offset and offset.y or 0
   local tiles, parts = {}, {}
   if def.blueprint then
@@ -141,7 +154,7 @@ function ships.build(surface, def, offset, opts)
           if opts.level then name = erm_level(name, opts.level) end
           if not prototypes.entity[name] and p.alt then name = p.alt end
           parts[#parts + 1] = {name = name, position = {(p.u or 0) + ox, (p.v or 0) + oy}, direction = p.direction,
-            quality = p.quality or erm_quality(name, opts.tier), mod = p.mod and name == p.name}
+            quality = p.quality or erm_quality(name, opts.tier) or (ship_tier and config.hive_ship_quality(ship_tier)), mod = p.mod and name == p.name}
         end
       end
     end
@@ -248,10 +261,7 @@ function ships.spawn(kind, location, target_force, opts)
   platform.apply_starter_pack()
   platform.space_location = location
   platform.paused = true
-  -- Fraktions-Schiffe: manche Geschütze/Nester in Qualität (Schiffsstufe 1–5 ≈ Fortschritt 1–8)
-  local bopts = def.faction and {tier = math.floor(def.tier * 1.6)} or nil
-  -- Bedrohung: höhere ERM-Stufe der Fraktions-Gebäude (scripts/menace.lua)
-  if bopts and menace.erm_levels() > 0 then bopts.level = 1 + menace.erm_levels() end
+  local bopts = ships.faction_opts(def)
   if opts.force then bopts = bopts or {} bopts.force = opts.force end
   ships.build(platform.surface, def, nil, bopts)
   ships.data()[platform.index] = {

@@ -434,7 +434,8 @@ local function admin(command)
   if player and not player.admin then player.print({"nomad-hive.command-admin"}) return nil end
   return player
 end
--- /nh-fleet [klasse] [anzahl]: Verband sofort an den Ort deines Schiffs (Test), z. B. „/nh-fleet destroyer 4“.
+-- /nh-fleet [klasse] [anzahl]: Verband sofort an den Ort deines Schiffs (Test), z. B. „/nh-fleet destroyer 4“; ohne
+-- Anzahl zufällig wie im Spiel.
 commands.add_command("nh-fleet", {"nomad-hive.command-fleet"}, function(command)
   local player = admin(command)
   if not player then return end
@@ -445,7 +446,8 @@ commands.add_command("nh-fleet", {"nomad-hive.command-fleet"}, function(command)
   local kind = config.resolve(cls:find(":") and cls or ("class:" .. cls)) or config.resolve(cls)
   if not kind then player.print({"nomad-hive.command-fleet-bad", cls}) return end
   local p = ships.spawn(kind, platform.space_location.name, player.force)
-  if p then fleet.extend(p, math.max(1, math.min(tonumber(count) or 3, 12))) end
+  -- ohne Anzahl: Zusammensetzung wie im Spiel (fleet.size)
+  if p then fleet.extend(p, math.max(1, math.min(tonumber(count) or fleet.size(kind, {}), 12))) end
 end)
 -- /nh-trader: Händler sofort an den Ort deines Schiffs holen (Test).
 commands.add_command("nh-trader", {"nomad-hive.command-trader"}, function(command)
@@ -585,6 +587,7 @@ remote.add_interface("nomad-hive", {
   abort_mission = function(parent, force) return sites.abort(parent, game.forces[force or "player"]) end,
   wipe_slot = function(parent, force) return sites.wipe(parent, game.forces[force or "player"]) end,
   finish_phase = function(parent) return sites.debug_finish_phase(parent) end,
+  mission_event = function(parent, kind) return sites.debug_mission_event(parent, kind) end,  -- Zwischenfall (Test)
   skip = function() threat.skip() end,
   -- Zeitraffer setzen (Einstellungen darf nur der eigene Mod schreiben).
   unlock_hive = function(force, parent)
@@ -783,7 +786,8 @@ remote.add_interface("nomad-hive", {
       end
     end
     local p = ships.spawn(config.resolve(kind or "class:corvette") or kind, location or "nauvis", force)
-    if p and (n or 3) > 1 then fleet.extend(p, n or 3) end
+    n = n or fleet.size(p and ships.get(p) and ships.get(p).kind or "", {})  -- ohne n wie im Spiel
+    if p and n > 1 then fleet.extend(p, n) end
     return p and p.index
   end,
   -- Raumstation (Test): Größe small|medium|large oder Entwurfsname, an den Ort des Spieler-Schiffs

@@ -51,7 +51,7 @@ function factions.gun(entity)
   return g or nil
 end
 
-local CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5}
+local CLASS_INDEX = config.CLASS_INDEX
 
 -- Entwürfe der Rasse, nach Klasse.
 local by_race
@@ -77,7 +77,7 @@ function factions.pick(race, cap)
   if not erm.active(race) then return nil end
   local r = designs(race)
   if not r then return nil end
-  for i = math.max(1, math.min(5, cap or 5)), 1, -1 do
+  for i = math.max(1, math.min(7, cap or 7)), 1, -1 do  -- seit 2026-12-07 bis Dreadnought
     for cls, idx in pairs(CLASS_INDEX) do
       local l = idx == i and r[cls]
       if l and #l > 0 then return l[math.random(#l)] end

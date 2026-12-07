@@ -1,7 +1,7 @@
 -- Flottenkämpfe (User 2026-12-05): Gegner (Hive und Fraktionen) kommen als Verband – mehrere Schiffe auf EINER
 -- Plattform, verbunden durch durchsichtige Felder (nh-fleet-link; ohne Verbindung zum Hub fielen Teile ab).
--- Das erste Schiff steht am echten Hub, jedes weitere bekommt einen Ersatz-Hub (nh-fleet-hub). Größe normal 1–5,
--- mehr bei schweren Angriffen, Bossen und Missionen. Abstände zufällig, eher groß (Wurzel-Verteilung).
+-- Das erste Schiff (Flaggschiff) steht am echten Hub, jedes weitere bekommt einen Ersatz-Hub (nh-fleet-hub).
+-- Flaggschiff + 2–4 kleinere Begleiter, im Late Game dazu große Partner (config.FLEET). Abstände zufällig, eher groß.
 -- Der Kampf (scripts/combat.lua fleet_tick) zählt jedes Schiff einzeln: fällt ein Hub, ist nur dieses Schiff erledigt
 -- (Beute je Schiff), der Kampf endet mit dem letzten.
 -- entry.fleet = {members = {{kind, at = {x, y}, r, hub (LuaEntity), real = true|nil, down = tick|nil}}}
@@ -12,7 +12,7 @@ local factions = require("scripts.faction-ships")
 
 local fleet = {}
 
-local CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5}
+local CLASS_INDEX = config.CLASS_INDEX
 
 local function weighted(list)
   local total = 0
@@ -25,27 +25,55 @@ local function weighted(list)
   return list[1][1]
 end
 
--- Wie viele Schiffe? opts: heavy (schwerer Angriff), boss, mission.
+local function class_of(kind)
+  local def = config.SHIPS[kind] or {}
+  return CLASS_INDEX[def.size_class or def.class or ""] or 2
+end
+
+-- Wie viele Schiffe insgesamt (mit dem Flaggschiff)? opts: heavy (schwerer Angriff), boss, mission.
+-- User 2026-12-07: Flaggschiff + 2–4 kleinere Begleiter, im Late Game dazu weitere große Schiffe.
 function fleet.size(kind, opts)
   if not config.opt("fleets") then return 1 end
   local c = config.FLEET
-  local n = weighted(c.size)
-  local def = config.SHIPS[kind] or {}
-  if opts.heavy or (CLASS_INDEX[def.size_class or def.class or ""] or 0) >= c.heavy_class then
-    n = n + math.random(c.heavy_extra[1], c.heavy_extra[2])
-  end
-  if opts.boss then n = n + math.random(c.boss_extra[1], c.boss_extra[2]) end
-  if opts.mission then n = n + math.random(c.mission_extra[1], c.mission_extra[2]) end
-  return n
+  local top = class_of(kind)
+  local n = 1
+  if top > 1 then n = n + weighted(c.escorts) end
+  if top >= c.late_class then n = n + weighted(c.late_partners) end
+  if top > 1 and opts.heavy then n = n + math.random(c.heavy_extra[1], c.heavy_extra[2]) end
+  if top > 1 and opts.boss then n = n + math.random(c.boss_extra[1], c.boss_extra[2]) end
+  if top > 1 and opts.mission then n = n + math.random(c.mission_extra[1], c.mission_extra[2]) end
+  return math.min(n, c.max)
 end
 
--- Begleitschiff zum Hauptschiff `kind`: gleiche oder etwas kleinere Klasse, Fraktionen bleiben unter sich.
-local function escort(kind)
-  local def = config.SHIPS[kind] or {}
-  local top = CLASS_INDEX[def.size_class or def.class or ""] or 2
-  local t = math.random(math.max(1, top - config.FLEET.escort_below), top)
+-- Ein Schiff der Klasse t (Fraktionen bleiben unter sich, ihre Leiter endet beim Kreuzer).
+local function ship_of(def, t)
   if def.faction then return factions.pick(def.faction, t) end
   return config.resolve(config.TIERS[t])
+end
+
+-- Begleiter zum Flaggschiff `kind`, `n` Stück: im Late Game zuerst die großen Partner, dann kleinere Begleiter
+-- (1 bis escort_below Klassen kleiner). Die Klassen werden gemischt gezogen, jede erst einmal, dann wieder von vorn
+-- (User: „kommen immer die gleichen Klassen“).
+function fleet.escorts(kind, n)
+  local c = config.FLEET
+  local def = config.SHIPS[kind] or {}
+  local top = class_of(kind)
+  local out = {}
+  local partners = 0
+  if top >= c.late_class then
+    partners = math.min(n, weighted(c.late_partners))
+    for _ = 1, partners do out[#out + 1] = ship_of(def, math.random(top - c.late_below, top)) end
+  end
+  local lo, hi = math.max(1, top - c.escort_below), math.max(1, top - 1)
+  local bag = {}
+  for _ = partners + 1, n do
+    if #bag == 0 then
+      for t = lo, hi do bag[#bag + 1] = t end
+    end
+    local t = table.remove(bag, math.random(#bag))
+    out[#out + 1] = ship_of(def, t)
+  end
+  return out
 end
 
 local function overlaps(placed, at, r)
@@ -84,8 +112,7 @@ function fleet.extend(platform, n)
   local main = config.SHIPS[entry.kind]
   local members = {{kind = entry.kind, at = {x = 0, y = 0}, r = ships.extent(main), hub = platform.hub, real = true}}
   local c = config.FLEET
-  for _ = 2, n do
-    local kind = escort(entry.kind)
+  for _, kind in ipairs(fleet.escorts(entry.kind, n - 1)) do
     local def = kind and config.SHIPS[kind]
     if def then
       local r = ships.extent(def)
@@ -100,8 +127,8 @@ function fleet.extend(platform, n)
         if not overlaps(members, cand, r) then at = cand break end
       end
       if at then
-        local bopts = {force = platform.force}
-        if def.faction then bopts.tier = math.floor((def.tier or 1) * 1.6) end
+        local bopts = ships.faction_opts(def) or {}  -- Fraktion: Qualität und ERM-Stufe wie Einzelschiffe
+        bopts.force = platform.force
         -- Verbindung ZUERST: Fundament ohne Verbindung zum Hub verwirft die Plattform sofort (Schiffe ohne Boden)
         link(surface, anchor.at, at)
         ships.build(surface, def, at, bopts)
