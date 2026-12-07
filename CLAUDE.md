@@ -224,7 +224,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   ammo-shots.lua gibt sie allen Kampf-Geschossen. Zerstörte Spieler-Gebäude im Kampf bekommen einen Geist
   (combat.on_died_rebuild, Spieler-Forces haben create_ghost_on_entity_death aus). Gefechtsleiste: Entern-Knopf je Gegner
   (allies.board, storage.nh_boarders, nach dem Kampf / vor ships.remove zurück in die Kaserne), Einklappen (ps.folded,
-  neuer Gegner klappt auf), Lage-Text bricht um. Kampflinien-Fenster: Scrollen, Auto-Feuer je Art. > 5 Geschützarten in
+  neuer Gegner klappt auf), Lage-Text bricht um. Kampflinien-Fenster: Scrollen, Auto-Linien je Art
+  (g.auto_lanes, User 2026-12-07: nur die Linie zu Kampfbeginn; Auto-Feuer = Rechtsklick in der Gefechtsleiste). > 5 Geschützarten in
   einer Ziehung = Bündel (l.bundle, ein dicker Balken). Hive-Daten ins Beute-Lager (Händler/Entschlüsseln zahlen daraus).
 - 2026-12-06 (User, zweite Runde): ALLE Beute ins Beute-Lager (LOOT_TAB.direct leer, auch Hive-Kerne; Hive-Labor-Pakete und
   Boden-Bergung per loottab.drop direkt, sonst Kiste). Enterkapseln (scripts/pod-window.lua, storage.nh_pods, Hub-Knopf
@@ -300,11 +301,11 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Schiffe: statt Gebäude „Bergungsgut“ `nh-ship-salvage` (lootfly.expanders): je Stück zufällige Ware aus schon
   freigeschalteten Rezepten in zufälliger Qualität.
 - Wracks (scripts/wrecks.lua, 2026-12-05): besiegtes Hive-Schiff (nicht Händler) wird ein Wrack nur, wenn > 50 % der Gebäude stehen (WRECK.min_standing), Chance linear 10 % → 80 % bei ganz heil (config.wreck_chance; Gefechtsleiste „Schiff n % intakt“ + Chance), explodiert
-  nach 60 s (User). Raus aus ships.data, Geschütze/Nester disabled_by_script, Wertvolles markiert (gold = Hive-Waffe,
-  Qualitäts-Symbol). Wrack-Leiste oben → „Bergen“ → `nh-salvage-tool`; 3 Drohnen parallel. config.WRECK, nh-wrecks,
+  nach 60 s (User). Raus aus ships.data, Geschütze/Nester disabled_by_script, nichts markiert (User 2026-12-07:
+  „Loot versteckt“; Qualität zeigt der Alt-Modus). Wrack-Leiste oben → „Bergen“ → `nh-salvage-tool`; 3 Drohnen parallel. config.WRECK, nh-wrecks,
   Remote wrecks/wreck_mark/wreck_always. Beute-Kisten (User 2026-12-07: „Kisten sollen guten Loot haben, nicht Deko“): bei
-  wrecks.start bis WRECK.chests.max 8 stehende Kisten mit 60 % gefüllt (Beute-Pool, Qualität nach Fortschritt), blau
-  umrandet, Greifarme im Wrack aus; Generator setzt keine Deko-Kisten/-Kombinatoren mehr, Munitionslager 3 statt 7 Kisten.
+  wrecks.start bis WRECK.chests.max 8 stehende Kisten mit 60 % gefüllt (Beute-Pool, Qualität nach Fortschritt), ohne
+  Markierung, Greifarme im Wrack aus; Generator setzt keine Deko-Kisten/-Kombinatoren mehr, Munitionslager 3 statt 7 Kisten.
 - Bergung (scripts/salvage.lua): zerlegtes Gebäude = es selbst (Chance, Qualität bleibt, nur mit Rezept) oder Teil der
   Rezept-Zutaten in derselben Qualität; Hive-eigene → Bergungsgut. Am Boden (Vorschlag 7): Hive-Gebäude, von Spieler-
   Force zerstört → Bergungskiste `nh-salvage-crate` (60 %), je Stelle nur einmal (Wiederaufbau gibt nichts),
