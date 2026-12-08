@@ -54,7 +54,7 @@ ARMOR = {"frachter": 0, "linie": 0, "forscher": 0, "berger": 1, "haendler": 2, "
          "landung": 2, "wanderer": 3}
 ARCHE = {"frachter": "sturm", "linie": "sturm", "forscher": "sturm", "berger": "sturm", "haendler": "laser",
          "kopfgeld": ("scharf", "raketen", "kanonen"), "kolonie": "gemischt", "landung": "sturm",
-         "wanderer": ("gemischt", "laser", "railgun")}
+         "wanderer": ("gemischt", "laser", "artillerie")}  # artillerie = Mörser, schwere Kanone, Railgun
 
 # --- Decks (wie shipgen.CLUSTERS: Teile, Lage, ab Stufe, braucht Kraftwerk) ---
 CLUSTERS = {

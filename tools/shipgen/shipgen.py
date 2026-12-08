@@ -872,6 +872,10 @@ def cover_shields(ship, rng, max_extra=20, first="nh-shield-generator"):
     w, h, _ = ENT["nh-shield-generator"]
     r2 = SHIELD_COVER_R ** 2
     R = int(SHIELD_COVER_R) + 1
+    # Riesenschiffe (Wanderer, 2026-12-08): 20 Paare decken den Rumpf nie ab → jeder Versuch scheiterte nach Minuten.
+    # Ab 7000 Feldern wächst die Grenze mit der Fläche; kleinere Schiffe (bis Dreadnought, ~5000) bleiben unverändert.
+    if len(ship.tiles) >= 7000:
+        max_extra = max(max_extra, len(ship.tiles) // 180)
     for _ in range(max_extra):
         left = uncovered_tiles(ship)
         if not left:

@@ -95,8 +95,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Finale (missions add_goal/make_custom), Frist ab Annahme (job.deadline, site.job.due über intel pin.job →
   sites.open_job_at(…, job) → sites.job_pending). Pünktlich Ruf +5, zu spät Bezahlung × 0,5, Ruf −5
   (missions.on_job_done in civil.lua). Fenster: Frist + Sonderziel auf der Einsatz-Karte und im Funk-Fenster.
-- Ideen (User 2026-12-07, noch nicht gebaut): „Signal anpeilen“ mit Hive-Daten (Spur auf Wunsch-Planet), Gigaschiff
-  „der Wanderer“ (selten, bietet Elite-Missionen gegen Hive-Daten).
+- Ideen (User 2026-12-07, noch nicht gebaut): „Signal anpeilen“ mit Hive-Daten (Spur auf Wunsch-Planet).
+- Wanderer (scripts/wanderer.lua, specialgen class "wanderer"): seit 2026-12-08 echte Entwürfe (3 Stück, ~7–10k Felder,
+  ~2000 Gebäude, 60–90 Geschütze, 12 Fusionsreaktoren, Bau 0,6 s). Generator-Fixes dafür: cover_shields erlaubt ab
+  7000 Feldern Felder/180 Generator-Paare (vorher 20 → jeder Versuch scheiterte, Lauf hing Stunden), Wanderer-Bewaffnung
+  „artillerie“ statt nicht vorhandener Familie „railgun“. Kraftwerks-Abwandlungen (power_layouts, User 2026-12-08:
+  „klein bleiben, aber nicht immer dasselbe Layout“): kern 6, dampf/fusion je 4, gleiche Grundfläche, je Schiff eine.
+  Generator-Lauf dauert ~25 min, Ausgabe mitschreiben (python -u … > log).
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
 - Meldungen immer über `config.tell(target, msg, opts)` (Stufe aus Schlüssel, Einstellung nh-messages).
