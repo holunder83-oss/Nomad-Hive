@@ -145,6 +145,30 @@ function shields.active_count(surface, force)
   return n
 end
 
+-- Schutz des Hubs `hub` durch seine Schilde (User 2026-12-08: „100 % aktiv = Hub unverwundbar, 80 % aktiv = 20 %
+-- Schaden“): Anteil aktiver Generatoren (0..1) an der höchsten je gezählten Zahl des Schiffs – zerstörte zählen als
+-- aus. Verband/Station: nur Generatoren im Quadrat ±r um `at` (das Schiff des Hubs). Gibt Anteil, aktiv, Bezug zurück.
+function shields.hub_cover(hub, at, r)
+  local force = hub.force
+  local total, active = 0, 0
+  for _, g in pairs(generators(hub.surface)) do
+    local e = g.entity
+    if e.force == force then
+      local p = e.position
+      if not at or (math.abs(p.x - at.x) <= r and math.abs(p.y - at.y) <= r) then
+        total = total + 1
+        if not g.failed and g.buf > 0 and powered(g) then active = active + 1 end
+      end
+    end
+  end
+  storage.nh_hub_gens = storage.nh_hub_gens or {}
+  local id = hub.unit_number
+  local peak = math.max(storage.nh_hub_gens[id] or 0, total)
+  storage.nh_hub_gens[id] = peak
+  if peak == 0 then return 0, 0, 0 end
+  return active / peak, active, peak
+end
+
 -- Energie-Schnittstellen (Editor-/Cheat-Strom, User 2026-12-07: „Akkus auch von der Energie-Schnittstelle laden“):
 -- Factorio lädt Akkus nur aus dem Überschuss echter Kraftwerke, nie aus einer Schnittstelle. Hängt eine erzeugende
 -- Schnittstelle im selben Stromnetz, lädt das Skript die Schild-Akkus mit ihrer Laderate (je Aufruf = 1 s).

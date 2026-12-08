@@ -319,6 +319,12 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   auf Plattformen, nicht Fraktionen/Basen; config.HIVE_SHIP_QUALITY, config.hive_ship_quality), Klasse 1–4 (Späher bis
   Zerstörer) nur ungewöhnlich/selten, ab Kreuzer gleich verteilt bis legendär. Wirkt im Kampf (quality_of) und beim Bergen.
 - Hubs: Leben ×5, immer abschießbar; Hive-Hubs nehmen doppelten Schaden (hält 2,5×). Hive-Schiff fällt mit seinem Hub.
+  KI-Hubs (User 2026-12-08: „Hub erst bei 50 % Schildstärke“): unverwundbar, solange ≥ HUB_SHIELD_GATE 0,5 der
+  Generatoren SEINES Schiffs aktiv sind (Verband: Generatoren im Quadrat des Schiffs, Stationskern: alle), darunter
+  linear bis voll bei 0 % (combat.hub_cover/hub_damage_share, shields.hub_cover merkt die Höchstzahl). Wehrlos (keine
+  Geschütze mehr, combat.hub_armed) = keine Sperre, voller Schaden (User: „Wehrlose Schiffe verlieren Leben“).
+  Gemessen Wanderer gegen Verband: Hub erst nach ~2,5 min angreifbar, fällt dann in ~40 s (vorher Sperre bis zum
+  letzten Generator; Zwischenstand 1−Anteil war zu leicht: Wanderer nach 64 s tot).
   Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei

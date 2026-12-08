@@ -282,6 +282,10 @@ local config = {
   -- 5x“) – sie halten also 2,5-mal so lange wie vor der Änderung.
   HUB_HP_MULT = 5,
   HIVE_HUB_DAMAGE = 2,
+  -- KI-Hubs nehmen erst Schaden, wenn höchstens dieser Anteil ihrer Schildgeneratoren aktiv ist; darunter linear bis
+  -- vollen Schaden bei 0 % (User 2026-12-08: „Hub erst bei 50 % Schildstärke Leben verlieren“, spannender als 1−Anteil)
+  -- Wehrlos (keine Geschütze mehr auf dem Schiff): keine Sperre, voller Schaden (combat.hub_damage_share)
+  HUB_SHIELD_GATE = 0.5,
   -- Zähigkeit je Klasse aus (User, 2026-12-04: „Schiffskampf zu langsam – Hive-Schiffe nur 2,5× Leben, wir machen
   -- normalen Schaden“): vorher scout 1 … cruiser 4, ein Kreuzer hielt damit effektiv 10×. Jetzt alle 2,5×
   -- (HUB_HP_MULT / HIVE_HUB_DAMAGE); nur die Hive-Entwicklung „Panzerung“ (skills.hub_armor) wirkt noch.

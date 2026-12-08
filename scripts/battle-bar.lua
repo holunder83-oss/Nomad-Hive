@@ -249,7 +249,9 @@ state_core = function(info)
   if not info then return "" end
   if info.starts_in > 0 then return {"nomad-hive.gui-fight-starts", info.starts_in} end
   if info.hub and (info.hub_shielded or 0) > 0 then
-    return {"nomad-hive.bar-enemy-shielded", info.turrets, math.floor(info.hub * 100 + 0.5), info.hub_shielded}
+    local cover = info.hub_shielded
+    return {"nomad-hive.bar-enemy-shielded", info.turrets, math.floor(info.hub * 100 + 0.5),
+      math.floor(cover * 100 + 0.5), math.floor((info.hub_share or 0) * 100 + 0.5)}
   end
   if info.hub then
     return {"nomad-hive.bar-enemy", info.turrets, math.floor(info.hub * 100 + 0.5)}

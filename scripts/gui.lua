@@ -158,7 +158,10 @@ function gui.fight_box(parent, info)
     bar.style.horizontally_stretchable = true
     bar.style.color = (info.hub_shielded or 0) > 0 and {r = 0.3, g = 0.55, b = 1} or {r = 0.9, g = 0.2, b = 0.15}
     if (info.hub_shielded or 0) > 0 then
-      box.add{type = "label", caption = {"nomad-hive.gui-fight-hub-shielded", info.hub_shielded}}
+      local cover = info.hub_shielded
+      local l = box.add{type = "label", caption = {"nomad-hive.gui-fight-hub-shielded", math.floor(cover * 100 + 0.5),
+        math.floor((info.hub_share or 0) * 100 + 0.5)}}
+      l.style.single_line = false
     end
   end
   box.add{type = "label", caption = {"nomad-hive.gui-fight-turrets", info.turrets, info.own_turrets, info.lost}}

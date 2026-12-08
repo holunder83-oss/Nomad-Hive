@@ -1884,6 +1884,48 @@ local function plunder(k, f, hive_side, other, entry)
   if not entry.station then ships.remove(hive_side) end
 end
 
+-- Schutz eines KI-Hubs durch die Schilde seines Schiffs (0..1, scripts/shields.lua hub_cover). Verband/Station: nur
+-- die Generatoren des Schiffs bzw. der Kapsel, zu der der Hub gehört.
+function combat.hub_cover(platform, hub)
+  local entry = ships.get(platform)
+  for _, m in pairs(entry and entry.fleet and entry.fleet.members or {}) do
+    -- Kern einer Station: alle Generatoren (Kern-Radius ist klein, die Schilde sitzen in den Armen)
+    if m.hub == hub then
+      if m.real and entry.fleet.station then return (shields.hub_cover(hub)) end
+      return (shields.hub_cover(hub, m.at, m.r))
+    end
+  end
+  return (shields.hub_cover(hub))
+end
+
+-- Hat das Schiff des KI-Hubs `hub` noch Geschütze (oder Nester)? Verband: nur im Quadrat seines Schiffs, Stationskern:
+-- ganze Station. Je Hub 1 s zwischengespeichert (on_damaged läuft bei jedem Treffer).
+function combat.hub_armed(platform, hub)
+  storage.nh_hub_armed = storage.nh_hub_armed or {}
+  local id = hub.unit_number
+  local c = storage.nh_hub_armed[id]
+  if c and game.tick < c.until_tick then return c.armed end
+  local area
+  local entry = ships.get(platform)
+  for _, m in pairs(entry and entry.fleet and entry.fleet.members or {}) do
+    if m.hub == hub and not (m.real and entry.fleet.station) then
+      area = {{m.at.x - m.r, m.at.y - m.r}, {m.at.x + m.r, m.at.y + m.r}}
+    end
+  end
+  local armed = hub.surface.count_entities_filtered{area = area, type = TURRET_TYPES, force = hub.force, limit = 1} > 0
+  storage.nh_hub_armed[id] = {until_tick = game.tick + 60, armed = armed}
+  return armed
+end
+
+-- Anteil des Schadens, den ein KI-Hub bei `cover` aktiven Schilden nimmt: 0 ab HUB_SHIELD_GATE, darunter linear bis 1.
+-- Wehrlos (`armed` = false, keine Geschütze mehr, User 2026-12-08): keine Schildsperre, voller Schaden.
+function combat.hub_damage_share(cover, armed)
+  if armed == false then return 1 end
+  local gate = config.HUB_SHIELD_GATE
+  if cover >= gate then return 0 end
+  return (gate - cover) / gate
+end
+
 -- Spieler-Hubs nehmen Schiffskampf-Schaden (User, 2026-12-04: „Leben ×5, dafür immer abschießbar“); eigene Schilde
 -- fangen Treffer am Hub ab wie an jedem Gebäude. Fällt der Hub, ist das Schiff verloren.
 -- Hive-Hubs nehmen Schaden: fällt der Hub, ist das Hive-Schiff besiegt (Wunsch des Users).
@@ -1907,15 +1949,23 @@ function combat.on_damaged(event)
     local id = hub.unit_number
     local dmg = event.final_damage_amount
     local before = event.final_health > 0 and event.final_health + dmg or (storage.nh_hub_hp[id] or hub.max_health)
-    -- Solange ein Hive-Schild steht, ist der Hub unverwundbar (auch für Railgun/Skript-Schaden)
-    if event.force ~= hub.force and shields.active_count(hub.surface, hub.force) > 0 then
-      hub.health = math.min(hub.max_health, before)
-      storage.nh_hub_hp[id] = hub.health
-      if (storage.nh_hub_msg or 0) < game.tick then
-        storage.nh_hub_msg = game.tick + 120
-        hub.surface.create_entity{name = "nh-shield-hit", position = hub.position}
+    -- Schilde schützen den Hub (User 2026-12-08): ab HUB_SHIELD_GATE (50 %) aktiver Generatoren des Schiffs unverwundbar
+    -- (auch für Railgun/Skript-Schaden), darunter steigt der Schaden linear bis voll bei 0 % (25 % aktiv → 50 %)
+    if event.force ~= hub.force then
+      local cover = combat.hub_cover(platform, hub)
+      if cover > 0 then
+        if (storage.nh_hub_msg or 0) < game.tick then
+          storage.nh_hub_msg = game.tick + 120
+          hub.surface.create_entity{name = "nh-shield-hit", position = hub.position}
+        end
+        local share = combat.hub_damage_share(cover, combat.hub_armed(platform, hub))
+        if share <= 0 then
+          hub.health = math.min(hub.max_health, before)
+          storage.nh_hub_hp[id] = hub.health
+          return
+        end
+        dmg = dmg * share
       end
-      return
     end
     if not (event.cause or storage.nh_direct) and event.force and event.force ~= hub.force then
       dmg = shields.absorb_at(hub, dmg)
@@ -2189,7 +2239,13 @@ function combat.fight_info(own, enemy)
   end
   if hub and hub.valid then
     info.hub = hub.health / hub.max_health
-    if enemy.force.name == config.FORCE then info.hub_shielded = shields.active_count(enemy.surface, enemy.force) end
+    if config.is_ai(enemy.force) then
+      local cover = combat.hub_cover(enemy, hub)
+      if cover > 0 then  -- Anteil aktiver Schilde (0..1) und Anteil des Schadens, den der Hub nimmt
+        info.hub_shielded = cover
+        info.hub_share = combat.hub_damage_share(cover, combat.hub_armed(enemy, hub))
+      end
+    end
   end
   local entry = ships.get(enemy)
   -- Wie viel mehr der Hub aushält als ein normaler (Leben ×HUB_HP_MULT, Schaden ×HIVE_HUB_DAMAGE, Zähigkeit, Panzerung)
