@@ -168,6 +168,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   ein eigenes Gebäude außer Reichweite legt den Stapel per insert hinein. Fernsicht/Karte: echte Stapel verschwinden
   dort (keine Figur) → nur cursor_ghost als Symbol, Klick füllt direkt aus dem Lager, versehentliche Geister
   (on_built_entity, Filter entity-ghost) weg. Remote test_loot_add/test_loot_hand.
+  Größe je Spieler (User 2026-12-08: „selbst wählbar, am besten Rand ziehen“ – Factorio kann Fenster nicht am Rand
+  ziehen): Knöpfe in der Titelleiste Spalten/Zeilen ±1 (Umschalt ±5), ui.cols/ui.rows/ui.location; Hinweis bricht um.
 - Sammel-Reparatur nh-mass-repair-1..3 (scripts/mass-repair.lua): 3/6/12 Gebäude zugleich, 60 HP/s, Reparaturpacks
   aus Hub/Figur an Bord, Liste über on_entity_damaged. Wiederaufbau-Nachschub (scripts/rebuild-supply.lua): fehlt
   ein Teil für Geister im Hub → aus Figuren an Bord, dann Logistiknetz der Plattform in den Hub.
@@ -424,6 +426,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (erstes geborgenes Gebäude, wrecks.on_first_salvage), Händler „Hive-Koordinaten“ 10 Hive-Daten je Besuch, Sektor-Scan
   über einem Planeten ohne Kolonie 50 %. config.INTEL. Remote intel_add/intel_arrive.
 - Stufe 4 Funde (scripts/finds.lua): sites.on_opened → finds.roll würfelt 1–3 Funde je Mission (site.finds, nur Stelle),
+  seit 2026-12-08 (User: „viel zu nahe, random auftauchen, random Orte“) beliebige Richtung, FINDS.spread 60–700 Felder
+  hinter Sperrzone+margin, jeder erst nach f.at (FINDS.appear 0–40 min) entdeckbar,
   gebaut erst, wenn eine Spieler-Force den Chunk kartiert (finds.tick alle 5 s; Headless kartiert nicht → Remote
   find_reveal). Stelle auf festen Boden verschoben (land_search). Dorf (Markt nh-civil, Waren gegen Hive-Kerne/-Daten,
   Belagerung 40 %: Trupp wartet, bis eine Figur ≤ 120 Felder nah ist, 5 min halten → Ruf +8), Absturzstelle (Bergungsgut

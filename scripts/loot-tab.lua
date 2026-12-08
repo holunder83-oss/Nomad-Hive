@@ -14,6 +14,9 @@ local BUTTON = "nh_top_loot"
 local WIN = "nh_loot_win"
 local MAX_SHOWN = 600
 local COLUMNS = 10
+-- Fenstergröße je Spieler (User 2026-12-08: „Größe selbst wählbar“; Ränder ziehen kann Factorio nicht → Knöpfe):
+-- Spalten und Zeilen der Ablage, Umschalt = 5 auf einmal.
+local SIZE = {cols = {8, 30}, rows = {3, 25}, rows_default = 11, slot = 40}
 
 -- ===== Daten =====
 
@@ -231,8 +234,9 @@ function tab.open(player)
   local old = player.gui.screen[WIN]
   if old then old.destroy() return end
   local ui = pstate(player)
+  local cols, rows = ui.cols or COLUMNS, ui.rows or SIZE.rows_default
   local win = player.gui.screen.add{type = "frame", name = WIN, direction = "vertical"}
-  win.auto_center = true
+  if ui.location then win.location = ui.location else win.auto_center = true end
   local bar = win.add{type = "flow", direction = "horizontal"}
   bar.drag_target = win
   bar.add{type = "label", caption = {"nomad-hive.loot-tab-title"}, style = "frame_title"}.drag_target = win
@@ -240,6 +244,11 @@ function tab.open(player)
   filler.style.horizontally_stretchable = true
   filler.style.height = 24
   filler.drag_target = win
+  for _, b in ipairs{{"utility/left_arrow", "loot-tab-narrower", -1, 0}, {"utility/right_arrow", "loot-tab-wider", 1, 0},
+      {"utility/collapse", "loot-tab-lower", 0, -1}, {"utility/expand", "loot-tab-higher", 0, 1}} do
+    bar.add{type = "sprite-button", sprite = b[1], style = "frame_action_button", tooltip = {"nomad-hive." .. b[2]},
+      tags = {nh = "lt_size", dc = b[3], dr = b[4]}}
+  end
   bar.add{type = "sprite-button", sprite = "utility/close", style = "close_button", tags = {nh = "lt_close"}}
   local body = win.add{type = "frame", name = "nh_lt_body", direction = "vertical", style = "inside_shallow_frame_with_padding"}
   local head = body.add{type = "flow", name = "nh_lt_head", direction = "horizontal"}
@@ -255,12 +264,20 @@ function tab.open(player)
     tooltip = {"nomad-hive.loot-tab-putback"}, tags = {nh = "lt_putback"}}
   head.add{type = "sprite-button", name = "nh_lt_delete", sprite = "utility/trash", style = "tool_button_red",
     tooltip = {"nomad-hive.loot-tab-delete"}, tags = {nh = "lt_delete"}, auto_toggle = false}
-  body.add{type = "label", caption = {"nomad-hive.loot-tab-hint"}}.style.font_color = {r = 0.75, g = 0.75, b = 0.75}
+  -- Hinweis bricht um, statt das Fenster breit zu machen (User 2026-12-08)
+  local hint = body.add{type = "label", caption = {"nomad-hive.loot-tab-hint"}, style = "label"}
+  hint.style.font_color = {r = 0.75, g = 0.75, b = 0.75}
+  hint.style.font = "default-small"
+  hint.style.single_line = false
+  hint.style.maximal_width = cols * SIZE.slot + 12
+  local info = body.nh_lt_head.nh_lt_info
+  info.style.single_line = false
+  info.style.maximal_width = math.max(60, cols * SIZE.slot - 180 - 80)
   local scroll = body.add{type = "scroll-pane", name = "nh_lt_scroll", vertical_scroll_policy = "auto-and-reserve-space"}
-  scroll.style.maximal_height = 440
-  scroll.style.minimal_height = 120
-  local grid = scroll.add{type = "table", name = "nh_lt_grid", column_count = COLUMNS, style = "filter_slot_table"}
-  grid.style.minimal_width = COLUMNS * 40
+  scroll.style.maximal_height = rows * SIZE.slot
+  scroll.style.minimal_height = math.min(120, rows * SIZE.slot)
+  local grid = scroll.add{type = "table", name = "nh_lt_grid", column_count = cols, style = "filter_slot_table"}
+  grid.style.minimal_width = cols * SIZE.slot
   translate(player, store_of(player.force).items)
   refresh(player)
   player.opened = win
@@ -488,7 +505,7 @@ function tab.on_click(event)
   if not (el and el.valid and el.tags and el.tags.nh) then return false end
   local nh = el.tags.nh
   if nh ~= "lt_toggle" and nh ~= "lt_close" and nh ~= "lt_delete" and nh ~= "lt_item"
-    and nh ~= "lt_confirm_yes" and nh ~= "lt_confirm_no" and nh ~= "lt_putback" then return false end
+    and nh ~= "lt_confirm_yes" and nh ~= "lt_confirm_no" and nh ~= "lt_putback" and nh ~= "lt_size" then return false end
   local player = game.get_player(event.player_index)
   if not player then return true end
   if nh == "lt_confirm_no" then
@@ -501,6 +518,20 @@ function tab.on_click(event)
     if f and f.children[1].nh_lt_noask and f.children[1].nh_lt_noask.state then pstate(player).no_confirm = true end
     close_confirm(player)
     delete_kind(player, key)
+    return true
+  end
+  if nh == "lt_size" then
+    -- Spalten/Zeilen ändern, Fenster an derselben Stelle neu aufbauen
+    local ui = pstate(player)
+    local step = event.shift and 5 or 1
+    ui.cols = math.max(SIZE.cols[1], math.min(SIZE.cols[2], (ui.cols or COLUMNS) + (el.tags.dc or 0) * step))
+    ui.rows = math.max(SIZE.rows[1], math.min(SIZE.rows[2], (ui.rows or SIZE.rows_default) + (el.tags.dr or 0) * step))
+    local win = player.gui.screen[WIN]
+    if win then
+      ui.location = win.location
+      win.destroy()
+    end
+    tab.open(player)
     return true
   end
   if nh == "lt_putback" then
