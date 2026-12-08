@@ -208,7 +208,7 @@ local function objective_line(parent, obj, phase_state, st, site_name)
     or (obj.label and (obj.k .. "-" .. obj.label) or obj.k)
   local text = colored(row, {"nomad-hive-mobj." .. key}, done and C_DIM or nil)
   text.style.width = 230
-  if done and obj.lost then  -- Tresor gesprengt (Zwischenfall Selbstzerstörung)
+  if done and (obj.lost or obj.failed) then  -- Tresor gesprengt (Zwischenfall Selbstzerstörung)
     colored(row, {"nomad-hive.win-obj-lost"}, C_BAD)
     return
   end
@@ -245,6 +245,16 @@ local function objective_line(parent, obj, phase_state, st, site_name)
     bar(row, (obj.have or 0) / math.max(1, obj.need or 1), C_CHARGE)
     colored(row, {"", clock(obj.have or 0), " / ", clock(obj.need or 0)})
     if phase_state ~= "active" then colored(row, {"nomad-hive.win-obj-later"}, C_DIM) end
+  elseif obj.k == "defend" then  -- Stadt verteidigen: Uhr, stehende Häuser, nächste Welle
+    bar(row, (obj.have or 0) / math.max(1, obj.need or 1), C_CHARGE)
+    colored(row, {"", clock(obj.have or 0), " / ", clock(obj.need or 0)})
+    if obj.houses0 then
+      local share = (obj.houses or 0) / math.max(1, obj.houses0)
+      colored(row, {"nomad-hive.win-town-houses", math.floor(share * 100 + 0.5)}, share < 0.6 and C_BAD or C_OK)
+    end
+    if phase_state ~= "active" then colored(row, {"nomad-hive.win-obj-later"}, C_DIM)
+    elseif obj.idle then colored(row, {"nomad-hive.win-town-idle"}, C_DIM)
+    elseif obj.wave_in then colored(row, {"nomad-hive.win-town-wave", math.max(0, obj.wave_in)}, C_WARN) end
   elseif obj.k == "base" then
     colored(row, {"nomad-hive.win-buildings", st.base or 0}, C_WARN)
   elseif obj.k == "seize" then
@@ -286,11 +296,18 @@ local function mission_card(parent, player, name, st)
   hrow.style.vertical_align = "center"
   hrow.style.horizontal_spacing = 8
   colored(hrow, head, C_HEAD, "default-large-bold")
-  local ORIGIN_COLOR = {job = {0.45, 0.85, 1}, outpost = {1, 0.8, 0.35}, signal = {1, 0.45, 0.4}}
+  local ORIGIN_COLOR = {job = {0.45, 0.85, 1}, outpost = {1, 0.8, 0.35}, signal = {1, 0.45, 0.4},
+    wanderer = {0.8, 0.6, 1}}
   local o = st.origin or "signal"
   local c = ORIGIN_COLOR[o] or ORIGIN_COLOR.signal
   colored(hrow, {"", "[", {"nomad-hive.win-origin-" .. o}, "]"}, {r = c[1], g = c[2], b = c[3]}, "default-bold").tooltip =
     {"nomad-hive.win-origin-" .. o .. "-tooltip"}
+  -- Missions-Länge (kurz / lang mit doppelter Belohnung)
+  if pr and pr.length and pr.length ~= "normal" then
+    local lc = pr.length == "long" and {r = 1, g = 0.75, b = 0.3} or {r = 0.6, g = 0.85, b = 1}
+    colored(hrow, {"", "[", {"nomad-hive.win-length-" .. pr.length}, "]"}, lc, "default-bold").tooltip =
+      {"nomad-hive.win-length-" .. pr.length .. "-tooltip"}
+  end
   local sub = {"", loc_name(name)}
   if pr then
     sub[#sub + 1] = "  ·  "
@@ -300,11 +317,22 @@ local function mission_card(parent, player, name, st)
       sub[#sub + 1] = {"nomad-hive.slot-bar-chain", pr.chain.leg, pr.chain.legs}
     end
   end
+  -- Vertrag (Auftrag eines Zivilschiffs): Frist und Sonderziel
+  local job = st.job
+  if job and job.due and not (pr and pr.done) then
+    local left = job.due - game.tick
+    sub[#sub + 1] = "  ·  "
+    sub[#sub + 1] = left > 0 and {"nomad-hive.win-job-due", minutes(left)} or {"nomad-hive.win-job-late"}
+  end
   if st.founded_at then
     sub[#sub + 1] = "  ·  "
     sub[#sub + 1] = {"nomad-hive.win-since", minutes(game.tick - st.founded_at)}
   end
   colored(names, sub, C_DIM)
+  if job and job.goal then
+    colored(names, {"", "[img=utility/check_mark_white] ", {"nomad-hive.job-goal-" .. job.goal}, " (", job.client or "?", ")"},
+      {r = 0.45, g = 0.85, b = 1})
+  end
   local sw = swarm.left(name)
   if sw then colored(names, {"nomad-hive.swarm-left", swarm.caption(sw)}, C_WARN) end
   local fill = top.add{type = "empty-widget"}

@@ -64,6 +64,39 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Kacheln auch über Wasser, Markt unzerstörbar bis befreit), Missionen "stadt" (config.SHIPS["mission-stadt"],
   20 % der Hive-Missionen) und "erm-<rasse>-stadt" (25 % der Fraktions-Missionen; erm race_of kennt "-stadt"),
   am Ende towns.liberate (Häuser → nh-civil, Ruf +TOWN.rep). Remote open_mission("stadt"|"erm-zerg-stadt", stufe, planet).
+  Stufe 3 (User 2026-12-07): Missions-Art "schutz" (config.SHIPS["mission-schutz"], town "civil", Hälfte der
+  Stadt-Missionen, TOWN.defend.share): Ziel k="defend" (towns.defend_step: Uhr nur bei Anwesenheit, Welle alle
+  TOWN.defend.every s aus Lagern/Rand, Häuser zählen, unter fail_share gefallen → keine Belohnung, Ruf fail_rep;
+  sonst Belohnung × Anteil), Phase 3 Belagerungslager. Belebt: towns.populate (Zivil nh-town-citizen-1..6 = Figuren
+  in bunter Kleidung, besetzt = Streifen der Besatzer, wander), liberate entfernt Besatzer-Einheiten. Großstädte
+  26–32 Verteidigungsplätze (Stadt 13–16), schwerere Geschütze. Häuser neu gezeichnet (houses.py: Ziegel, Fachwerk,
+  Läden, Gauben, Marktstand), Mauer-Ring mit 8er-Nachbarn (keine Diagonal-Lücken), Tönung je Bewohner leichter.
+- Sonderhandel der Zivilschiffe (User 2026-12-07): config.CIVIL.deal, civil.deal_for/deal_buy (Kontakt-Fenster
+  „Handeln“), Bausteine trader.api; Arten sale/mercs/chart/wreck je Schiffsart, sonst Gesuch (wanted). Remote
+  civil_deals(force, fresh)/civil_deal_buy(index, oberfläche, force, i). Seit 2026-12-07 (User: „mehr als eine Option,
+  keine Ablehnfunktion“): civil.deals_for = Liste (jedes Schiff ≥ 1 Angebot, mit has_deal Art-Angebot + deal.extra),
+  je Angebot/Auftrag Annehmen + Ablehnen (d.declined, job.declined[force]); Bezahlung jede Qualität aus Hub, Figur,
+  Beute-Lager, Fehlermeldung nennt die fehlende Ware (deal-missing). Funk-Fenster (Zivil, Kopfgeld, Wanderer) oben
+  rechts: config.place_radio(player, frame, breite).
+- Kopfgeldjäger überarbeitet (User 2026-12-07: „auch bei gutem Karma, nur viel seltener“): REPUTATION.bounty_by_level
+  (hated 30–50, bad 60–90, neutral 120–180, good 240–360 min, frühestens bounty_after 60 min), Auftraggeber
+  entry.bounty_by civil (schlechter Ruf) / hive; Funk-Fenster nh_bounty mit Freikaufen (Hive-Kerne bounty_buyout,
+  aus Hub/Beute-Lager, ends_at → zieht ab). Remote spawn_bounty(force, by)/bounty_buy(index, oberfläche).
+- Schmuggler = Schwarzmarkt der Piraten (finds.lua stock_black, FINDS.pirates): neutraler Markt mit Händler-Ware
+  (trader.api, Stufe + quality_up), Hive-Waffe, Söldner; Preis × markup × Ruf-Faktor (schlecht billiger), bei
+  schlechtem Ruf doppelt so häufig, Lager von Piraten-Geschützen (Force nh-bounty, jetzt auch ohne frühere Jäger).
+  Remote find_reveal(platz, force, art) erzwingt die Art.
+- Missions-Länge (User 2026-12-07): config.MISSION_LENGTH, missions.start → roll_length: kurz (bis 2 Nebenphasen
+  weg, Beute ×0,6), lang (1–2 Zusatzphasen extra-flagship/-hold/-camps vor dem Finale, Beute ×2). Eigene Liste in
+  m.custom (Phasen mit key), überall missions.phases(m)/missions.phase_key(m, idx) statt TYPES[m.type][i].
+  Nicht für Kolonien, Außenposten, Städte. Fenster: Schild [kurz]/[lang].
+- Aufträge = Verträge (User 2026-12-07): CIVIL.job, Sonderziel je Auftraggeber (goals: Frachter cargo, Linienschiff crew,
+  Forschungsschiff data (+ Spur), Bergungsschiff wreck = Orbit-Schiff mit wreck_sure) als Phase job-<ziel> vor dem
+  Finale (missions add_goal/make_custom), Frist ab Annahme (job.deadline, site.job.due über intel pin.job →
+  sites.open_job_at(…, job) → sites.job_pending). Pünktlich Ruf +5, zu spät Bezahlung × 0,5, Ruf −5
+  (missions.on_job_done in civil.lua). Fenster: Frist + Sonderziel auf der Einsatz-Karte und im Funk-Fenster.
+- Ideen (User 2026-12-07, noch nicht gebaut): „Signal anpeilen“ mit Hive-Daten (Spur auf Wunsch-Planet), Gigaschiff
+  „der Wanderer“ (selten, bietet Elite-Missionen gegen Hive-Daten).
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
 - Meldungen immer über `config.tell(target, msg, opts)` (Stufe aus Schlüssel, Einstellung nh-messages).
@@ -160,6 +193,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Fortschritt 6). Beide zerstört = Sieg (weiterspielen möglich, abschaltbar). **Kaputt ist kaputt.**
 - Je Planet drei Plätze `nh-hive-<planet>-<1..3>` („Nauvis 1“ …, Originalfarbe + Nummer), **nur für Missionen**
   (auch „Kolonie zerstören“, Kolonien bauen Schiffe/Invasionen). Invasionen treffen nur echte Planeten.
+  Seit 2026-12-08 (User) auch an den ERM-Heimatwelten Char/Erde/Aiur (nur mit aktiver Rasse; config.SLOTS wird nach
+  vorhandenen Orten gefiltert): Spalte über dem Planeten (column_above), Gegner-Autoplace entfernt, Missionen und
+  Außenposten dort immer gegen die Rasse (config.HOME_RACE, sites.home_race; Bosse Hive), Gelände für Hive-Basen
+  config.LOOK (Char → Vulkanus, Erde/Aiur → Nauvis), planet_add +1.
 - Entdeckung: mit Nomad sofort, ohne erst beim ersten echten Abflug. Per Skript erforschte Techs lösen nichts aus.
 - **Fortschrittsstufe 0–8** je Force aus hergestellten Wissenschaftspaketen (progress.lua) skaliert Missionen,
   Überfälle, Beute.

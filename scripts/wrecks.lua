@@ -68,7 +68,9 @@ end
 function wrecks.start(platform, force, intact)
   if not (config.opt("wrecks") and platform and platform.valid and force and force.valid) then return false end
   local c = config.WRECK
-  if math.random() >= config.wreck_chance(intact) and not storage.nh_wreck_always then return false end  -- Test: wreck_always
+  -- Auftrag eines Bergungsschiffs (missions add_goal): sicher, solange es über der Mindest-Grenze steht
+  local sure = (ships.get(platform) or {}).wreck_sure and (intact or 1) > c.min_standing
+  if math.random() >= config.wreck_chance(intact) and not storage.nh_wreck_always and not sure then return false end
   ships.data()[platform.index] = nil
   local surface = platform.surface
   local hub = platform.hub

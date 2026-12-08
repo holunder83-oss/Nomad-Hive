@@ -6,6 +6,6 @@ return {
   ["apartment"] = {w = 5, d = 4, width = 352, height = 435, shift = {0, -1.152}, shadow = {width = 484, height = 435, shift = {1.031, -1.152}}},
   ["warehouse"] = {w = 6, d = 4, width = 416, height = 396, shift = {0, -0.856}, shadow = {width = 513, height = 396, shift = {0.758, -0.856}}},
   ["hall"] = {w = 7, d = 6, width = 480, height = 684, shift = {0, -2.106}, shadow = {width = 696, height = 684, shift = {1.688, -2.106}}},
-  ["tower"] = {w = 2, d = 2, width = 160, height = 377, shift = {0, -1.705}, shadow = {width = 355, height = 377, shift = {1.523, -1.705}}},
-  ["depot"] = {w = 4, d = 4, width = 288, height = 332, shift = {0, -0.356}, shadow = {width = 328, height = 332, shift = {0.312, -0.356}}},
+  ["tower"] = {w = 2, d = 2, width = 160, height = 416, shift = {0, -2.000}, shadow = {width = 383, height = 416, shift = {1.742, -2.000}}},
+  ["depot"] = {w = 4, d = 4, width = 288, height = 352, shift = {0, -0.500}, shadow = {width = 345, height = 352, shift = {0.445, -0.500}}},
 }

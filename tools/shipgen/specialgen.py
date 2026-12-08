@@ -30,23 +30,31 @@ SPECIAL_CLASSES = {
     "landing-2":       dict(BASE["corvette"], title="Landungsschiff", count=0),
     "landing-3":       dict(BASE["frigate"], title="Landungsschiff", count=0),
     "landing-4":       dict(BASE["destroyer"], title="Landungsschiff", count=0),
+    # Der Wanderer (User 2026-12-07: „der Generator soll ein riiiesiges Schiff bauen, Angriff auf eigene Gefahr“):
+    # fremdes Gigaschiff, weit größer als der Dreadnought, bringt seltene Elite-Missionen
+    "wanderer":        dict(L=(44, 50), HW=(23, 26), tier=7, fire=1.0, minutes=15, pole="substation", count=0,
+                            title="Wanderer", power=("fusion", 6, 3)),
 }
 ENG_OF = {"civil": 1, "trader": 2, "bounty-frigate": 1, "bounty-destroyer": 2, "bounty-cruiser": 2,
-          "colony-2": 1, "colony-3": 1, "colony-4": 2, "landing-2": 1, "landing-3": 1, "landing-4": 2}
+          "colony-2": 1, "colony-3": 1, "colony-4": 2, "landing-2": 1, "landing-3": 1, "landing-4": 2,
+          "wanderer": 4}
 CLASS_EN = {"civil": "Civilian ship", "trader": "Trade cruiser", "bounty-frigate": "Bounty hunter",
             "bounty-destroyer": "Bounty hunter", "bounty-cruiser": "Bounty hunter", "colony-2": "Colony ship",
             "colony-3": "Colony ship", "colony-4": "Colony ship", "landing-2": "Landing ship",
-            "landing-3": "Landing ship", "landing-4": "Landing ship"}
+            "landing-3": "Landing ship", "landing-4": "Landing ship", "wanderer": "Wanderer"}
 
 # --- Rollen ---
 ROLES = {"frachter": "Frachter", "linie": "Linienschiff", "forscher": "Forschungsschiff", "berger": "Bergungsschiff",
-         "haendler": "Händler", "kopfgeld": "Kopfgeldjäger", "kolonie": "Kolonieschiff", "landung": "Landungsschiff"}
+         "haendler": "Händler", "kopfgeld": "Kopfgeldjäger", "kolonie": "Kolonieschiff", "landung": "Landungsschiff",
+         "wanderer": "Wanderer"}
 ROLES_EN = {"frachter": "Freighter", "linie": "Liner", "forscher": "Research vessel", "berger": "Salvager",
-            "haendler": "Trader", "kopfgeld": "Bounty hunter", "kolonie": "Colony ship", "landung": "Landing ship"}
+            "haendler": "Trader", "kopfgeld": "Bounty hunter", "kolonie": "Colony ship", "landung": "Landing ship",
+            "wanderer": "Wanderer"}
 ARMOR = {"frachter": 0, "linie": 0, "forscher": 0, "berger": 1, "haendler": 2, "kopfgeld": 1, "kolonie": 1,
-         "landung": 2}
+         "landung": 2, "wanderer": 3}
 ARCHE = {"frachter": "sturm", "linie": "sturm", "forscher": "sturm", "berger": "sturm", "haendler": "laser",
-         "kopfgeld": ("scharf", "raketen", "kanonen"), "kolonie": "gemischt", "landung": "sturm"}
+         "kopfgeld": ("scharf", "raketen", "kanonen"), "kolonie": "gemischt", "landung": "sturm",
+         "wanderer": ("gemischt", "laser", "railgun")}
 
 # --- Decks (wie shipgen.CLUSTERS: Teile, Lage, ab Stufe, braucht Kraftwerk) ---
 CLUSTERS = {
@@ -75,6 +83,8 @@ ROLE_CLUSTERS = {
     "forscher": ["messdeck", "forschung"], "berger": ["bergungsdeck", "recycling"],
     "haendler": ["handelsdeck", "frachtraum", "nachschub"], "kopfgeld": ["munitionslager", "bruecke"],
     "kolonie": ["koloniedeck", "werkstatt"], "landung": ["landedeck", "landedeck"],
+    "wanderer": ["messdeck", "handelsdeck", "frachtraum", "passagierdeck", "landedeck", "forschung", "bruecke",
+                 "nachschub", "messdeck"],
 }
 
 _base_loadout = sg.loadout
@@ -108,6 +118,9 @@ def loadout(cls, role, rng):
     elif role == "landung":
         w["gun-turret"] = 2 + t
         w["nh-hangar"] = 1 + t // 2
+    elif role == "wanderer":  # riesig und schwer bewaffnet (Fläche × ARMAMENT im Generator)
+        w.update({"gun-turret": 24 + r(0, 6), "rocket-turret": 12 + r(0, 4), "laser-turret": 16 + r(0, 6),
+                  "tesla-turret": 6 + r(0, 3), "railgun-turret": 4 + r(0, 2), "nh-hangar": 3})
     return w
 
 
@@ -130,7 +143,7 @@ def register():
 # Groesse als Hive-Klasse (Mod: Zaehigkeit, Hive-Kerne, Verbaende – def.size_class)
 SIZE_CLASS = {"civil": "corvette", "trader": "cruiser", "bounty-frigate": "frigate", "bounty-destroyer": "destroyer",
               "bounty-cruiser": "cruiser", "colony-2": "corvette", "colony-3": "frigate", "colony-4": "destroyer",
-              "landing-2": "corvette", "landing-3": "frigate", "landing-4": "destroyer"}
+              "landing-2": "corvette", "landing-3": "frigate", "landing-4": "destroyer", "wanderer": "dreadnought"}
 
 # Was gebaut wird: (Klasse, Rolle, Anzahl, Feld fuer die Mod)
 PLAN = [
@@ -148,13 +161,17 @@ PLAN = [
     ("landing-2", "landung", 3, {"landing_ship": True}),
     ("landing-3", "landung", 3, {"landing_ship": True}),
     ("landing-4", "landung", 3, {"landing_ship": True}),
+    ("wanderer", "wanderer", 3, {"wanderer": True}),
 ]
 SHAPES_FOR = {
     "frachter": ["katamaran", "hammer", "turm", "rochen"], "linie": ["nadel", "pfeil", "rochen"],
     "forscher": ["nadel", "gabel", "kreuz"], "berger": ["hammer", "gabel", "sichel"],
     "haendler": ["katamaran", "rochen", "turm", "hammer"], "kopfgeld": ["pfeil", "keil", "sichel", "nadel"],
     "kolonie": ["rochen", "katamaran", "turm"], "landung": ["keil", "hammer", "kreuz"],
+    "wanderer": ["rochen", "kreuz", "katamaran"],
 }
+# Eigener Zufall für den Wanderer (die übrigen Sonder-Entwürfe bleiben gleich)
+PLAN_OWN_RNG = {"wanderer"}
 
 
 def build(seed):
@@ -162,6 +179,8 @@ def build(seed):
     rng = random.Random(seed * 7919 + 17)
     designs, report = {}, []
     for cls, role, count, extra in PLAN:
+        if cls in PLAN_OWN_RNG:
+            rng = random.Random(seed * 104729 + 31)
         c = sg.CLASSES[cls]
         shapes = SHAPES_FOR[role]
         n, tries = 0, 0

@@ -1,4 +1,4 @@
--- Häuser für Dörfer und Städte (Siedlungen, User 2026-12-07; Bauplan docs/plan-siedlungen.md).
+﻿-- Häuser für Dörfer und Städte (Siedlungen, User 2026-12-07; Bauplan docs/plan-siedlungen.md).
 -- Bilder aus tools/gfx/houses.py (graphics/town/, Maße prototypes/town-sprites.lua), je Art 4 Farbvarianten.
 -- Je Bewohner eine eigene Fassung: civil (Zivil-Force), hive (von der Hive besetzt: lila getönt) und die drei
 -- ERM-Rassen (getönt). Name nh-town-<art>-<bewohner>. Die Annahmestelle der Zivilisten (Liefervertrag) ist ein
@@ -10,10 +10,11 @@ local VARIANTS = 4
 local HEALTH = {hut = 350, house = 600, apartment = 1500, warehouse = 1200, hall = 4000, tower = 900, depot = 1500}
 local OWNERS = {
   civil = nil,
-  hive = {r = 0.78, g = 0.62, b = 0.98},
-  zerg = {r = 0.86, g = 0.66, b = 0.76},
-  toss = {r = 1.00, g = 0.93, b = 0.72},
-  redarmy = {r = 0.98, g = 0.62, b = 0.56},
+  -- leichte Tönung (User: „alles lila“ war zu viel): Farbvarianten der Häuser bleiben erkennbar
+  hive = {r = 0.90, g = 0.82, b = 1.00},
+  zerg = {r = 0.95, g = 0.84, b = 0.90},
+  toss = {r = 1.00, g = 0.97, b = 0.86},
+  redarmy = {r = 1.00, g = 0.84, b = 0.80},
 }
 local OWNER_LIST = {"civil", "hive", "zerg", "toss", "redarmy"}
 
@@ -81,5 +82,59 @@ out[#out + 1] = {
   map_color = {r = 0.95, g = 0.80, b = 0.20},
   circuit_wire_max_distance = 9,
 }
+
+-- Stadtbewohner (User 2026-12-07: „Sind die Städte belebt?“): Figuren in bunter Kleidung, laufen per
+-- wander-Befehl durch die Gassen (scripts/towns.lua). Force nh-civil, harmlos (Fäuste, 1 Schaden).
+local character = data.raw["character"]["character"]
+local look = character.animations[1]
+local CLOTHES = {{r = 0.85, g = 0.30, b = 0.25}, {r = 0.25, g = 0.45, b = 0.80}, {r = 0.35, g = 0.65, b = 0.30},
+  {r = 0.85, g = 0.70, b = 0.25}, {r = 0.60, g = 0.35, b = 0.65}, {r = 0.85, g = 0.85, b = 0.80}}
+local function dressed(anim, col)
+  local copy = table.deepcopy(anim)
+  local function apply(layer)
+    if layer.layers then
+      for _, l in pairs(layer.layers) do apply(l) end
+    elseif layer.apply_runtime_tint then
+      layer.apply_runtime_tint = nil
+      layer.tint = col
+    end
+  end
+  apply(copy)
+  return copy
+end
+for i, col in ipairs(CLOTHES) do
+  out[#out + 1] = {
+    type = "unit",
+    name = "nh-town-citizen-" .. i,
+    localised_name = {"entity-name.nh-town-citizen"},
+    localised_description = {"entity-description.nh-town-citizen"},
+    icon = character.icon, icon_size = character.icon_size,
+    flags = {"placeable-player", "placeable-off-grid", "not-repairable", "breaths-air"},
+    hidden = true,
+    subgroup = "enemies",
+    max_health = 80,
+    healing_per_tick = 0.02,
+    collision_box = {{-0.2, -0.2}, {0.2, 0.2}},
+    selection_box = {{-0.4, -1.4}, {0.4, 0.2}},
+    damaged_trigger_effect = character.damaged_trigger_effect,
+    attack_parameters = {
+      type = "projectile", range = 0.8, cooldown = 90, ammo_category = "melee",
+      ammo_type = {target_type = "entity", action = {type = "direct", action_delivery = {type = "instant",
+        target_effects = {{type = "damage", damage = {amount = 1, type = "physical"}}}}}},
+      animation = dressed(look.idle, col),
+    },
+    impact_category = "organic",
+    vision_distance = 12,
+    movement_speed = 0.045 + i * 0.004,
+    distance_per_frame = 0.13,
+    distraction_cooldown = 300,
+    min_pursue_time = 60,
+    max_pursue_distance = 5,
+    dying_explosion = "blood-explosion-small",
+    dying_sound = character.dying_sound,
+    run_animation = dressed(look.running, col),
+    ai_settings = {destroy_when_commands_fail = false, allow_try_return_to_spawner = false},
+  }
+end
 
 data:extend(out)

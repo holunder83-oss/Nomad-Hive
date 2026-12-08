@@ -73,6 +73,7 @@ data:extend{
   flag("trader-hive-weapons", "m"),
   flag("wrecks", "m2"),  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
   flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
+  flag("wanderer", "e2a"),  -- der Wanderer: seltenes Gigaschiff mit Elite-Missionen (scripts/wanderer.lua)
   flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
   flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)
   flag("mission-events", "e4b"),  -- Zwischenfälle in Missionen (scripts/mission-events.lua)

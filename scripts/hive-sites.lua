@@ -66,6 +66,12 @@ end
 
 -- Planet eines Platzes („nauvis-2“ → „nauvis“), sonst der Ort selbst (Mütter: „gleba“, „prime“).
 function sites.planet_of(parent) return parent and (parent:match("^(.+)%-%d+$") or parent) end
+-- Plätze an ERM-Heimatwelten (config.HOME_RACE): Missions-Art der Rasse ("erm-zerg" …), sonst nil.
+function sites.home_race(parent)
+  local race = config.HOME_RACE[sites.planet_of(parent) or ""]
+  local kind = race and "erm-" .. race
+  return kind and erm.is_kind(kind) and kind or nil
+end
 
 -- Rolle eines Platzes steht im Eintrag (Kolonie oder Mission); Mütter sind fest.
 function sites.is_mission(parent)
@@ -77,13 +83,14 @@ end
 local function generated(parent)
   local role = storage.nh_base_role  -- Außenposten: Basis-Sorte nach Schwierigkeit
     or (sites.is_mother(parent) and "mother" or (sites.is_mission(parent) and "mission" or "colony"))
-  local look = config.LOOK[parent] or sites.planet_of(parent)
+  local look = config.LOOK[parent] or config.LOOK[sites.planet_of(parent)] or sites.planet_of(parent)
   local hits = {}
   local want = role == "mission" and storage.nh_mission_want or nil  -- Befehl/Test: bestimmte Missions-Art
   local diff = role == "outpost" and storage.nh_outpost_diff or nil  -- Außenposten: Basis der Schwierigkeit
   for name, def in pairs(config.SHIPS) do
     if def.class == "base" and (def.role or "colony") == role and (not def.planet or def.planet == look)
-      and (not want or def.mission == want) and (not diff or def.outpost == diff) then
+      and (not want or def.mission == want) and (not diff or def.outpost == diff)
+      and (not def.town or def.mission == want) then  -- Siedlungen nur gewollt (config.TOWN.chance)
       hits[#hits + 1] = name
     end
   end
@@ -1182,13 +1189,13 @@ function sites.open_at(m, tier, chain, kind)
   local town_want
   if not kind and not storage.nh_base_role then
     local want = storage.nh_mission_want
-    if want and erm.is_kind(want) then kind = want elseif not want then kind = factions.roll() end
+    if want and erm.is_kind(want) then kind = want elseif not want then kind = sites.home_race(m) or factions.roll() end
     -- Siedlungen (scripts/towns.lua): manche Missionen sind besetzte Städte
     if not want and kind and config.SHIPS[kind .. "-stadt"] and math.random() < config.TOWN.faction_chance then
       kind = kind .. "-stadt"
     elseif not want and not kind and math.random() < config.TOWN.chance then
       town_want = true
-      storage.nh_mission_want = "stadt"
+      storage.nh_mission_want = math.random() < config.TOWN.defend.share and "schutz" or "stadt"
     end
   end
   local site = found(m, nil, "mission", tier, kind and erm.is_kind(kind) and kind or nil)
@@ -1201,6 +1208,7 @@ function sites.open_at(m, tier, chain, kind)
   local op = kind and missions.TYPES[kind] and missions.TYPES[kind].outpost
     or (kind and erm.is_kind(kind) and storage.nh_outpost_diff) or nil
   site.outpost = op
+  site.job = sites.job_pending
   missions.start(m, site, kind)
   local def = site.base_kind and config.SHIPS[site.base_kind]
   for _, f in pairs(forces()) do
@@ -1258,8 +1266,10 @@ function sites.pick_slot(force, planet)
 end
 
 -- Mission auf Platz `m` öffnen; `extra` = Bezahlung zusätzlich zur Beute. Gibt die Site zurück.
-function sites.open_job_at(m, tier, extra)
+function sites.open_job_at(m, tier, extra, job)
+  sites.job_pending = job  -- Vertrag (Sonderziel, Frist) für missions.start
   local site = sites.open_at(m, math.max(0, math.min(8, tier or 0)))
+  sites.job_pending = nil
   if site then
     site.extra_loot = extra
     site.origin = "job"
@@ -1268,10 +1278,10 @@ function sites.open_job_at(m, tier, extra)
 end
 
 -- Auftrag sofort öffnen (erster Auftrag): Platz wählen und Mission starten. Gibt den Platz zurück.
-function sites.open_job(force, planet, tier, extra)
+function sites.open_job(force, planet, tier, extra, job)
   local m = sites.pick_slot(force, planet)
   if not m then return nil, "no-slot" end
-  if not sites.open_job_at(m, tier, extra) then return nil, "failed" end
+  if not sites.open_job_at(m, tier, extra, job) then return nil, "failed" end
   return m
 end
 
@@ -1380,7 +1390,7 @@ function sites.open_outpost(force, diff, prefer)
   table.sort(variants)
   -- Gegner-Seite zufällig: Hive oder eine Fraktion (ERM) mit Fraktions-Schiff und -Lager; Bosse bleiben Hive
   local kind = variants[math.random(#variants)]
-  local foe = d ~= "boss" and factions.roll()
+  local foe = d ~= "boss" and (sites.home_race(m) or factions.roll())
   if foe then kind = foe end
   storage.nh_base_role = "outpost"  -- Basis der Schwierigkeit (generated, sonst cfg.base_role)
   storage.nh_lab_kind = d
@@ -1494,7 +1504,8 @@ function sites.status(parent)
     swarm_at = site.swarm_at,
     -- Herkunft (User 2026-12-06 „Missionen und Aufträge dasselbe“): job = Auftrag eines Zivilschiffs, outpost =
     -- selbst angefordert, sonst Hive-Signal (von selbst)
-    origin = site.origin or (site.outpost and "outpost") or (site.extra_loot and "job") or "signal"
+    origin = site.origin or (site.outpost and "outpost") or (site.extra_loot and "job") or "signal",
+    job = site.job,
   }
 end
 
@@ -1594,7 +1605,7 @@ function sites.debug_finish_phase(parent)
   local m = site and site.mission
   if not m or m.done then return false end
   for _, o in ipairs(m.state[m.phase] or {}) do o.done = true end
-  for _, obj in ipairs(missions.TYPES[m.type][m.phase] or {}) do
+  for _, obj in ipairs(missions.phases(m)[m.phase] or {}) do
     if obj.k == "base" and site.surface and site.surface.valid then
       for _, e in pairs(site.surface.find_entities_filtered{force = site.foe or config.FORCE}) do
         if e.valid and e.type ~= "unit" and not e.name:find("^nh%-town") and e.name ~= "market" then e.destroy() end  -- Häuser bleiben (Befreiung)

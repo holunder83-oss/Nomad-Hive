@@ -54,7 +54,7 @@ function intel.add(force, source, opts)
   local planet = sites.planet_of(slot)
   local tier = opts.tier or (progress.tier(force) + (config.MISSION.scale.planet_add[planet] or 0))
   local pin = {slot = slot, source = source, since = game.tick, kind = opts.kind or "signal",
-    tier = math.max(0, math.min(8, tier)), pay = opts.pay, state = "pin"}
+    tier = math.max(0, math.min(8, tier)), pay = opts.pay, job = opts.job, state = "pin"}
   local l = list(force)
   l[#l + 1] = pin
   while #l > config.INTEL.keep do table.remove(l, 1) end
@@ -69,7 +69,7 @@ function intel.on_arrival(force, location)
   local pin = intel.pin_at(force, location)
   if not pin then return false end
   reserved()[pin.slot] = nil
-  local ok = sites.open_job_at(pin.slot, pin.tier, pin.pay)
+  local ok = sites.open_job_at(pin.slot, pin.tier, pin.pay, pin.job)
   pin.state = "open"
   pin.opened = game.tick
   if ok then

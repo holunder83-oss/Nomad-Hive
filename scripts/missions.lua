@@ -173,6 +173,13 @@ missions.TYPES = {
     {{k = "seize", label = "townhall", offset = {0, -3}, vault = {{"nh-hive-data", 20}, {"nh-ship-salvage", 4}, {"nh-hive-gatling", 1}}}},
     {{k = "base", label = "town"}, loot = {{"nh-ally-soldier", 4}}},
   },
+  -- Zivile Stadt unter Belagerung (Siedlungen Stufe 3): Wachstation, Wellen abwehren (Häuser zählen), Lager zerstören
+  schutz = {
+    icon = "item/nh-ally-soldier", town = true,
+    {{k = "orbit", ships = {"@station"}}},
+    {{k = "defend", label = "town", minutes = 6}, loot = {{"nh-hive-core", 4}}},
+    {{k = "camps", label = "siege", n = 2}, loot = {{"nh-hive-core", 4}}},
+  },
   bunker = {
     icon = "item/stone-wall",
     {{k = "orbit", ships = {"@station"}}, {k = "orbit", label = "escort", ships = {"@type", "class:corvette"}, delay = 5}},
@@ -185,6 +192,136 @@ missions.TYPES = {
 }
 -- Fraktions-Missionen (ERM, scripts/erm-missions.lua), nur wenn die Rasse aktiv ist.
 for k, v in pairs(erm.TYPES) do missions.TYPES[k] = v end
+
+-- Phasen einer laufenden Mission: eigene Liste (Missions-Länge kurz/lang, m.custom) oder die der Art.
+function missions.phases(m)
+  return m and (m.custom or missions.TYPES[m.type])
+end
+
+-- Locale-Schlüssel einer Phase (Zusatzphasen langer Missionen haben eigene: extra-<art>)
+function missions.phase_key(m, idx)
+  local ph = missions.phases(m)[idx]
+  return ph and ph.key or (m.type .. "-" .. idx)
+end
+
+local function copy_deep(t)
+  if type(t) ~= "table" then return t end
+  local out = {}
+  for k, v in pairs(t) do out[k] = copy_deep(v) end
+  return out
+end
+
+-- Zusatzphasen für lange Missionen (Locale [nomad-hive-mphase] extra-<art>)
+local EXTRA = {
+  flagship = function(site)
+    local race = site.foe_race
+    return {{k = "orbit", label = race and "faction" or "flagship", delay = 2,
+      ships = race and {"faction:" .. race} or {"class:destroyer", "class:frigate"}}}
+  end,
+  hold = function() return {{k = "hold", minutes = 4}} end,
+  camps = function() return {{k = "camps", label = "extra", n = 2}} end,
+}
+local EXTRA_KINDS = {"flagship", "hold", "camps"}
+
+-- Nebenphase (darf bei kurzen Missionen wegfallen): nur Halten, Lager oder nachkommende Schiffe
+local function side_phase(phase)
+  for _, obj in ipairs(phase) do
+    if not (obj.k == "hold" or obj.k == "camps" or (obj.k == "orbit" and obj.ships and obj.ships[1] ~= "@station")) then
+      return false
+    end
+  end
+  return #phase > 0
+end
+
+-- Eigene Phasenliste (Kopie der Art, Phasen mit key), falls noch keine
+local function make_custom(m)
+  if m.custom then return m.custom end
+  local base = missions.TYPES[m.type]
+  local list = {}
+  for idx, ph in ipairs(base) do
+    local copy = copy_deep(ph)
+    copy.key = m.type .. "-" .. idx
+    list[#list + 1] = copy
+  end
+  for k, v in pairs(base) do if type(k) ~= "number" then list[k] = v end end
+  m.custom = list
+  return list
+end
+
+-- Sonderziel eines Auftrags (scripts/civil.lua, site.job.goal): eigene Phase vor dem Finale.
+--   cargo  Frachter: Frachtkiste einnehmen   crew  Linienschiff: Crew aus Zellen befreien (eigene Soldaten)
+--   data   Forschungsschiff: Forschungsdaten einnehmen (+ Spur)   wreck  Bergungsschiff: Schiff im Orbit wird sicher
+--          zum Wrack, wenn es noch zu mehr als der Hälfte steht
+local function add_goal(site)
+  local goal = site.job and site.job.goal
+  if not goal then return end
+  local J, t = config.CIVIL.job, site.tier or 0
+  local ph
+  if goal == "cargo" then
+    ph = {{k = "seize", label = "cargo", style = "cargo", offset = {-16, 12}, vault = J.cargo}}
+  elseif goal == "crew" then
+    ph = {{k = "seize", label = "crew", style = "prison", offset = {16, 12},
+      vault = {{"nh-ally-soldier", J.crew[1] + J.crew[2] * t}}}}
+  elseif goal == "data" then
+    ph = {{k = "seize", label = "data", style = "data", offset = {0, -18},
+      vault = {{"nh-hive-data", J.data[1] + J.data[2] * t}}}}
+  elseif goal == "wreck" then
+    ph = {{k = "orbit", label = "wreck", wreck = true, delay = 1, ships = site.foe_race and {"faction:" .. site.foe_race}
+      or {"class:destroyer", "class:frigate"}}}
+  end
+  if not ph then return end
+  ph.key = "job-" .. goal
+  local list = make_custom(site.mission)
+  table.insert(list, #list, ph)
+end
+
+-- Länge würfeln und ggf. eigene Phasenliste bauen. Nicht für Kolonien, Außenposten und Städte.
+local function roll_length(site, kind)
+  local base = missions.TYPES[kind]
+  if kind == "kolonie" or base.outpost or base.town then return "normal" end
+  local L = config.MISSION_LENGTH
+  local elite = site.job and site.job.elite  -- Wanderer: immer lang
+  local total = 0
+  for _, w in pairs(L.weights) do total = total + w end
+  local r, len = math.random() * total, "normal"
+  for _, name in ipairs{"short", "normal", "long"} do
+    r = r - (L.weights[name] or 0)
+    if r <= 0 then len = name break end
+  end
+  if elite then len = "long" end
+  if len == "normal" then return len end
+  local list = {}
+  for idx, ph in ipairs(base) do
+    local copy = copy_deep(ph)
+    copy.key = kind .. "-" .. idx
+    list[#list + 1] = copy
+  end
+  for k, v in pairs(base) do if type(k) ~= "number" then list[k] = v end end
+  if len == "short" then
+    local dropped = 0
+    for idx = #list, 2, -1 do
+      if dropped < L.drop and side_phase(list[idx]) and #list > 2 then
+        table.remove(list, idx)
+        dropped = dropped + 1
+      end
+    end
+    if dropped == 0 then return "normal" end
+  else
+    local n = math.random(L.extra[1], L.extra[2])
+    local pool = {table.unpack(EXTRA_KINDS)}
+    for _ = 1, n do
+      local i = math.random(#pool)
+      local what = table.remove(pool, i)
+      local ph = EXTRA[what](site)
+      ph.key = "extra-" .. what
+      ph.loot = L.extra_loot
+      -- vor der letzten Phase einschieben (das Finale bleibt das Finale)
+      table.insert(list, #list, ph)
+    end
+  end
+  site.mission.custom = list
+  return len
+end
 
 -- Gegner-Force eines Platzes: Fraktions-Missionen die der Rasse, sonst die Hive.
 local function foe(site) return site.foe or config.FORCE end
@@ -405,7 +542,7 @@ local function build_camps(parent, site, n)
     end
     return
   end
-  local look = config.LOOK[parent] or missions.sites.planet_of(parent)
+  local look = config.LOOK[parent] or config.LOOK[missions.sites.planet_of(parent)] or missions.sites.planet_of(parent)
   local pool = {}
   for name, def in pairs(config.SHIPS) do
     -- kleine Basen: Kolonien und leichte Außenposten (Generator 2026-12-07)
@@ -442,6 +579,8 @@ end
 
 -- Hive-Tresor in die Basis stellen (Inhalt = vault des Ziels), auf der Karte markieren.
 -- `offset` ({dx, dy}, sonst unter der Mitte), `style` "prison" = Gefangenen-Tresor (Zwischenfall, eigene Texte).
+local VAULT_ICON = {prison = "nh-ally-soldier", cargo = "nh-ship-salvage", data = "nh-hive-data"}
+local VAULT_TEXT = {prison = "Gefangene", cargo = "Fracht", data = "Forschungsdaten"}
 local function place_vault(parent, site, obj, o, offset, style)
   local s = site.surface
   if not (s and s.valid and site.base_at) then return end
@@ -463,8 +602,8 @@ local function place_vault(parent, site, obj, o, offset, style)
   for _, f in pairs(forces()) do
     if f.is_space_location_unlocked(location(parent)) then
       local ok, tag = pcall(f.add_chart_tag, s, {position = v.position,
-        icon = {type = "item", name = style == "prison" and "nh-ally-soldier" or "nh-hive-gatling"},
-        text = style == "prison" and "Gefangene" or "Hive-Tresor"})
+        icon = {type = "item", name = VAULT_ICON[style or ""] or "nh-hive-gatling"},
+        text = VAULT_TEXT[style or ""] or "Hive-Tresor"})
       if ok then o.tag = tag end
     end
   end
@@ -529,7 +668,7 @@ end
 -- Ziele der aktuellen Phase anlegen (Zeitpunkte, Zählstände).
 local function begin_phase(parent, site)
   local m = site.mission
-  local phase = missions.TYPES[m.type][m.phase]
+  local phase = missions.phases(m)[m.phase]
   if not phase then return end
   m.state[m.phase] = m.state[m.phase] or {}
   local st = m.state[m.phase]
@@ -585,25 +724,27 @@ function missions.start(parent, site, kind)
   kind = kind or (def and def.mission)
   if not (kind and missions.TYPES[kind]) or site.mission then return end
   site.mission = {type = kind, phase = 1, state = {}, started = game.tick, kill_totals = {}}
+  site.mission.length = roll_length(site, kind)
+  add_goal(site)
   if kind ~= "kolonie" then missions.bonus(site) end
   -- Zählstände der Gebäude-Ziele beim Öffnen merken (die Drohnen bauen nach, das Ziel bleibt die Anfangszahl).
-  for _, phase in ipairs(missions.TYPES[kind]) do
+  for _, phase in ipairs(missions.phases(site.mission)) do
     for i, obj in ipairs(phase) do
       if obj.k == "kill" then site.mission.kill_totals[obj.label or i] = count_in_base(site, obj.names) end
     end
   end
   local n = 0
-  for _, phase in ipairs(missions.TYPES[kind]) do
+  for _, phase in ipairs(missions.phases(site.mission)) do
     for _, obj in ipairs(phase) do if obj.k == "camps" then n = n + obj.n end end
   end
   if n > 0 and site.surface and site.surface.valid then build_camps(parent, site, n) end
   -- Tresore gleich beim Öffnen (Ziel zählt schon vor seiner Phase).
-  for idx, phase in ipairs(missions.TYPES[kind]) do
+  for idx, phase in ipairs(missions.phases(site.mission)) do
     for i, obj in ipairs(phase) do
       if obj.k == "seize" then
         site.mission.state[idx] = site.mission.state[idx] or {}
         site.mission.state[idx][i] = site.mission.state[idx][i] or {}
-        place_vault(parent, site, obj, site.mission.state[idx][i], obj.offset)
+        place_vault(parent, site, obj, site.mission.state[idx][i], obj.offset, obj.style)
       end
     end
   end
@@ -633,9 +774,12 @@ local function check(parent, site, obj, o, active)
           {station = true, title = factions.title(kind) or "Wachstation", loot = {}, race = race})
         p = p or (kind and fleet.spawn(kind, location(parent), nil,
           {station = true, title = factions.title(kind) or "Wachstation", loot = {}},
-          {size = not obj.label and 1 or nil, mission = true, boss = op == "boss"}))
+          {size = (not obj.label or obj.wreck) and 1 or nil, mission = true, boss = op == "boss"}))
         o.platforms = o.platforms or {}  -- Ziel kam erst nach Phasenbeginn dazu (älterer Spielstand)
         if p then o.platforms[#o.platforms + 1] = p end
+        -- Auftrag eines Bergungsschiffs: dieses Schiff wird sicher zum Wrack (wrecks.start)
+        local e = p and obj.wreck and ships.get(p)
+        if e then e.wreck_sure = true end
       end
       if #o.platforms > 0 then
         tell({"nomad-hive.mission-ships-arrived", title(site), config.loc_name(location(parent))},
@@ -663,6 +807,17 @@ local function check(parent, site, obj, o, active)
     if site.destroyed then o.done = true end
   elseif obj.k == "seize" then
     if seize_step(site, o) then o.done = true end
+  elseif obj.k == "defend" then
+    if not active then return false end
+    if towns.defend_step(site, o, obj, present(site)) then
+      o.done = true
+      if o.failed then
+        m.town_fell = true
+        tell({"nomad-hive.town-fell", title(site)}, "utility/game_lost")
+      else
+        m.town_share = o.houses / o.houses0
+      end
+    end
   end
   return o.done == true
 end
@@ -711,12 +866,38 @@ local function finish(parent, site)
       if ships.is_target_force(f) and f.is_space_location_unlocked(location(parent)) then reputation.add(f, config.TOWN.rep) end
     end
   end
-  if not more and m.type ~= "kolonie" then
+  -- Stadt verteidigt: Ruf nach Anteil stehender Häuser, gefallen → Ruf weg, keine Belohnung
+  if m.town_fell or m.town_share then
+    for _, f in pairs(game.forces) do
+      if ships.is_target_force(f) and f.is_space_location_unlocked(location(parent)) then
+        reputation.add(f, m.town_fell and config.TOWN.defend.fail_rep or math.floor(config.TOWN.rep * 1.5 * m.town_share + 0.5))
+      end
+    end
+    if m.town_share then
+      tell({"nomad-hive.town-saved", title(site), math.floor(m.town_share * 100 + 0.5)}, "utility/research_completed")
+    end
+  end
+  if not more and m.type ~= "kolonie" and not m.town_fell then
     -- Fraktions-Missionen: keine Hive-Grundbeute, nur die der Fraktion (def.loot) und die Bonus-Gebäude
     if not site.foe then
       for _, it in pairs(chain_loot(site, config.MISSION.loot)) do list[#list + 1] = it end
     end
     for _, it in pairs(chain_loot(site, config.mission_loot(def))) do list[#list + 1] = it end
+    local lf = config.MISSION_LENGTH.reward[m.length or "normal"] or 1
+    if lf ~= 1 then  -- Missions-Länge: lang doppelt, kurz weniger
+      for _, it in pairs(list) do
+        local n = it.count or it[2]
+        n = math.max(1, math.floor(n * lf + 0.5))
+        if it.count then it.count = n else it[2] = n end
+      end
+    end
+    if m.town_share then  -- verteidigte Stadt: Belohnung nach Anteil stehender Häuser
+      for _, it in pairs(list) do
+        local n = it.count or it[2]
+        n = math.max(1, math.floor(n * m.town_share + 0.5))
+        if it.count then it.count = n else it[2] = n end
+      end
+    end
     for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
     local op = missions.TYPES[m.type].outpost
     if op then
@@ -746,7 +927,15 @@ local function finish(parent, site)
       end
     end
     -- Bezahlung des Auftraggebers (Zivil-Auftrag / erster Auftrag, scripts/civil.lua)
-    for _, it in pairs(site.extra_loot or (chain and chain.extra_loot) or {}) do list[#list + 1] = it end
+    local late = site.job and site.job.due and game.tick > site.job.due
+    for _, it in pairs(site.extra_loot or (chain and chain.extra_loot) or {}) do
+      if late then  -- Frist verpasst: nur ein Teil der Bezahlung
+        local n = math.max(1, math.floor((it.count or it[2]) * config.CIVIL.job.late_pay + 0.5))
+        it = {name = it.name or it[1], count = n, quality = it.quality or it[3]}
+      end
+      list[#list + 1] = it
+    end
+    if site.job and missions.on_job_done then pcall(missions.on_job_done, parent, site, not late) end
     mevents.on_finish(site, list)  -- Blitzangriff: Zusatzbeute
     deliver(parent, site, list)
     tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
@@ -813,7 +1002,7 @@ end
 function missions.tick(parent, site)
   local m = site.mission
   if not m or m.done then return end
-  local phases = missions.TYPES[m.type]
+  local phases = missions.phases(m)
   mevents.tick(parent, site)
   if m.done then return end
   -- Ziele aller Phasen prüfen (Boden zählt auch vorher), die aktuelle entscheidet.
@@ -821,7 +1010,7 @@ function missions.tick(parent, site)
     m.state[idx] = m.state[idx] or {}
     for i, obj in ipairs(phase) do
       m.state[idx][i] = m.state[idx][i] or {}
-      if idx >= m.phase and obj.k ~= "orbit" and obj.k ~= "hold" then check(parent, site, obj, m.state[idx][i], false) end
+      if idx >= m.phase and obj.k ~= "orbit" and obj.k ~= "hold" and obj.k ~= "defend" then check(parent, site, obj, m.state[idx][i], false) end
     end
   end
   local phase = phases[m.phase]
@@ -831,7 +1020,7 @@ function missions.tick(parent, site)
   end
   if not all then return end
   deliver(parent, site, phase.loot)
-  tell({"nomad-hive.mission-phase-done", title(site), {"nomad-hive-mphase." .. m.type .. "-" .. m.phase}},
+  tell({"nomad-hive.mission-phase-done", title(site), {"nomad-hive-mphase." .. missions.phase_key(m, m.phase)}},
     "utility/new_objective")
   m.phase = m.phase + 1
   if m.phase > #phases then
@@ -840,20 +1029,21 @@ function missions.tick(parent, site)
   end
   begin_phase(parent, site)
   tell({"nomad-hive.mission-phase-start", title(site), m.phase, #phases,
-    {"nomad-hive-mphase." .. m.type .. "-" .. m.phase}, {"nomad-hive-mphase-text." .. m.type .. "-" .. m.phase}})
+    {"nomad-hive-mphase." .. missions.phase_key(m, m.phase)}, {"nomad-hive-mphase-text." .. missions.phase_key(m, m.phase)}})
 end
 
 -- Für das Fenster: Phasen mit Zielen und Fortschritt.
 function missions.status(site)
   local m = site and site.mission
   if not m then return nil end
-  local phases = missions.TYPES[m.type]
+  local phases = missions.phases(m)
   local out = {type = m.type, icon = phases.icon, phase = m.phase, count = #phases, done = m.done, started = m.started,
+    length = m.length,
     phases = {}, bonus = m.type ~= "kolonie" and missions.bonus(site) or {}, chain = site.chain,
     aborted = m.aborted, outpost = phases.outpost, events = mevents.status(site)}
   for idx, phase in ipairs(phases) do
     local st = m.state[idx] or {}
-    local p = {key = m.type .. "-" .. idx, state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),
+    local p = {key = missions.phase_key(m, idx), state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),
       loot = phase.loot, objectives = {}}
     for i, obj in ipairs(phase) do
       local o = st[i] or {}
@@ -876,6 +1066,11 @@ function missions.status(site)
       elseif obj.k == "hold" then
         e.have = o.have or 0
         e.need = config.ticks(obj.minutes * 3600)
+      elseif obj.k == "defend" then
+        e.have = o.have or 0
+        e.need = o.need or config.ticks(obj.minutes * 3600)
+        e.houses, e.houses0 = o.houses, o.houses0
+        e.idle, e.failed, e.wave_in = o.idle, o.failed, o.wave_in
       elseif obj.k == "seize" then
         e.have = o.have or 0
         e.need = SEIZE.seconds * 60

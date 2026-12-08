@@ -52,6 +52,7 @@ local tips = {
   {"finds", "e4", any(research("nh-recon-satellite"), after(90)), "item/coin", 1},
   {"intel", "e3", any(research("nh-recon-satellite"), after(60)), "item/nh-recon-satellite", 1},
   {"civil-ships", "e2", any(research("space-platform"), after(45)), "item/space-platform-starter-pack", 1},
+  {"wanderer", "e2a", after(45), "item/nh-hive-railgun", 1},
   {"thud-pontoons", "k2", research("nh-thud-pontoons"), "item/landfill", 1},
   {"quality", "r", research("quality-module"), "item/nh-shield-generator", 1},
 }

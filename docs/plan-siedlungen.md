@@ -23,7 +23,7 @@ entweder zerstören, verteidigen oder auch ‚stelle xy/h her‘ …“
    Straßen als Kacheln, Verteidigung je Bewohner auf den `defense`-Plätzen (Hive: Kasernen/Geschütze, Fraktion:
    ERM-Gebäude), Wachen in den Gassen. Phasen: Orbit, Wachtürme, Rathaus einnehmen (Tresor), Rest zerstören.
    Befreit (Hive-besetzt) → wird Zivil-Siedlung mit Markt.
-3. **Mission „verteidigen“** (Zivil): Hive-Wellen aus mehreren Richtungen, Zahl stehender Häuser = Erfolg,
+3. **Mission „verteidigen“** (gebaut 2026-12-07: Missions-Art "schutz", Ziel defend, towns.defend_step/wave) (Zivil): Hive-Wellen aus mehreren Richtungen, Zahl stehender Häuser = Erfolg,
    Belohnung nach Anteil, Ruf.
 4. **Liefervertrag** (Zivil): Annahmestellen zählen Waren je Stunde (Ziel/h, Dauer 1–3 h), Anzeige im Hive-Fenster,
    Bezahlung je erfüllter Stunde, Bonus am Ende, Ruf. Ware nach Fortschritt aus schon erforschten Rezepten.

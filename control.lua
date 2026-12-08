@@ -45,6 +45,7 @@ local grounddrop = require("scripts.ground-drop")
 local podst = require("scripts.pod-stations")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
+local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
 local swarm = require("scripts.swarm")
@@ -104,6 +105,7 @@ end)
 script.on_event(defines.events.on_force_created, function(event)
   shields_start(event.force)
   civil.on_force_created(event.force)
+  wanderer.on_force_created(event.force)
 end)
 script.on_event(defines.events.on_player_created, function(event)
   start.on_player_created(event)
@@ -153,6 +155,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   timed("trader", trader.tick)
   timed("trader.gui", trader.gui_tick)
   if event.tick % 60 < config.FIRE_TICKS then timed("civil", civil.tick) end
+  if event.tick % 60 < config.FIRE_TICKS then timed("wanderer", wanderer.tick) end
   timed("wrecks", wrecks.tick)
   timed("wrecks.gui", wrecks.gui_tick)
   timed("loottab", loottab.tick)
@@ -251,6 +254,7 @@ script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
   if wrecks.on_click(event) then return end
   if civil.on_click(event) then return end
+  if wanderer.on_click(event) then return end
   if loottab.on_click(event) then return end
   if vaultgui.on_click(event) then return end
   if thudland.on_click(event) then return end
@@ -755,9 +759,29 @@ remote.add_interface("nomad-hive", {
   spawn_civil = function(location, kind) return civil.spawn(location, kind) end,
   spawn_random = function(location) return civil.spawn_random(location) end,
   civil_status = function() return civil.status() end,
+  -- Wanderer: wanderer_spawn(ort?), wanderer_status(), wanderer_take(force, angebot)
+  wanderer_spawn = function(location) local p, why = wanderer.spawn(location) return p and p.index or why end,
+  wanderer_status = function() return wanderer.status() end,
+  wanderer_take = function(force, i) return wanderer.take(game.forces[force or "player"], i or 1) end,
+  -- Kopfgeldjäger: spawn_bounty(force?, "civil"|"hive"), bounty_buy(index der Plattform, eigene Oberfläche, force?)
+  spawn_bounty = function(force, by) local p = civil.spawn_bounty(game.forces[force or "player"], by) return p and p.index end,
+  bounty_buy = function(index, surface, force)
+    for _, s in pairs(game.surfaces) do
+      if s.platform and s.platform.index == index then
+        local own = game.surfaces[surface]
+        return civil.bounty_buy(game.forces[force or "player"], s.platform, own and own.platform)
+      end
+    end
+    return false
+  end,
+  -- Sonderhandel: civil_deals(force?) = Angebote aller Zivilschiffe, civil_deal_buy(index, eigene Plattform-Oberfläche)
+  civil_deals = function(force, fresh) return civil.debug_deals(game.forces[force or "player"], fresh) end,
+  civil_deal_buy = function(index, surface, force, i)
+    local s = game.surfaces[surface]
+    return civil.deal_buy(game.forces[force or "player"], index, s and s.platform, nil, i)
+  end,
   -- Stufe 2: Ruf setzen/lesen, Kopfgeldjäger sofort, Auftrag annehmen (Test)
   rep = function(force, value) local f = game.forces[force or "player"] if value then storage.nh_rep = storage.nh_rep or {} storage.nh_rep[f.index] = value end return storage.nh_rep and storage.nh_rep[f.index] or 0 end,
-  spawn_bounty = function(force) return civil.spawn_bounty(game.forces[force or "player"]) end,
   -- Annehmen ohne Spieler (Headless): Stellvertreter mit Force, Name, print, surface
   accept_job = function(force, platform_index, i)
     local stub = {force = game.forces[force or "player"], name = "Test", print = function(m) log(serpent.line(m)) end}
@@ -836,7 +860,12 @@ remote.add_interface("nomad-hive", {
   swarm_now = function(parent, seconds) return swarm.now(parent, seconds) end,  -- Stufe 5: Schwarm in n s
   swarm_call = function(parent, force) return swarm.call(parent, game.forces[force or "player"]) end,
   swarm_status = function(parent) return swarm.status(parent) end,
-  find_reveal = function(parent, force) finds.reveal_all(parent, game.forces[force or "player"]) end,
+  -- kind (Test): alle noch ungebauten Funde des Platzes werden zu dieser Art
+  find_reveal = function(parent, force, kind)
+    local site = sites.get(parent)
+    if kind and site then for _, f in pairs(site.finds or {}) do if not f.built then f.kind = kind end end end
+    finds.reveal_all(parent, game.forces[force or "player"])
+  end,
   intel_arrive = function(force, location) return intel.on_arrival(game.forces[force or "player"], location) end,
 
   -- Zustand fuer Tests: Anzahl Kaempfe, Hive-Schiffe, bewegte Einheiten.

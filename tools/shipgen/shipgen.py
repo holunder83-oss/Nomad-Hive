@@ -948,6 +948,42 @@ def power_module(kind):
     raise ValueError(kind)
 
 
+# Abwandlungen (User 2026-12-08: „bei kleinen bleiben, aber immer dasselbe Layout ist langweilig“): weitere Anordnungen
+# derselben Teile in derselben Grundfläche (Maschinensektion und Rumpf bleiben gleich) und jede davon gespiegelt
+# und/oder auf den Kopf gestellt. Ein Schiff wählt eine Abwandlung für alle seine Kraftwerke.
+def power_layouts(kind):
+    base = [power_module(kind)]
+    if kind == "kern":
+        # Reaktor in der Mitte, zwei Wärmetauscher an seinen äußeren Wärme-Anschlüssen (u 1 und 5), je eine Turbine
+        # darunter, Wasser kommt über die Rohrsäule in der Mitte (verbindet beide Tauscher-Enden bei u 3)
+        base.append([("nuclear-reactor", 1, 0, NORTH), ("heat-exchanger", 0, 5, SOUTH), ("heat-exchanger", 4, 5, SOUTH),
+                     ("steam-turbine", 0, 7, NORTH), ("steam-turbine", 4, 7, NORTH)] +
+                    [("pipe", 3, v, NORTH) for v in range(5, 12)])
+    W = max(u + ENT[n][0] for layout in base for n, u, v, d in layout)  # alle Bauteile hier NORTH/SOUTH
+    H = max(v + ENT[n][1] for layout in base for n, u, v, d in layout)
+    out = []
+    for layout in base:
+        for flip_u in (False, True):
+            for flip_v in (False, True):
+                parts = []
+                for n, u, v, d in layout:
+                    w, h, _ = ENT[n]
+                    if d in (EAST, WEST):
+                        w, h = h, w
+                    if flip_u:
+                        u, d = W - u - w, mirror_dir(n, d)
+                    if flip_v:
+                        v = H - v - h
+                        if n == "storage-tank":
+                            d = EAST if d == NORTH else NORTH
+                        elif d in (NORTH, SOUTH):
+                            d = SOUTH if d == NORTH else NORTH
+                    parts.append((n, u, v, d))
+                if sorted(parts) not in [sorted(o) for o in out]:  # symmetrische Formen nur einmal
+                    out.append(parts)
+    return out
+
+
 def mirror_dir(name, d):
     # Tank: Anschluesse oben links/unten rechts (Nord) <-> oben rechts/unten links (Ost)
     if name == "storage-tank":
@@ -957,13 +993,18 @@ def mirror_dir(name, d):
 
 def place_power(ship, rng, kind, want, need, target_v=None):
     """Setzt bis zu `want` Modul-Paare (links + Spiegelbild), verteilt ueber das Innere, mind. 2 Felder vom Rand."""
-    mod = [(n, u, v) + ship.size(n, d) + (d,) for n, u, v, d in power_module(kind)]
-    W = max(u + w for _, u, _, w, _, _ in mod)
-    H = max(v + h for _, _, v, _, h, _ in mod)
+    # Abwandlung (power_layouts) aus dem Zustand des Zufalls, ohne ihn weiterzudrehen: Abwandlung 0 = Grundform, damit
+    # bleiben die übrigen Entwürfe gleich. Passt die Abwandlung nirgends, die Grundform.
+    layouts = power_layouts(kind)
+    pick = random.Random(repr(rng.getstate()[1][:8])).randrange(len(layouts))
+    mods = [[(n, u, v) + ship.size(n, d) + (d,) for n, u, v, d in layouts[i]] for i in ([pick, 0] if pick else [0])]
+    W = max(u + w for _, u, _, w, _, _ in mods[0])
+    H = max(v + h for _, _, v, _, h, _ in mods[0])
     placed = []
     # Basen (ohne target_v) wie bisher; Schiffe prüfen auch Rohre der Triebwerks-Versorgung
     fluid = FLUID_ENTS if target_v is not None else FLUID_ENTS - {"pipe"}
-    for _ in range(want):
+
+    def candidates(mod):
         cands = []
         for ou in range(ship.u0, -W + 1):
             for ov in range(ship.v0, ship.v1 - H + 2):
@@ -993,6 +1034,14 @@ def place_power(ship, rng, kind, want, need, target_v=None):
                 else:  # Schiffe: Kraftwerk zwischen Hub und Triebwerken
                     score = abs(cu) * 0.15 + abs(cv - target_v) * 0.5 + (4 if cv < 0 else 0)
                 cands.append((score - spread * 0.8 + rng.random(), ou, ov))
+        return cands
+
+    for _ in range(want):
+        mod, cands = None, []
+        for m in mods:
+            mod, cands = m, candidates(m)
+            if cands:
+                break
         if not cands:
             break
         _, ou, ov = min(cands)

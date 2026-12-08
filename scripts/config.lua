@@ -451,13 +451,17 @@ local config = {
   -- Zerstört → Beute (BASE_LOOT + loot), Ort weg, nach `cooldown` wieder frei. Höchstens `max_open` gleichzeitig.
   -- Plätze für Kolonien und Missionen: je Planet 3 („<planet>-1“ … „-3“ → Ort nh-hive-<planet>-<n>).
   SLOTS = {"nauvis-1", "nauvis-2", "nauvis-3", "vulcanus-1", "vulcanus-2", "vulcanus-3", "gleba-1", "gleba-2", "gleba-3",
-    "fulgora-1", "fulgora-2", "fulgora-3", "aquilo-1", "aquilo-2", "aquilo-3"},
+    "fulgora-1", "fulgora-2", "fulgora-3", "aquilo-1", "aquilo-2", "aquilo-3",
+    -- ERM-Heimatwelten (User 2026-12-08), nur mit aktiver Rasse (Liste wird unten gefiltert)
+    "char-1", "char-2", "char-3", "earth-1", "earth-2", "earth-3", "aiur-1", "aiur-2", "aiur-3"},
+  -- Plätze an ERM-Heimatwelten: Missionen und Außenposten dort immer gegen diese Rasse (Bosse bleiben Hive).
+  HOME_RACE = {char = "zerg", earth = "redarmy", aiur = "toss"},
   -- Reisen zu den (versteckten) Hive-Orten nur über das Fenster: Dauer des Sprungs, Heimatplanet abweichend vom
   -- Gelände (Haupt-Hive liegt hinter Aquilo).
   JUMP_TICKS = 20 * 60,
   HOME = {prime = "aquilo"},
   -- Gelände der Missions-Orte und des Haupt-Hives (für generierte Basen je Planet, prototypes/hive-planets.lua).
-  LOOK = {prime = "vulcanus"},
+  LOOK = {prime = "vulcanus", char = "vulcanus", earth = "nauvis", aiur = "nauvis"},  -- auch je Planet (Plätze)
   -- Außenposten (User, 2026-12-03: „Knopf Außenposten suchen – leicht/mittel/schwer, jede 10. ein Bosskampf, an den
   -- Fortschritt angepasst, gemütlicher Anfang“): selbst angeforderte Missionen. tier_add = Stufe relativ zum
   -- Fortschritt der Force, base_role = welche Basen (Kolonie-Basen klein, Missions-Basen größer), reward = Faktor auf
@@ -474,9 +478,24 @@ local config = {
 
   -- Siedlungen (scripts/towns.lua, docs/plan-siedlungen.md): Anteil der Missionen, die eine besetzte Stadt sind
   -- (Hive-Missionen bzw. Fraktions-Missionen), Ruf fürs Befreien.
-  TOWN = {chance = 0.2, faction_chance = 0.25, rep = 10},
+  -- defend (Stufe 3, „Stadt verteidigen“): share = Anteil der Siedlungs-Missionen; Welle alle every Sekunden aus
+  -- 1–dirs Richtungen, Einheiten base + per_tier × Stufe; fail_share = darunter gefallen (keine Belohnung, Ruf fail_rep).
+  TOWN = {chance = 0.2, faction_chance = 0.25, rep = 10,
+    defend = {share = 0.5, every = 35, dirs = 3, base = 10, per_tier = 3, max = 50, fail_share = 0.4, fail_rep = -15,
+      ammo = {"firearm-magazine", "piercing-rounds-magazine"}, rockets = "rocket", ammo_count = 40}},
   -- Zwischenfälle in Missionen (scripts/mission-events.lua, User 2026-12-07: „Missionen sollen spannend sein“).
   -- count: {ab Missions-Stufe, Anzahl}; weights/from_tier je Art; Zeiten in Minuten (Zeitraffer gilt).
+  -- Missions-Länge (User 2026-12-07: „längere mit doppelter Belohnung und kürzere“): Gewichte, Beute-Faktor am Ende;
+  -- kurz = bis zu `drop` Nebenphasen (nur Halten/Lager/Begleitschiffe) fallen weg, lang = `extra` Zusatzphasen.
+  MISSION_LENGTH = {weights = {short = 25, normal = 50, long = 25}, reward = {short = 0.6, normal = 1, long = 2},
+    drop = 2, extra = {1, 2}, extra_loot = {{"nh-hive-core", 6}}},
+  -- Der Wanderer (scripts/wanderer.lua, User 2026-12-07): seltenes Gigaschiff mit Elite-Missionen. Minuten (Zeitraffer).
+  -- Angebote: Stufe = Fortschritt + tier_add, Preis Hive-Daten price[1] + price[2] × Stufe (kostenlos unter Fortschritt
+  -- free_below), Belohnung Hive-Waffe (Qualität + weapon_bonus) + Kerne cores[1] + cores[2] × Stufe + goods Würfe.
+  -- Elite-Missionen sind immer lang und haben einen Zwischenfall mehr. Besiegt: kill_* Beute; angegriffen → after_attack.
+  WANDERER = {force = "nh-wanderer", first = {45, 90}, every = {240, 360}, after_attack = {600, 900}, stay = {15, 20},
+    offers = {2, 3}, tier_add = {1, 2}, price = {2, 2}, free_below = 2, weapon_bonus = 1, cores = {10, 4}, goods = 3,
+    extra_events = 1, kill_cores = 120, kill_data = 40, kill_weapons = 3},
   MISSION_EVENTS = {
     count = {{0, 1}, {4, 2}},
     weights = {reinforce = 30, escape = 25, fuse = 20, prisoners = 20, blitz = 25},
@@ -504,6 +523,7 @@ local config = {
     startrampe = {{name = "low-density-structure", count = 40}, {name = "rocket-fuel", count = 40}},
     gefaengnis = {{name = "nh-hive-data", count = 20}, {name = "nh-hive-core", count = 10}},
     stadt = {{name = "nh-hive-core", count = 15}, {name = "nh-ship-salvage", count = 8}, {name = "nh-ally-soldier", count = 6}},
+    schutz = {{name = "nh-hive-core", count = 12}, {name = "nh-ship-salvage", count = 12}, {name = "nh-ally-soldier", count = 8}},
   },
 
   MISSION = {first = {20, 40}, every = {90, 150}, max_open = 2, cooldown = 2 * 60 * 3600,
@@ -517,7 +537,7 @@ local config = {
     -- klasse der Missions-Schiffe (Wachstation darunter = Schiff dieser Klasse statt eigener Station), Anteil der
     -- Geschütze, die stehen bleiben, Faktor auf Hive-Beute, Bonus-Gebäude (Arten, Stück, beste Qualität).
     scale = {
-      planet_add = {nauvis = 0, vulcanus = 0, gleba = 0, fulgora = 1, aquilo = 1},
+      planet_add = {nauvis = 0, vulcanus = 0, gleba = 0, fulgora = 1, aquilo = 1, char = 1, earth = 1, aiur = 1},
       class_cap = {"scout", "scout", "corvette", "corvette", "frigate", "frigate", "destroyer", "cruiser", "battleship"},
       keep_turrets = {0.25, 0.35, 0.5, 0.6, 0.75, 0.9, 1, 1, 1},
       reward = {0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.3, 1.5},
@@ -622,9 +642,20 @@ local config = {
     -- Aufträge (Stufe 2): an Planeten mit Hive-Plätzen bietet ein Zivilschiff `jobs` Aufträge an; Stufe = Fortschritt
     -- + tier_spread; Bezahlung = Ladung-Würfe (`pay` Würfe), kommt zur Missions-Beute dazu.
     jobs = {1, 3}, tier_spread = {-1, 1}, pay = 2,
+    -- Aufträge als Verträge (User 2026-12-07): Sonderziel je Auftraggeber (eigene Phase vor dem Finale) und Frist ab
+    -- Annahme (Minuten, Zeitraffer). Pünktlich → Ruf ontime_rep, zu spät → Bezahlung × late_pay, Ruf late_rep.
+    job = {deadline = {60, 120}, ontime_rep = 5, late_rep = -5, late_pay = 0.5,
+      goals = {freighter = "cargo", liner = "crew", explorer = "data", salvager = "wreck"},
+      cargo = {{"nh-ship-salvage", 8}}, crew = {4, 1}, data = {3, 1}},
     -- Rettung: Hive-Angreifer besiegt, während er ein Zivilschiff angriff → Ladung × Anteil stehender Gebäude, unter
     -- rescue_min nichts (User: „Beute nach Restleben, unter 30 % weniger/keine“).
-    rescue_min = 0.3},
+    rescue_min = 0.3,
+    -- Sonderhandel (User 2026-12-07: „Zivilschiffe sollten ab und zu spezielle Handel haben“): mit `chance` hat ein
+    -- Zivilschiff ein Angebot je Force, passend zur Art (Frachter Restposten −sale, Linienschiff Söldner gegen Kerne,
+    -- Forschungsschiff Sternenkarte = Spur gegen Hive-Daten, Bergungsschiff Hive-Waffe aus einem Wrack); mit `wanted`
+    -- stattdessen ein Gesuch (sie brauchen Ware, zahlen mit Ladung + Hive-Daten + Ruf).
+    deal = {chance = 0.4, wanted = 0.25, sale = 0.5, sale_size = 1.5, mercs = {6, 14}, merc_core = 0.5,
+      chart_data = {4, 8}, wreck_core = {8, 16}, wanted_value = 300, wanted_rep = 4, extra = {1, 2}}},
   -- Flottenkämpfe (scripts/fleet.lua, User 2026-12-05): Größe {Schiffe, Gewicht}; ab Klasse heavy_class (4 =
   -- Zerstörer) heavy_extra mehr, Boss/Missionen extra; Begleiter bis escort_below Klassen kleiner; Abstand zwischen den
   -- Schiffen gap (Felder, eher groß), mindestens min_gap.
@@ -672,11 +703,18 @@ local config = {
   -- spread Felder), Arten mit Gewicht. Dorf: Angebote am Markt, Belagerung (Chance, Trupp, Zeit, Ruf bei Rettung).
   -- Absturz: Überlebende (Soldaten-Items). Lager: Chance auf Wachen. Brutstätte: alle brood_every min ein Geschütz
   -- mehr bis brood_max. Erz: Radius, Menge je Feld. Funkbake: Figur bis beacon_range Felder → Spur.
-  FINDS = {count = {1, 3}, margin = 60, spread = 140,
+  -- Stelle (User 2026-12-08: „viel zu nahe, sollen random auftauchen und an random Orten“): beliebige Richtung,
+  -- Abstand margin + spread[1..2] Felder hinter der Sperrzone; jeder Fund taucht erst appear Minuten (zufällig) nach
+  -- dem Öffnen auf.
+  FINDS = {count = {1, 3}, margin = 60, spread = {60, 700}, appear = {0, 40},
     kinds = {{"village", 20}, {"crash", 20}, {"camp", 20}, {"brood", 12}, {"ore", 14}, {"beacon", 14}, {"smuggler", 10}},
     village_offers = 4, siege_chance = 0.4, siege_units = 8, siege_time = 5 * 3600, siege_trigger = 120, village_rep = 8,
     survivors = {3, 8}, camp_guard = 0.5, brood_every = 8, brood_max = 12,
-    ore_radius = 7, ore_amount = {20000, 60000}, beacon_range = 8, land_search = 80},
+    ore_radius = 7, ore_amount = {20000, 60000}, beacon_range = 8, land_search = 80,
+    -- Schwarzmarkt der Piraten (Schmuggler-Versteck): Preise in Hive-Kernen/-Daten × price je Ruf-Stufe
+    -- (Ware wie beim Händler, Stufe + quality_up, Budget × size, Preis × markup × price[Ruf-Stufe])
+    pirates = {offers = 4, quality_up = 3, size = 1.5, markup = 1.5, weapon_chance = 0.6, weapon = {18, 30}, mercs = 6,
+      mercs_price = 8, price = {hated = 0.6, bad = 0.8, neutral = 1.2, good = 1.6}}},
   -- Spurenbuch (scripts/intel.lua, Stufe 3): Chancen je Quelle, Händlerpreis einer Spur, gemerkte Einträge je Force.
   INTEL = {radio = 0.25, wreck = 0.5, scan = 0.5, trader_price = {name = "nh-hive-data", count = 10}, keep = 30},
   -- Erster Auftrag (Stufe 2, User 2026-12-05: „von Anfang an verfügbar, Belohnung Silo + ein paar Satelliten“):
@@ -688,7 +726,12 @@ local config = {
   REPUTATION = {min = -100, max = 100, kill = -30, rescue = 15, recover_per_hour = 6, bounty_below = -40,
     price_bad = 0.5, price_good = 0.1, bounty_every = {30, 50}, bounty_first = {5, 10}, bounty_stay = 20,
     bounty_class = {{0, {"class:bounty-frigate", "class:frigate"}}, {3, {"class:bounty-destroyer", "class:destroyer"}},
-      {6, {"class:bounty-cruiser", "class:cruiser"}}}, bounty_loot = 3},
+      {6, {"class:bounty-cruiser", "class:cruiser"}}}, bounty_loot = 3,
+    -- Kopfgeldjäger überarbeitet (User 2026-12-07: „sollten auch bei gutem Karma kommen, einfach viel seltener“):
+    -- Abstand je Ruf-Stufe (Minuten), frühestens bounty_after Minuten nach Spielbeginn; bei neutralem/gutem Ruf hat die
+    -- Hive das Kopfgeld ausgesetzt. Freikaufen: Hive-Kerne cores + per_tier × Fortschritt, bei „hated“ × hated.
+    bounty_by_level = {hated = {30, 50}, bad = {60, 90}, neutral = {120, 180}, good = {240, 360}}, bounty_after = 60,
+    bounty_buyout = {cores = 5, per_tier = 3, hated = 1.5}},
   TRADER = {
     title = "Händler",
     first = {90, 150}, every = {180, 240}, stay = 60, min_stay = 5 * 3600, warn = 5,
@@ -1047,13 +1090,13 @@ end
 -- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
 local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
-  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived", "find-village-siege",
+  "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived-", "wanderer-arrived", "wanderer-attacked", "find-village-siege",
   "swarm-warn", "swarm-arrived", "swarm-called"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
   "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
-  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted", "find-found"}
+  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted", "find-found", "deal-done-", "bounty-bought", "wanderer-left", "wanderer-taken"}
 local function msg_set(list)
   local exact, prefix = {}, {}
   for _, k in pairs(list) do
@@ -1079,6 +1122,15 @@ end
 
 -- Statt force.print/game.print: druckt nur bei Spielern, die diese Art Meldung sehen wollen.
 -- `target` = LuaForce oder game; `opts` wie bei LuaPlayer.print.
+-- Funk-Fenster (Zivilschiffe, Kopfgeldjäger, Wanderer) oben rechts statt in der Mitte (User 2026-12-07). `width` =
+-- feste Breite des Rahmens in GUI-Pixeln (ohne Skalierung), damit die Lage vor dem ersten Zeichnen stimmt.
+function config.place_radio(player, frame, width)
+  local sc = player.display_scale or 1
+  frame.style.width = width
+  frame.location = {x = math.max(0, math.floor(player.display_resolution.width - (width + 12) * sc)),
+    y = math.floor(12 * sc)}
+end
+
 function config.tell(target, msg, opts)
   if not target then return end
   local players = (target == game) and game.connected_players or target.connected_players
@@ -1094,8 +1146,8 @@ end
 
 -- Vom Skript gesteuerte Seite im Schiffskampf (Hive oder Zivil): feuert von selbst, Munition frei, Hub als Ziel.
 function config.is_ai(force)
-  return force and (force.name == config.FORCE or force.name == config.CIVIL_FORCE or force.name == config.BOUNTY_FORCE)
-    or false
+  return force and (force.name == config.FORCE or force.name == config.CIVIL_FORCE or force.name == config.BOUNTY_FORCE
+    or force.name == "nh-wanderer") or false
 end
 
 -- Wrack-Chance bei `intact` (Anteil stehender Gebäude, 0..1; nil = unbekannt → Grundchance). 0 bei zu viel Schaden.
@@ -1105,6 +1157,15 @@ function config.wreck_chance(intact)
   if intact <= c.min_standing then return 0 end
   local k = (intact - c.min_standing) / (1 - c.min_standing)
   return c.chance + (c.chance_max - c.chance) * math.min(1, k)
+end
+
+-- Plätze ohne Ort (Planet der Rasse fehlt, z. B. ohne ERM) aus der Liste nehmen; im Daten-Teil gibt es keine Prototypen.
+if prototypes and prototypes.space_location then
+  local kept = {}
+  for _, s in ipairs(config.SLOTS) do
+    if prototypes.space_location["nh-hive-" .. s] then kept[#kept + 1] = s end
+  end
+  config.SLOTS = kept
 end
 
 return config

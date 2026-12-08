@@ -49,7 +49,7 @@ end
 -- Zwischenfall anlegen (Phase, Uhr); Gefangene setzen gleich ihren Tresor.
 local function make(parent, site, kind)
   local m = site.mission
-  local t = events.M.TYPES[m.type]
+  local t = events.M.phases(m)
   local cfg = config.MISSION_EVENTS
   local tier = site.tier or 3
   local ev = {kind = kind}
@@ -82,7 +82,7 @@ end
 -- Würfeln beim Start der Mission (missions.start).
 function events.roll(parent, site)
   local m = site.mission
-  local t = m and events.M.TYPES[m.type]
+  local t = m and events.M.phases(m)
   if not t or t.outpost or m.type == "kolonie" or m.events then return end
   local cfg = config.MISSION_EVENTS
   m.events = {}
@@ -90,6 +90,7 @@ function events.roll(parent, site)
   local tier = site.tier or 3
   local n = 1
   for _, e in ipairs(cfg.count) do if tier >= e[1] then n = e[2] end end
+  if site.job and site.job.elite then n = n + config.WANDERER.extra_events end  -- Elite-Mission des Wanderers
   local taken = {}
   for _ = 1, n do
     local kind = weighted(cfg.weights, function(k)
@@ -105,7 +106,7 @@ end
 function events.add(parent, site, kind)
   local m = site and site.mission
   if not m or m.done then return nil, "keine laufende Mission" end
-  local t = events.M.TYPES[m.type]
+  local t = events.M.phases(m)
   if not fits(t, kind) then return nil, "passt nicht zu dieser Mission" end
   m.events = m.events or {}
   local ev = make(parent, site, kind)
@@ -158,7 +159,7 @@ function events.on_phase(parent, site, idx)
     end
   end
   -- Countdown-Ziele dieser Phase (missions.TYPES: kill mit countdown/launch)
-  local phase = events.M.TYPES[m.type][idx]
+  local phase = events.M.phases(m)[idx]
   for i, obj in ipairs(phase or {}) do
     if obj.countdown then
       local o = m.state[idx][i]
@@ -203,7 +204,7 @@ function events.tick(parent, site)
         events.M.tell({"nomad-hive.mev-escape-fled", events.M.title(site)})
       end
     elseif ev.kind == "fuse" and ev.state == "armed" then
-      local phase = events.M.TYPES[m.type][ev.phase]
+      local phase = events.M.phases(m)[ev.phase]
       local idx_obj
       for i, obj in ipairs(phase) do if obj.k == "seize" then idx_obj = i end end
       local o = idx_obj and m.state[ev.phase] and m.state[ev.phase][idx_obj]
@@ -237,7 +238,7 @@ function events.tick(parent, site)
     end
   end
   -- Countdown-Ziele: nicht rechtzeitig zerstört → Start
-  local phases = events.M.TYPES[m.type]
+  local phases = events.M.phases(m)
   for idx = m.phase, #phases do
     for i, obj in ipairs(phases[idx]) do
       local o = m.state[idx] and m.state[idx][i]

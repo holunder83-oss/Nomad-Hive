@@ -35,9 +35,9 @@ NORTH, EAST = 0, 4
 SPEC = {
     "dorf": dict(R=(24, 30), mains=(3, 4), sides=(2, 3), plaza=4, depots=1, defense=(5, 7), count=12,
                  de="Dorf", en="Village"),
-    "stadt": dict(R=(38, 46), mains=(4, 5), sides=(2, 4), plaza=6, depots=2, defense=(9, 12), count=10,
+    "stadt": dict(R=(38, 46), mains=(4, 5), sides=(2, 4), plaza=6, depots=2, defense=(13, 16), count=10,
                   de="Stadt", en="Town"),
-    "grossstadt": dict(R=(56, 66), mains=(5, 6), sides=(3, 5), plaza=8, depots=3, defense=(14, 18), ring=True,
+    "grossstadt": dict(R=(56, 66), mains=(5, 6), sides=(3, 5), plaza=8, depots=3, defense=(26, 32), ring=True,
                        count=6, de="Großstadt", en="City"),
 }
 NAMES = ["Altbrunn", "Birkenfeld", "Dornau", "Eichstedt", "Falkenrode", "Grünwald", "Hohenau", "Kaltenbach",
@@ -115,7 +115,7 @@ def build_one(rng, size):
     def wall_r(a):
         return R - 4 + 1.6 * math.sin(3 * a + p1) + 0.9 * math.sin(5 * a + p2)
     inside = {(u, v) for (u, v) in area if math.hypot(u, v) < wall_r(math.atan2(v, u))}
-    ring = [c for c in inside if any((c[0] + du, c[1] + dv) not in inside for du, dv in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
+    ring = [c for c in inside if any((c[0] + du, c[1] + dv) not in inside for du in (-1, 0, 1) for dv in (-1, 0, 1))]  # 8er-Nachbarn: Mauer ohne Diagonal-Lücken
     ring_set = set(ring)
     main_all = set().union(*main_cells) if main_cells else set()
     for c in list(road):
@@ -202,6 +202,13 @@ def build_one(rng, size):
         a = a1 + k * 2 * math.pi / max(1, n_ring)
         rr = wall_r(a) - 4
         spot(math.cos(a) * rr, math.sin(a) * rr, 4)
+    if size == "grossstadt":  # Großstadt: zweite Linie in den Vierteln (User: „große Städte mehr bewaffnen“)
+        n_mid = (want - len(defense)) // 2
+        a2 = rng.random() * 2 * math.pi
+        for k in range(n_mid):
+            a = a2 + k * 2 * math.pi / max(1, n_mid)
+            rr = (P + R_in) * 0.5
+            spot(math.cos(a) * rr, math.sin(a) * rr, 5)
     for k in range(want - len(defense)):
         a = rng.random() * 2 * math.pi
         spot(math.cos(a) * (P + 4), math.sin(a) * (P + 4), 4)

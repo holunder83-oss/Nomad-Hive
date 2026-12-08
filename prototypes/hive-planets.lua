@@ -135,16 +135,51 @@ end
 -- Plätze für Kolonien und Missionen (User, 2026-11-29): je Planet drei kleine Orte „<Planet> 1–3“, von Anfang an
 -- sichtbar und normal anfliegbar, nah am Planeten, Gelände wie dieser. Die Oberfläche wird für eine Kolonie oder
 -- Mission erzeugt und danach wieder gelöscht (scripts/hive-sites.lua); dazwischen ist der Platz leer.
-local SLOT_PLANETS = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo"}
+-- User 2026-12-08: auch die ERM-Heimatwelten Char (Zerg), Erde (Rote Armee) und Aiur (Protoss) – nur wenn die Rasse
+-- aktiv ist (sonst gibt es den Planeten nicht); dort Missionen der jeweiligen Rasse (config.HOME_RACE).
+local SLOT_PLANETS = {"nauvis", "vulcanus", "gleba", "fulgora", "aquilo", "char", "earth", "aiur"}
 local SLOT_POS = {{0.9, 0.018}, {1.5, -0.016}, {2.1, 0.03}}  -- {Abstand +, Winkel +} je Platz
 -- Vulkanus hat keine eigene Beschriftungsrichtung, sein Name steht rechts daneben – dort lagen Platz 1 und 3 (User
 -- 2026-12-07: „Vulkanus 1 und 3 verdecken immer noch den Namen“). Daher als Spalte genau über dem Planeten
 -- (1,8 / 3,4 / 5,0 Einheiten nach oben, umgerechnet in Abstand/Winkel).
 local SLOT_POS_OF = {vulcanus = {{1.505, -0.0147}, {2.906, -0.0247}, {4.349, -0.0328}}}
+-- Planeten ohne label_orientation (Name rechts daneben, z. B. Char/Erde/Aiur): dieselbe Spalte darüber, berechnet.
+local function column_above(near)
+  local d, o = near.distance, near.orientation
+  local x, y = d * math.sin(o * 2 * math.pi), -d * math.cos(o * 2 * math.pi)
+  local out = {}
+  for _, up in ipairs{1.8, 3.4, 5.0} do
+    local ny = y - up
+    local nd = math.sqrt(x * x + ny * ny)
+    local no = math.atan2(x, -ny) / (2 * math.pi)
+    local dO = (no - o + 0.5) % 1 - 0.5
+    out[#out + 1] = {nd - d, dO}
+  end
+  return out
+end
+local COLUMN = {char = true, earth = true, aiur = true}
+-- Gegner der ERM-Heimatwelten: Autoplace-Regler und Gebäude-Einträge (Nester/Türme) der Rassen
+local function strip_enemies(mgs)
+  if not mgs then return end
+  if mgs.autoplace_controls then
+    for ctrl in pairs(mgs.autoplace_controls) do
+      if ctrl:find("enemy") then mgs.autoplace_controls[ctrl] = nil end
+    end
+  end
+  local ent = mgs.autoplace_settings and mgs.autoplace_settings.entity and mgs.autoplace_settings.entity.settings
+  if ent then
+    for entity_name in pairs(ent) do
+      if data.raw["unit-spawner"][entity_name] or data.raw.turret[entity_name] or entity_name:find("^enemy_erm") then
+        ent[entity_name] = nil
+      end
+    end
+  end
+end
 for _, near_name in pairs(SLOT_PLANETS) do
   local near = data.raw.planet[near_name]
   if near then
-    for n, pos in ipairs(SLOT_POS_OF[near_name] or SLOT_POS) do
+    local layout = SLOT_POS_OF[near_name] or (COLUMN[near_name] and column_above(near)) or SLOT_POS
+    for n, pos in ipairs(layout) do
       local name = "nh-hive-" .. near_name .. "-" .. n
       local planet = table.deepcopy(near)
       planet.name = name
@@ -182,6 +217,7 @@ for _, near_name in pairs(SLOT_PLANETS) do
             end
           end
         end
+        strip_enemies(mgs)
       end
       data:extend{
         planet,

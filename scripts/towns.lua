@@ -12,12 +12,15 @@ local config = require("scripts.config")
 local ships = require("scripts.hive-ships")
 local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
+local troops = require("scripts.hive-troops")
 
 local towns = {}
 
 -- Hive-Mission „Besetzte Stadt“: Platzhalter-Entwurf, den hive-sites.generated wie jede Missions-Basis wählt
 -- (Missions-Art "stadt"); den Grundriss sucht towns.build nach Missions-Stufe aus.
 config.SHIPS["mission-stadt"] = {class = "base", role = "mission", mission = "stadt", town = "hive"}
+-- Stufe 3: zivile Stadt unter Belagerung („Stadt verteidigen“, Missions-Art "schutz")
+config.SHIPS["mission-schutz"] = {class = "base", role = "mission", mission = "schutz", town = "civil"}
 
 -- Größe nach Missions-Stufe
 local function size_of(tier)
@@ -36,15 +39,25 @@ function towns.pick(tier)
 end
 
 -- Verteidigung je Bewohner und Stufe: Liste von Gebäude-Namen, reihum auf die Plätze verteilt.
-local function defenders(owner, tier, lvl)
+-- Großstädte (User 2026-12-07: „große Städte mehr bewaffnen“): mehr Plätze im Generator, schwerere Geschütze.
+local function defenders(owner, tier, lvl, size)
+  local big = size == "grossstadt"
   if owner == "hive" or owner == "civil" then
     local list = {"gun-turret", "gun-turret", "rocket-turret"}
     if owner == "hive" then
       list[#list + 1] = "nh-barracks"
       if tier >= 4 and prototypes.entity["nh-hive-gatling"] then list[#list + 1] = "nh-hive-gatling" end
+      if big then
+        for _, n in pairs{"nh-hive-gatling", "nh-hive-rocket", "nh-barracks"} do
+          if prototypes.entity[n] then list[#list + 1] = n end
+        end
+      end
+    elseif big then
+      list[#list + 1] = "rocket-turret"
     end
     return list
   end
+  if big then lvl = lvl + 1 end
   local bases = ({zerg = {"sunken_colony", "spore_colony"}, toss = {"cannon", "acid-cannon"},
     redarmy = {"gun-turret", "rocket-turret"}})[owner] or {}
   local out = {}
@@ -81,7 +94,7 @@ function towns.build(surface, site, at, lay, owner)
     ents[#ents + 1] = {name = name, u = e.u, v = e.v, direction = e.direction}
   end
   -- Verteidigung auf die Plätze
-  local list = defenders(owner, tier, lvl or 1)
+  local list = defenders(owner, tier, lvl or 1, src.settlement)
   local guns = 0
   for i, d in ipairs(src.defense or {}) do
     local u, v = d:match("^(-?%d+),(-?%d+)")
@@ -108,22 +121,23 @@ function towns.build(surface, site, at, lay, owner)
     end
   end
   if #tiles > 0 then surface.set_tiles(tiles, true, false, true, false) end
-  -- Markt der Bewohner: unzerstörbar, solange besetzt (öffnet beim Befreien, towns.liberate)
-  for _, m in pairs(surface.find_entities_filtered{name = "market", position = at, radius = 4}) do
-    m.destructible = false
-    m.minable_flag = false
-  end
-  -- Wachen in den Gassen: Fraktionen ihre Einheiten, Hive über die Kasernen (Wellen wie bei jeder Hive-Basis)
-  local R = ships.extent(def)
-  if lvl then
-    local r = erm.RACES[owner]
-    for _ = 1, 6 + 3 * lvl do
-      local name = factions.brood_unit(owner, math.min(5, lvl))
-      local pos = name and surface.find_non_colliding_position(name,
-        {at.x + math.random(-R + 6, R - 6), at.y + math.random(-R + 6, R - 6)}, 10, 1)
-      if pos then pcall(surface.create_entity, {name = name, position = pos, force = r.force}) end
+  -- Zivile Verteidiger bekommen Munition (keine Versorgung im Kampf: was drin ist, zählt)
+  if owner == "civil" then
+    local D = config.TOWN.defend
+    local ammo = tier >= 4 and D.ammo[2] or D.ammo[1]
+    for _, t in pairs(surface.find_entities_filtered{force = force, type = "ammo-turret", position = at,
+      radius = ships.extent(def) + 2}) do
+      pcall(t.insert, {name = t.name == "rocket-turret" and D.rockets or ammo, count = D.ammo_count})
     end
   end
+  -- Markt der Bewohner: unzerstörbar, solange besetzt (öffnet beim Befreien, towns.liberate)
+  for _, m in pairs(surface.find_entities_filtered{name = "market", position = at, radius = 4}) do
+    m.destructible = owner == "civil"
+    m.minable_flag = false
+  end
+  local R = ships.extent(def)
+  site.town_r = R
+  site.town_size = src.settlement
   site.surface = surface
   site.base_built = true
   site.base_at = at
@@ -134,7 +148,116 @@ function towns.build(surface, site, at, lay, owner)
   site.zone = rendering.draw_circle{surface = surface, target = at, radius = site.no_land,
     color = {r = 0.8, g = 0.4, b = 0.1, a = 0.6}, width = 6, filled = false, draw_on_ground = true, visible = false}
   site.zone_seen = nil
+  towns.populate(site)
   return true, guns
+end
+
+-- Leben in den Gassen (User 2026-12-07: „Sind die Städte belebt?“): Zivil = Stadtbewohner, besetzt = Streifen der
+-- Besatzer (Hive-Truppen bzw. Einheiten der Rasse). Alle laufen per wander-Befehl um den Marktplatz.
+local SIZE_F = {dorf = 1, stadt = 2, grossstadt = 3.5}
+function towns.populate(site)
+  local s, at, owner = site.surface, site.base_at, site.town_owner
+  if not (s and s.valid and at and owner) then return 0 end
+  local R = site.town_r or site.no_land or 40
+  local f = SIZE_F[site.town_size or "stadt"] or 2
+  local force, names, count = force_of(owner), nil, 0
+  if not force then return 0 end
+  local tier = site.tier or 0
+  local lvl = owner ~= "hive" and owner ~= "civil" and erm.level(site) or nil
+  if owner == "civil" then
+    count = math.floor(10 * f)
+  elseif owner == "hive" then
+    count = math.floor((4 + tier) * f)
+  else
+    count = math.floor((6 + 3 * (lvl or 1)) * f)
+  end
+  local made = 0
+  for i = 1, count do
+    local name
+    if owner == "civil" then name = "nh-town-citizen-" .. math.random(6)
+    elseif owner == "hive" then name = troops.pick(tier, (i % 3 == 0) and "drone" or "soldier")
+    else name = factions.brood_unit(owner, math.min(5, lvl or 1)) end
+    local a, d = math.random() * 2 * math.pi, math.random() * (R - 8)
+    local pos = name and prototypes.entity[name] and s.find_non_colliding_position(name,
+      {at.x + math.cos(a) * d, at.y + math.sin(a) * d}, 8, 0.5)
+    local ok, u = pcall(s.create_entity, {name = name or "", position = pos or at, force = force})
+    if ok and u and u.valid then
+      made = made + 1
+      pcall(u.commandable.set_command, {type = defines.command.wander, radius = R * 0.7,
+        distraction = owner == "civil" and defines.distraction.none or defines.distraction.by_enemy})
+    end
+  end
+  return made
+end
+
+-- Häuser einer Siedlung zählen (Rathaus zählt fünffach, Wachtürme nicht).
+function towns.count_houses(site)
+  local s = site.surface
+  if not (s and s.valid and site.base_at and site.town_owner) then return 0 end
+  local r = site.no_land or 80
+  local n = 0
+  for _, e in pairs(s.find_entities_filtered{position = site.base_at, radius = r, type = "simple-entity-with-force"}) do
+    local kind = e.name:match("^nh%-town%-(%a+)%-" .. site.town_owner .. "$")
+    if kind and kind ~= "tower" then n = n + (kind == "hall" and 5 or 1) end
+  end
+  return n
+end
+
+-- Ziel „defend“ (Missions-Art "schutz"): solange eigene Leute am Ort sind, läuft die Uhr und die Hive schickt
+-- alle TOWN.defend.every Sekunden eine Welle aus 1–dirs Richtungen (aus den Belagerungslagern, sonst vom Rand).
+-- Fällt der Anteil stehender Häuser unter fail_share, ist die Stadt gefallen. Aufruf alle 5 s; true = vorbei.
+function towns.defend_step(site, o, obj, here)
+  local D = config.TOWN.defend
+  o.houses0 = o.houses0 or math.max(1, towns.count_houses(site))
+  o.houses = towns.count_houses(site)
+  o.need = o.need or config.ticks(obj.minutes * 3600)
+  if o.houses / o.houses0 < D.fail_share then
+    o.failed = true
+    return true
+  end
+  o.idle = not here
+  if not here then return false end
+  o.have = (o.have or 0) + 300
+  o.wave_in = (o.wave_in or 10) - 5
+  if o.wave_in <= 0 then
+    o.wave_in = D.every
+    o.waves = (o.waves or 0) + 1
+    towns.wave(site, o.waves)
+  end
+  return o.have >= o.need
+end
+
+-- Eine Welle auf die Stadt: Hive-Bodentruppen (troops.pick) aus mehreren Richtungen, Ziel der Marktplatz.
+function towns.wave(site, n)
+  local s, at = site.surface, site.base_at
+  if not (s and s.valid and at) then return 0 end
+  local D = config.TOWN.defend
+  local tier = site.tier or 0
+  local count = math.min(D.max, D.base + D.per_tier * tier + math.floor((n or 1) / 2))
+  local from = {}
+  for _, c in pairs(site.mission and site.mission.camps or {}) do from[#from + 1] = {x = c.x, y = c.y} end
+  local R = (site.no_land or 60)
+  local dirs = math.random(1, D.dirs)
+  local spawned = 0
+  for d = 1, dirs do
+    local p = from[math.random(math.max(1, #from))]
+    if not p or math.random() < 0.4 then
+      local a = math.random() * 2 * math.pi
+      p = {x = at.x + math.cos(a) * (R + 25), y = at.y + math.sin(a) * (R + 25)}
+    end
+    local units = {}
+    for i = 1, math.ceil(count / dirs) do
+      local u = troops.spawn(s, p, tier, (i % 3 == 0) and "drone" or "soldier", 16)
+      if u then units[#units + 1] = u spawned = spawned + 1 end
+    end
+    if #units > 0 then
+      local g = s.create_unit_group{position = units[1].position, force = config.FORCE}
+      for _, u in pairs(units) do pcall(g.add_member, u) end
+      g.set_command{type = defines.command.attack_area, destination = at, radius = R * 0.8,
+        distraction = defines.distraction.by_anything}
+    end
+  end
+  return spawned
 end
 
 -- Mission geschafft: übrige Häuser der Besatzer werden zivil (gleiche Stelle, gleicher Anteil Leben), Markt zivil.
@@ -162,7 +285,13 @@ function towns.liberate(site)
   for _, m in pairs(s.find_entities_filtered{area = area, name = "market"}) do
     if m.valid and m.force ~= civil then m.force = civil m.destructible = true end
   end
+  -- Übrige Besatzer ziehen ab (Einheiten der alten Force in der Stadt), die Bewohner kehren zurück
+  local old = force_of(owner)
+  if old then
+    for _, u in pairs(s.find_entities_filtered{area = area, type = "unit", force = old}) do u.destroy() end
+  end
   site.town_owner = "civil"
+  towns.populate(site)
   return n
 end
 

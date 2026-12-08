@@ -911,4 +911,8 @@ function trader.buy_for_test(player_force, i)
   return "ok"
 end
 
+-- Bausteine für die Sonderhändel der Zivilschiffe (scripts/civil.lua)
+trader.api = {make_offer = make_offer, pools = pools, currencies = currencies, pick_item = pick_item, have = have,
+  pay_costs = pay_costs, send_pod = send_pod, value = value, nice = nice}
+
 return trader

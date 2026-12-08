@@ -9,7 +9,10 @@
 --   brood     Hive-Brutstätte: wächst alle paar Minuten um ein Geschütz – früh zerstören (Beute beim Fall)
 --   ore       reiches Erzfeld (Erz des Planeten)
 --   beacon    Funkbake: hingehen (Figur in der Nähe) → Spur im Spurenbuch
---   smuggler  Schmuggler-Versteck (nur bei schlechtem Ruf): bessere Beute, Kopfgeldjäger-Wachen
+--   smuggler  Schmuggler-Versteck = Schwarzmarkt der Piraten (User 2026-12-07: „guter Loot, aber teuer, weil Piraten“):
+--             Markt mit guter Ware (Hive-Waffe, Gebäude in hoher Qualität) gegen viel Hive-Beute; bei schlechtem Ruf
+--             häufiger und billiger („unter Gaunern“), bei gutem teurer. Ihr Lager (Kisten) ist von Piraten-Geschützen
+--             bewacht – wer nicht zahlen will, plündert.
 
 local config = require("scripts.config")
 local troops = require("scripts.hive-troops")
@@ -18,6 +21,8 @@ local intel = require("scripts.intel")
 local reputation = require("scripts.reputation")
 local inv = require("scripts.invasions")
 local ships = require("scripts.hive-ships")
+local progress = require("scripts.progress")
+local trader = require("scripts.trader")
 
 local finds = {}
 
@@ -54,16 +59,17 @@ function finds.roll(m, site)
   local c = config.FINDS
   local kinds = {}
   for _, k in pairs(c.kinds) do
-    if k[1] ~= "smuggler" or bad_rep() then kinds[#kinds + 1] = k end
+    if k[1] == "smuggler" and bad_rep() then kinds[#kinds + 1] = {k[1], k[2] * 2} else kinds[#kinds + 1] = k end
   end
   local list = {}
   local n = math.random(c.count[1], c.count[2])
   local base_r = (site.no_land or 80) + c.margin
-  for i = 1, n do
-    local a = (i - 1 + math.random() * 0.6) / n * 2 * math.pi
-    local d = base_r + math.random(0, c.spread)
+  for _ = 1, n do
+    local a = math.random() * 2 * math.pi
+    local d = base_r + math.random(c.spread[1], c.spread[2])
     list[#list + 1] = {kind = weighted(kinds), pos = {x = math.floor(site.base_at.x + math.cos(a) * d),
-      y = math.floor(site.base_at.y + math.sin(a) * d)}, built = false}
+      y = math.floor(site.base_at.y + math.sin(a) * d)}, built = false,
+      at = game.tick + math.random(c.appear[1] * 3600, c.appear[2] * 3600)}  -- taucht erst dann auf
   end
   site.finds = list
 end
@@ -220,8 +226,66 @@ function BUILD.camp(f, surface, force)
   if math.random() < config.FINDS.camp_guard then hive_guns(surface, f.pos, 2) end
 end
 
+-- Preisfaktor der Piraten nach Ruf: schlechter Ruf billiger, guter teurer
+local function pirate_price(force)
+  local P = config.FINDS.pirates
+  local lvl = reputation.level(force)
+  return P.price[lvl] or 1
+end
+
+-- Ware wie beim Händler (scripts/trader.lua), aber bessere Qualität und Piraten-Aufschlag; dazu meist eine Hive-Waffe.
+local function stock_black(market, force)
+  local P = config.FINDS.pirates
+  local api = trader.api
+  local f = pirate_price(force) * P.markup
+  local tier = progress.tier(force)
+  local T = config.TRADER
+  market.destructible = true
+  local cap = T.budget * (1 + tier) ^ T.budget_exp * T.max_over * P.size
+  local pools, cur = api.pools(force), api.currencies(force)
+  local taken, used = {}, {}
+  local function add(o, quality)
+    if not o then return end
+    local price = {}
+    for _, c in pairs(o.costs) do price[#price + 1] = {name = c.name, count = math.max(1, math.floor(c.count * f + 0.5))} end
+    pcall(market.add_market_item, {price = price,
+      offer = {type = "give-item", item = o.item, count = o.count, quality = quality or o.quality}})
+  end
+  if math.random() < P.weapon_chance then
+    local w = config.random_hive_weapon()
+    if w then
+      add({item = w, count = 1, costs = {{name = "nh-hive-core", count = math.random(P.weapon[1], P.weapon[2])}}},
+        config.hive_weapon_quality(tier, 1))
+    end
+  end
+  for _ = 1, P.offers do
+    local item = api.pick_item(#pools.big > 0 and pools.big or pools.bulk, used, taken, cap)
+    -- bessere Qualität als beim Händler (Stufe + quality_up)
+    local o = item and api.make_offer(force, math.min(8, tier + P.quality_up), item, cur, {cap = cap, hive = 0.3})
+    add(o)
+  end
+  if prototypes.item["nh-ally-soldier"] then
+    add({item = "nh-ally-soldier", count = P.mercs, costs = {{name = "nh-hive-core", count = P.mercs_price}}}, "normal")
+  end
+end
+
+-- Piraten = Force der Kopfgeldjäger (wie civil.lua bounty_force: Waffenruhe mit Zivilen, Hive, Beißern)
+local function pirate_force()
+  local b = game.forces[config.BOUNTY_FORCE]
+  if b then return b end
+  b = game.create_force(config.BOUNTY_FORCE)
+  for _, name in pairs{config.CIVIL_FORCE, config.FORCE, "enemy"} do
+    local o = game.forces[name]
+    if o then b.set_cease_fire(o, true) o.set_cease_fire(b, true) end
+  end
+  return b
+end
+
 function BUILD.smuggler(f, surface, force)
   local ents = layout(f, surface, "smuggler", game.forces.neutral)
+  -- Schwarzmarkt (neutral: man kann handeln, ohne dass die Wachen schießen; ihre Geschütze schützen das Lager)
+  local market = place(surface, "market", {x = f.pos.x, y = f.pos.y + 8}, "neutral", 20)
+  if market then stock_black(market, force) f.market = market end
   if ents then
     local chests = of_type(ents, CHESTS)
     for i, c in pairs(chests) do
@@ -233,8 +297,7 @@ function BUILD.smuggler(f, surface, force)
         "neutral", 8), loot_for(force, 2, true))
     end
   end
-  local bounty = game.forces[config.BOUNTY_FORCE]
-  if bounty then hive_guns(surface, f.pos, 3, bounty) end
+  hive_guns(surface, f.pos, 3, pirate_force())
 end
 
 function BUILD.brood(f, surface, force)
@@ -322,6 +385,7 @@ end
 function finds.reveal_all(parent, force)
   local site = sites.get(parent)
   for _, f in pairs(site and site.finds or {}) do
+    f.at = nil  -- Test: sofort da
     if not (f.seen and f.seen[force.index]) then reveal(site, f, force) end
   end
 end
@@ -400,8 +464,10 @@ function finds.tick()
     local site = sites.get(parent)
     if site and site.finds and site.surface and site.surface.valid then
       for _, f in pairs(site.finds) do
-        discover(site, f)
-        if f.built then update(site, f) end
+        if not f.at or game.tick >= f.at then
+          discover(site, f)
+          if f.built then update(site, f) end
+        end
       end
     end
   end
@@ -412,7 +478,7 @@ function finds.status(parent)
   local site = sites.get(parent)
   local out = {}
   for _, f in pairs(site and site.finds or {}) do
-    out[#out + 1] = {kind = f.kind, pos = f.pos, built = f.built, seen = f.seen, done = f.done,
+    out[#out + 1] = {kind = f.kind, pos = f.pos, built = f.built, seen = f.seen, done = f.done, at = f.at,
       guns = f.guns and #f.guns, siege = f.siege and {left = #f.siege.units, done = f.siege.done}}
   end
   return out

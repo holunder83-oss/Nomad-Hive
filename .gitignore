@@ -2,3 +2,4 @@ test-ships/
 *.zip
 __pycache__/
 tools/shipgen/out/
+*Starterschiff.txt
