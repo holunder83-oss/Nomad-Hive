@@ -325,6 +325,19 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Geschütze mehr, combat.hub_armed) = keine Sperre, voller Schaden (User: „Wehrlose Schiffe verlieren Leben“).
   Gemessen Wanderer gegen Verband: Hub erst nach ~2,5 min angreifbar, fällt dann in ~40 s (vorher Sperre bis zum
   letzten Generator; Zwischenstand 1−Anteil war zu leicht: Wanderer nach 64 s tot).
+  Hub offen (User 2026-12-08: „1 und 2, bei 2 mehr Varianten, Lösegeld bezahlen um zu fliehen“): Gefechtsleiste
+  Schwellen-Balken je Gegner (info.gate, blau/rot), Meldung + Ton + „HUB OFFEN“ am Hub. **Notprotokoll**
+  (scripts/emergency.lua, config.EMERGENCY, Einstellung nh-emergency, nur gegen Spieler-Forces; User: „erst unter 30 %
+  Hub-Leben, Verstärkung bei 60 %, nur 1 Event je Schiff, 65 % Chance“): je Schiff/Hub zu Kampfbeginn mit chance 0,65
+  EIN Ereignis gewürfelt (rec.pending), ausgelöst unter at Hub-Leben (recharge/boarding/reinforce 0,6, sonst 0,3): recharge/boarding/escape (Triebwerke zerstören stoppt)/ransom (Funk-Fenster nh_ransom,
+  ablehnen = berserk)/scuttle (Druckwelle, entry.scuttled bzw. m.scuttled = keine Beute/Wrack)/reinforce/berserk
+  (storage.nh_rage, may_fire)/surrender (wreck_sure, Beute ×1,5). Flucht/Lösegeld/Kapitulation/Notruf nur einzeln
+  bzw. letztes Schiff, Stationen nie fliehen. Remote emergency(art) erzwingt, emergency_status, emergency_answer,
+  test_player_ship(art, ort) = Schiff der Spieler-Force für Tests.
+  Besiegte Schiffe explodieren (scripts/ship-death.lua, User 2026-12-08, config.SHIP_DEATH, Einstellung
+  nh-ship-explosions): death.ship statt ships.remove im Sieg-Zweig (Kämpfe der Plattform enden, raus aus ships.data),
+  Verbands-Schiff death.area in fleet_tick; Gebäude nach Abstand zum Hub sortiert, in 4 s ringweise zerstört,
+  höchstens 10 Explosionen je Schritt, Schlussknall, 1,5 s später ships.remove. Remote ship_dying.
   Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei

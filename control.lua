@@ -45,6 +45,8 @@ local grounddrop = require("scripts.ground-drop")
 local podst = require("scripts.pod-stations")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
+local emergency = require("scripts.emergency")
+local shipdeath = require("scripts.ship-death")
 local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
@@ -191,6 +193,7 @@ script.on_event(defines.events.on_tick, function(event)
     combat.on_tick(event)
     shields.fx_tick(event.tick)
     thudland.on_tick()
+    shipdeath.on_tick()
     return
   end
   timed("t:movers", movers.on_tick, event)
@@ -199,6 +202,7 @@ script.on_event(defines.events.on_tick, function(event)
   timed("t:combat", combat.on_tick, event)
   timed("t:shields.fx", shields.fx_tick, event.tick)
   timed("t:thudland", thudland.on_tick)
+  timed("t:shipdeath", shipdeath.on_tick)
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
@@ -254,6 +258,7 @@ script.on_event(defines.events.on_gui_click, function(event)
   if allybar.on_click(event) then return end
   if wrecks.on_click(event) then return end
   if civil.on_click(event) then return end
+  if emergency.on_click(event) then return end
   if wanderer.on_click(event) then return end
   if loottab.on_click(event) then return end
   if vaultgui.on_click(event) then return end
@@ -859,6 +864,27 @@ remote.add_interface("nomad-hive", {
     if points then menace.set(f, points) end
     return {level = menace.level(f), points = menace.points(f), max = menace.max(), hive_tiers = menace.hive_tiers(f),
       erm_levels = menace.erm_levels(), brood = menace.brood_extra(), gun = menace.gun_mult()}
+  end,
+  -- Notprotokoll (scripts/emergency.lua): emergency(art) erzwingt die nächste Variante (nil = Zufall), emergency_status
+  -- listet je Kampf die Varianten an den Hubs; test_player_ship(art, ort) baut ein Schiff der Spieler-Force (Test)
+  emergency = function(kind) storage.nh_emg_force = kind end,
+  ship_dying = function() return shipdeath.count() end,  -- laufende Schiffs-Explosionen (scripts/ship-death.lua)
+  emergency_status = function()
+    local out = {}
+    for k, f in pairs(storage.fights or {}) do
+      for id, rec in pairs(f.emg or {}) do
+        if rec.kind then out[#out + 1] = {fight = k, hub = id, kind = rec.kind, done = rec.done or false, open = (f.open or {})[id],
+          left = rec.until_tick and math.ceil((rec.until_tick - game.tick) / 60) or nil} end
+      end
+    end
+    return out
+  end,
+  emergency_answer = function(fight, hub, yes, player_index) return emergency.answer(fight, hub, yes, player_index) end,
+  test_player_ship = function(kind, location, force_name)
+    local p = ships.spawn(config.resolve(kind or "class:cruiser") or kind, location or "nauvis", nil,
+      {force = game.forces[force_name or "player"]})
+    if p then ships.data()[p.index] = nil end
+    return p
   end,
   fleet_status = function(index)
     for _, e in pairs(ships.data()) do

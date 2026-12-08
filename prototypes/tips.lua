@@ -15,6 +15,7 @@ local tips = {
   {"controls", "b", after(6), "item/nh-hive-core", 1},
   {"discovery", "c", after(12), "item/nh-hive-core", 1},
   {"ship-combat", "d", any(research("space-platform"), after(45)), "item/gun-turret", 1},
+  {"emergency", "d3", any(research("space-platform"), after(45)), "item/nh-shield-generator", 1},
   {"fight-lanes", "d2", any(research("space-platform"), after(45)), "item/nh-lane-tool", 1},
   {"weapons", "e", any(research("rocketry"), research("nh-breaker-mortar"), after(90)), "item/rocket-turret", 1},
   {"loot", "f", any(research("nh-hive-analysis"), after(120)), "item/nh-hive-data", 1},

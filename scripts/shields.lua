@@ -169,6 +169,24 @@ function shields.hub_cover(hub, at, r)
   return active / peak, active, peak
 end
 
+-- Notladung (Notprotokoll, scripts/emergency.lua): Generatoren von `force` (in `area`, sonst alle auf der Fläche) starten
+-- sofort neu und laden auf `share` ihres Speichers (mindestens). Gibt die Zahl zurück.
+function shields.emergency_charge(surface, force, area, share)
+  local n = 0
+  for _, g in pairs(generators(surface)) do
+    local e = g.entity
+    local p = e.position
+    if e.force == force and (not area or (p.x >= area[1][1] and p.x <= area[2][1] and p.y >= area[1][2] and p.y <= area[2][2])) then
+      g.failed = false
+      g.down_until = nil
+      g.heat = 0
+      g.buf = math.max(g.buf, shields.gen_capacity(g) * share)
+      n = n + 1
+    end
+  end
+  return n
+end
+
 -- Energie-Schnittstellen (Editor-/Cheat-Strom, User 2026-12-07: „Akkus auch von der Energie-Schnittstelle laden“):
 -- Factorio lädt Akkus nur aus dem Überschuss echter Kraftwerke, nie aus einer Schnittstelle. Hängt eine erzeugende
 -- Schnittstelle im selben Stromnetz, lädt das Skript die Schild-Akkus mit ihrer Laderate (je Aufruf = 1 s).

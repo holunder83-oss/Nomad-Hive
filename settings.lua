@@ -71,7 +71,9 @@ data:extend{
   flag("hive-skills", "l"),
   -- Einstellungen 2026-12-04 (User): Händler bietet Hive-Waffen an, Schonfrist, Beute-Menge, Truppen-Höchstzahl
   flag("trader-hive-weapons", "m"),
-  flag("wrecks", "m2"),  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
+  flag("wrecks", "m2"),
+  flag("emergency", "m3"),
+  flag("ship-explosions", "m4"),  -- besiegte Schiffe explodieren in einer Kettenexplosion (scripts/ship-death.lua)  -- Notprotokoll: KI-Schiffe reagieren, wenn ihr Hub offen ist (scripts/emergency.lua)  -- besiegte Hive-Schiffe bleiben als Wrack zum Ausschlachten (scripts/wrecks.lua)
   flag("civil-ships", "e2"),  -- Zivilschiffe kommen vorbei (scripts/civil.lua)
   flag("wanderer", "e2a"),  -- der Wanderer: seltenes Gigaschiff mit Elite-Missionen (scripts/wanderer.lua)
   flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)

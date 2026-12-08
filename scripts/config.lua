@@ -286,6 +286,27 @@ local config = {
   -- vollen Schaden bei 0 % (User 2026-12-08: „Hub erst bei 50 % Schildstärke Leben verlieren“, spannender als 1−Anteil)
   -- Wehrlos (keine Geschütze mehr auf dem Schiff): keine Sperre, voller Schaden (combat.hub_damage_share)
   HUB_SHIELD_GATE = 0.5,
+  -- Notprotokoll (scripts/emergency.lua, User 2026-12-08: „mehr Varianten, z. B. Lösegeld zahlen, um zu fliehen“; dann
+  -- „erst unter 30 % Hub-Leben, Verstärkung bei 60 %, nur 1 Event je Schiff, 65 % Chance“): je Schiff mit `chance` ein
+  -- Ereignis (Gewichte), ausgelöst unter `at` Hub-Leben (eigene Schwelle je Variante). Passt die Variante dann nicht
+  -- (Flucht/Lösegeld/Kapitulation/Notruf nur einzeln bzw. letztes Schiff, Stationen fliehen nicht), eine passende.
+  -- Zerstörte Schiffe explodieren (scripts/ship-death.lua, User 2026-12-08): Kettenexplosion vom Hub nach außen über
+  -- seconds, alle every Ticks ein Ring, je Schritt höchstens booms eigene Explosionen (Leistung), final Knalle am Hub,
+  -- linger Ticks später ist die Plattform weg. Einstellung nh-ship-explosions.
+  SHIP_DEATH = {seconds = 4, every = 6, booms = 10, final = 8, linger = 90},
+  EMERGENCY = {
+    chance = 0.65,
+    at = 0.3,
+    weights = {recharge = 3, boarding = 3, escape = 3, ransom = 3, scuttle = 2, reinforce = 2, berserk = 3, surrender = 2},
+    recharge = {share = 0.75, at = 0.6},                              -- Schilde sofort wieder an, mindestens 75 % geladen
+    boarding = {drones = 6, soldiers = 6, per_class = 2, at = 0.6},   -- Soldaten + per_class je Klassenstufe
+    escape = {seconds = 40},                                -- weg nach n s (ohne Beute), außer Hub fällt / Triebwerke zerstört
+    ransom = {seconds = 30, loot = 1.5},                    -- Angebot Beute × loot für freien Abzug; ablehnen = Letztes Gefecht
+    scuttle = {seconds = 25, hits = 14, damage = 400},      -- nicht rechtzeitig besiegt: Druckwelle, keine Beute, kein Wrack
+    reinforce = {seconds = 45, down = 2, at = 0.6},                   -- Notruf: Schiff 2 Klassen kleiner kommt nach n s
+    berserk = {seconds = 40, mult = 0.6},                   -- Letztes Gefecht: Nachladen × mult
+    surrender = {loot = 1.5},                               -- Kapitulation: Sieg, Beute × loot, Wrack sicher
+  },
   -- Zähigkeit je Klasse aus (User, 2026-12-04: „Schiffskampf zu langsam – Hive-Schiffe nur 2,5× Leben, wir machen
   -- normalen Schaden“): vorher scout 1 … cruiser 4, ein Kreuzer hielt damit effektiv 10×. Jetzt alle 2,5×
   -- (HUB_HP_MULT / HIVE_HUB_DAMAGE); nur die Hive-Entwicklung „Panzerung“ (skills.hub_armor) wirkt noch.
@@ -1095,7 +1116,7 @@ end
 local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
   "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived-", "wanderer-arrived", "wanderer-attacked", "find-village-siege",
-  "swarm-warn", "swarm-arrived", "swarm-called"}
+  "swarm-warn", "swarm-arrived", "swarm-called", "emergency-"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",

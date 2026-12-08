@@ -16,6 +16,8 @@ local factions = require("scripts.faction-ships")
 local lanes = require("scripts.lanes")
 local droppods = require("scripts.drop-pods")
 local menace = require("scripts.menace")
+local emergency = require("scripts.emergency")
+local death = require("scripts.ship-death")
 
 local combat = {}
 
@@ -1400,6 +1402,11 @@ may_fire = function(platform, decided, name, every, surface)
   end
   -- Hive-Entwicklung „Feuerleitsystem“: Hive-Geschütze laden schneller nach (Salvengröße bleibt).
   if platform.force.name == config.FORCE then every = math.max(config.FIRE_TICKS, math.floor(every * skills.cooldown_mult() / config.FIRE_TICKS + 0.5) * config.FIRE_TICKS) end
+  -- Notprotokoll „Letztes Gefecht“ (scripts/emergency.lua): kürzer nachladen
+  if hive then
+    local rage = emergency.rage_mult(platform)
+    if rage < 1 then every = math.max(config.FIRE_TICKS, math.floor(every * rage / config.FIRE_TICKS + 0.5) * config.FIRE_TICKS) end
+  end
   g.every = every
   local auto = hive or (g.auto ~= false and combat.auto_unlocked(platform.force))
   d = (game.tick >= g.ready_at and (g.queued or auto)) and true or false
@@ -1818,6 +1825,7 @@ end
 
 local function end_fight(k, f, message)
   fights()[k] = nil
+  emergency.on_end(f)
   -- Schusslinien gelten je Kampf
   local ids = {}
   for index in pairs(f.side or {}) do ids[#ids + 1] = index end  -- Indizes auch bei zerstörter Plattform
@@ -1884,18 +1892,18 @@ local function plunder(k, f, hive_side, other, entry)
   if not entry.station then ships.remove(hive_side) end
 end
 
--- Schutz eines KI-Hubs durch die Schilde seines Schiffs (0..1, scripts/shields.lua hub_cover). Verband/Station: nur
--- die Generatoren des Schiffs bzw. der Kapsel, zu der der Hub gehört.
+-- Schutz eines KI-Hubs durch die Schilde seines Schiffs (0..1, scripts/shields.lua hub_cover; dazu aktive und
+-- Höchstzahl). Verband/Station: nur die Generatoren des Schiffs bzw. der Kapsel, zu der der Hub gehört.
 function combat.hub_cover(platform, hub)
   local entry = ships.get(platform)
   for _, m in pairs(entry and entry.fleet and entry.fleet.members or {}) do
     -- Kern einer Station: alle Generatoren (Kern-Radius ist klein, die Schilde sitzen in den Armen)
     if m.hub == hub then
-      if m.real and entry.fleet.station then return (shields.hub_cover(hub)) end
-      return (shields.hub_cover(hub, m.at, m.r))
+      if m.real and entry.fleet.station then return shields.hub_cover(hub) end
+      return shields.hub_cover(hub, m.at, m.r)
     end
   end
-  return (shields.hub_cover(hub))
+  return shields.hub_cover(hub)
 end
 
 -- Hat das Schiff des KI-Hubs `hub` noch Geschütze (oder Nester)? Verband: nur im Quadrat seines Schiffs, Stationskern:
@@ -2028,17 +2036,11 @@ local function fleet_tick(f, hive_side, other, entry)
         m.down = game.tick
         fell = true
         if m.hub and m.hub.valid then down[m.hub.unit_number] = nil end
-        if player_won and not m.pod then  -- Stations-Kapseln: Beute erst mit der ganzen Station
+        if player_won and not m.pod and not m.scuttled then  -- Stations-Kapseln: Beute erst mit der ganzen Station
           lootfly.send(other.hub, ship_loot(m.kind, entry, other, true), nil, f.side and f.side[other.index])
         end
-        -- Schiff zerlegen: Gebäude im Umkreis (außer dem echten Hub) gehen hoch
-        local surface = hive_side.surface
-        for _, e in pairs(surface.find_entities_filtered{position = m.at, radius = m.r, force = hive_side.force}) do
-          if e.valid and e.type ~= "space-platform-hub" then
-            if math.random() < 0.25 then surface.create_entity{name = "big-explosion", position = e.position} end
-            e.destroy()
-          end
-        end
+        -- Schiff zerlegen: Kettenexplosion vom Hub nach außen (scripts/ship-death.lua, User 2026-12-08), echter Hub bleibt
+        death.area(hive_side.surface, hive_side.force, m.at, m.r, m.hub and m.hub.valid and m.hub.position or m.at)
         if m.real and hive_side.hub then hive_side.hub.destructible = false end
       end
     end
@@ -2122,7 +2124,10 @@ function combat.tick()
         local entry = ships.get(hive_side)
         if entry and fights()[k] then
           if entry.fleet then prof.timed("c:fleet", fleet_tick, f, hive_side, other, entry) end
-          if ships.expired(entry) then
+          if game.tick >= f.starts_at and not config.is_ai(other.force)
+            and prof.timed("c:emergency", emergency.tick, k, f, hive_side, other, entry) then
+            -- Notprotokoll hat den Kampf beendet (Flucht, Lösegeld)
+          elseif ships.expired(entry) then
             -- Zeit abgelaufen: Die Hive zieht auch mitten im Kampf ab (kein endloses Belagern).
             end_fight(k, f, "nomad-hive.fight-withdrew")
             ships.remove(hive_side)
@@ -2136,7 +2141,8 @@ function combat.tick()
             for _, item in pairs(entry.loot or {}) do loot[#loot + 1] = item end
             -- Zivilschiffe tragen nur ihre Ladung (keine Hive-Kerne, keine Hive-Waffen)
             -- Verband: Beute kam schon je Schiff (fleet_tick)
-            if not (entry.civil or entry.bounty or entry.fleet) then
+            -- Selbstzerstört (Notprotokoll): keine Beute, kein Wrack
+            if not (entry.civil or entry.bounty or entry.fleet or entry.scuttled) then
               for _, item in pairs(config.SHIPS[entry.kind].loot or {}) do loot[#loot + 1] = item end
               -- Hive-Kerne nach Klasse (Angreifer/Invasoren; Stationen haben eigene Beute)
               local cores = not entry.station and config.CLASS_LOOT[config.SHIPS[entry.kind].size_class or config.SHIPS[entry.kind].class or ""]
@@ -2158,9 +2164,10 @@ function combat.tick()
               or entry.civil and "nomad-hive.civil-fight-won" or entry.bounty and "nomad-hive.bounty-fight-won"
               or "nomad-hive.fight-won")
             -- Wrack zum Ausschlachten (scripts/wrecks.lua über combat.on_wreck, Händler/Zivile ausgenommen)
-            if entry.trader or entry.civil or entry.bounty or not player_won
+            if entry.trader or entry.civil or entry.bounty or not player_won or entry.scuttled
               or not (combat.on_wreck and combat.on_wreck(hive_side, other.force, intact)) then
-              ships.remove(hive_side)
+              -- besiegt: explodiert (scripts/ship-death.lua), dann weg
+              death.ship(hive_side)
             end
             if hive_side.force.name == config.FORCE and player_won then skills.on_defeat() end
             if combat.on_won then combat.on_won(other.force, entry, hive_side) end
@@ -2240,11 +2247,15 @@ function combat.fight_info(own, enemy)
   if hub and hub.valid then
     info.hub = hub.health / hub.max_health
     if config.is_ai(enemy.force) then
-      local cover = combat.hub_cover(enemy, hub)
+      local cover, _, peak = combat.hub_cover(enemy, hub)
+      local share = combat.hub_damage_share(cover, combat.hub_armed(enemy, hub))
       if cover > 0 then  -- Anteil aktiver Schilde (0..1) und Anteil des Schadens, den der Hub nimmt
         info.hub_shielded = cover
-        info.hub_share = combat.hub_damage_share(cover, combat.hub_armed(enemy, hub))
+        info.hub_share = share
       end
+      -- Schwellen-Balken der Gefechtsleiste: Anteil aktiver Schilde gegen HUB_SHIELD_GATE, offen = Hub nimmt Schaden
+      if (peak or 0) > 0 then info.gate = {cover = cover, open = share > 0} end
+      info.emergency = emergency.status(f, hub)
     end
   end
   local entry = ships.get(enemy)
@@ -2276,5 +2287,16 @@ function combat.fight_info(own, enemy)
   if up + down > 0 then info.shields_up, info.shields_down = up, down end
   return info
 end
+
+-- Alle Kämpfe einer Plattform beenden (explodierendes Schiff schießt nicht weiter, scripts/ship-death.lua)
+death.api.end_fights = function(platform)
+  for k, f in pairs(fights()) do
+    if f.a == platform or f.b == platform then end_fight(k, f, nil) end
+  end
+end
+
+-- Notprotokoll (scripts/emergency.lua) braucht lokale Bausteine des Kampfs
+emergency.api = {end_fight = end_fight, board = board, brood = brood, ship_loot = ship_loot, fights = fights,
+  hub_cover = combat.hub_cover, hub_armed = combat.hub_armed, hub_damage_share = combat.hub_damage_share}
 
 return combat

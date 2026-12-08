@@ -230,12 +230,36 @@ end
 
 local state_base
 -- Dazu „Schiff n % intakt“ (grün mit Wrack-Symbol, solange ein Wrack möglich ist; User 2026-12-05)
-local function state_caption(info)
+local function state_plain(info)
   local base = state_base(info)
   if not (info and info.standing and info.starts_in <= 0) then return base end
   local pct = math.floor(info.standing * 100 + 0.5)
   return {"", base, "  ", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct,
     math.floor(config.wreck_chance(info.standing) * 100 + 0.5)} or {"nomad-hive.bar-standing", pct}}
+end
+-- Laufendes Notprotokoll mit Uhr (scripts/emergency.lua) in einer eigenen Zeile darunter
+local EMG_LINE = {escape = true, ransom = true, scuttle = true, reinforce = true, berserk = true}
+local function state_caption(info)
+  local text = state_plain(info)
+  local e = info and info.emergency
+  if e and not e.done and e.left and EMG_LINE[e.kind] then
+    return {"", text, "\n", {"nomad-hive.bar-emg-" .. e.kind, e.left}}
+  end
+  return text
+end
+
+-- Schwellen-Balken (User 2026-12-08): aktive Schilde des Gegners gegen HUB_SHIELD_GATE; blau = Hub geschützt, rot = offen
+local function pct(v) return math.floor(v * 100 + 0.5) end
+local function gate_fill(bar, info)
+  local g = info and info.starts_in <= 0 and info.gate
+  bar.visible = g and true or false
+  if not g then return end
+  local gate = config.HUB_SHIELD_GATE
+  bar.value = math.max(0, math.min(1, g.cover))
+  bar.caption = g.open and {"nomad-hive.bar-gate-open", pct(g.cover), pct(info.hub_share or 1)}
+    or {"nomad-hive.bar-gate", pct(g.cover), pct(gate)}
+  bar.style.color = g.open and {r = 1, g = 0.3, b = 0.2} or {r = 0.25, g = 0.55, b = 1}
+  bar.tooltip = {"nomad-hive.bar-gate-tooltip", pct(gate)}
 end
 local state_core
 state_base = function(info)
@@ -602,6 +626,9 @@ local function build(player, list, data)
       local st = texts.add{type = "label", name = "nh_state", caption = state_caption(d.infos[j])}
       st.style.single_line = false
       st.style.maximal_width = STATE_WIDTH
+      local gb = texts.add{type = "progressbar", name = "nh_gate"}
+      gb.style.width = STATE_WIDTH
+      gate_fill(gb, d.infos[j])
       local fill = row.add{type = "empty-widget"}
       fill.style.horizontally_stretchable = true
       -- Entern: Besatzung der Kasernen aufs Feindschiff (allies.board)
@@ -1199,6 +1226,8 @@ function bar.tick()
               if ps.cells[st.index] ~= k then
                 ps.cells[st.index] = k
                 st.caption = state_caption(d.infos[j])
+                local gb = row.children[1].nh_gate
+                if gb then gate_fill(gb, d.infos[j]) end
               end
               local bb = row.nh_board
               if bb then
