@@ -104,7 +104,7 @@ end
 -- Beim Auslösen: die gewürfelte Variante, wenn sie zum Schiff passt, sonst eine passende, deren Schwelle `hp`
 -- schon erreicht ist (z. B. Flucht gewürfelt, aber keine Triebwerke mehr)
 local function pool(platform, entry, m, alone, want, hp)
-  if storage.nh_emg_force then return storage.nh_emg_force end
+  if storage.nh_emg_force then return want or storage.nh_emg_force end
   local w = cfg().weights
   local def = config.SHIPS[entry.kind] or {}
   local hive = platform.force.name == config.FORCE
@@ -367,11 +367,14 @@ function emg.tick(k, f, platform, other, entry)
     end
     -- Ein Ereignis je Schiff (User 2026-12-08: „nur 1 Event bei jedem Schiff, 65 % Chance“): beim ersten Blick
     -- gewürfelt, ausgelöst, wenn das Hub-Leben unter die Schwelle der Variante fällt
-    local rec = f.emg[id]
+    -- je Hub EIN Zustand über alle Kämpfe (zwei Spielerschiffe gegen ein Hive-Schiff = zwei Kämpfe, aber ein Ereignis)
+    storage.nh_emg = storage.nh_emg or {}
+    local rec = storage.nh_emg[id]
     if not rec then
-      rec = {hub_id = id, pending = roll_pending()}
-      f.emg[id] = rec
+      rec = {hub_id = id, hub = hub, pending = roll_pending()}
+      storage.nh_emg[id] = rec
     end
+    f.emg[id] = rec
     if rec.kind then
       if run(k, f, platform, other, entry, hub, m, alive, rec) then return true end
     elseif rec.pending then
@@ -404,8 +407,11 @@ function emg.status(f, hub)
   return {kind = rec.kind, left = left}
 end
 
--- Kampf vorbei: offene Lösegeld-Fenster schließen
+-- Kampf vorbei: offene Lösegeld-Fenster schließen, Zustände zerstörter Hubs vergessen
 function emg.on_end(f)
+  for id, rec in pairs(storage.nh_emg or {}) do
+    if not (rec.hub and rec.hub.valid) then storage.nh_emg[id] = nil end
+  end
   for _, p in pairs{f.a, f.b} do
     if p.valid and not config.is_ai(p.force) then close_windows(p.force) end
   end

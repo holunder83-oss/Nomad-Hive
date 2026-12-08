@@ -2123,9 +2123,13 @@ function combat.tick()
         local hive_side, other = pair[1], pair[2]
         local entry = ships.get(hive_side)
         if entry and fights()[k] then
-          if entry.fleet then prof.timed("c:fleet", fleet_tick, f, hive_side, other, entry) end
-          if game.tick >= f.starts_at and not config.is_ai(other.force)
-            and prof.timed("c:emergency", emergency.tick, k, f, hive_side, other, entry) then
+          -- Notprotokoll vor fleet_tick: schaltet es ein Schiff im Verband aus (Selbstzerstörung), zerlegt fleet_tick es
+          -- im selben Takt und setzt nh_hub_down zurück, solange noch Begleiter kämpfen (sonst galt der ganze Verband
+          -- als besiegt)
+          local emg_ended = game.tick >= f.starts_at and not config.is_ai(other.force)
+            and prof.timed("c:emergency", emergency.tick, k, f, hive_side, other, entry)
+          if not emg_ended and entry.fleet then prof.timed("c:fleet", fleet_tick, f, hive_side, other, entry) end
+          if emg_ended then
             -- Notprotokoll hat den Kampf beendet (Flucht, Lösegeld)
           elseif ships.expired(entry) then
             -- Zeit abgelaufen: Die Hive zieht auch mitten im Kampf ab (kein endloses Belagern).
