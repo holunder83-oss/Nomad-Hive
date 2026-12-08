@@ -224,7 +224,7 @@ local function refresh(player)
   local s = store_of(player.force)
   local total = 0
   for _, e in pairs(s.items) do total = total + e.count end
-  body.nh_lt_head.nh_lt_info.caption = {"nomad-hive.loot-tab-info", table_size(s.items), count_text(total),
+  body.nh_lt_info.caption = {"nomad-hive.loot-tab-info", table_size(s.items), count_text(total),
     shown > MAX_SHOWN and MAX_SHOWN or shown}
   local del = body.nh_lt_head.nh_lt_delete
   del.toggled = pstate(player).delete
@@ -244,8 +244,8 @@ function tab.open(player)
   filler.style.horizontally_stretchable = true
   filler.style.height = 24
   filler.drag_target = win
-  for _, b in ipairs{{"utility/left_arrow", "loot-tab-narrower", -1, 0}, {"utility/right_arrow", "loot-tab-wider", 1, 0},
-      {"utility/collapse", "loot-tab-lower", 0, -1}, {"utility/expand", "loot-tab-higher", 0, 1}} do
+  for _, b in ipairs{{"utility/hint_arrow_left", "loot-tab-narrower", -1, 0}, {"utility/hint_arrow_right", "loot-tab-wider", 1, 0},
+      {"utility/hint_arrow_up", "loot-tab-lower", 0, -1}, {"utility/hint_arrow_down", "loot-tab-higher", 0, 1}} do
     bar.add{type = "sprite-button", sprite = b[1], style = "frame_action_button", tooltip = {"nomad-hive." .. b[2]},
       tags = {nh = "lt_size", dc = b[3], dr = b[4]}}
   end
@@ -257,22 +257,20 @@ function tab.open(player)
   local search = head.add{type = "textfield", name = "nh_lt_search", text = ui.query or "", tags = {nh = "lt_search"},
     tooltip = {"nomad-hive.loot-tab-search"}}
   search.style.width = 180
-  head.add{type = "label", name = "nh_lt_info", caption = ""}
   local fill_w = head.add{type = "empty-widget"}
   fill_w.style.horizontally_stretchable = true
   head.add{type = "sprite-button", sprite = "utility/import", style = "tool_button",
     tooltip = {"nomad-hive.loot-tab-putback"}, tags = {nh = "lt_putback"}}
   head.add{type = "sprite-button", name = "nh_lt_delete", sprite = "utility/trash", style = "tool_button_red",
     tooltip = {"nomad-hive.loot-tab-delete"}, tags = {nh = "lt_delete"}, auto_toggle = false}
+  -- Zahlen in eigener Zeile (bei schmalem Fenster brach sie neben der Suche Wort für Wort um)
+  body.add{type = "label", name = "nh_lt_info", caption = ""}
   -- Hinweis bricht um, statt das Fenster breit zu machen (User 2026-12-08)
   local hint = body.add{type = "label", caption = {"nomad-hive.loot-tab-hint"}, style = "label"}
   hint.style.font_color = {r = 0.75, g = 0.75, b = 0.75}
   hint.style.font = "default-small"
   hint.style.single_line = false
   hint.style.maximal_width = cols * SIZE.slot + 12
-  local info = body.nh_lt_head.nh_lt_info
-  info.style.single_line = false
-  info.style.maximal_width = math.max(60, cols * SIZE.slot - 180 - 80)
   local scroll = body.add{type = "scroll-pane", name = "nh_lt_scroll", vertical_scroll_policy = "auto-and-reserve-space"}
   scroll.style.maximal_height = rows * SIZE.slot
   scroll.style.minimal_height = math.min(120, rows * SIZE.slot)
@@ -604,6 +602,14 @@ function tab.tick()
 end
 
 -- Test/Remote: Inhalt des Lagers einer Force.
+-- Test (Grafik-Test im Spiel): Fenster mit Spalten/Zeilen öffnen
+function tab.test_open(player, cols, rows)
+  local ui = pstate(player)
+  ui.cols, ui.rows = cols, rows
+  if player.gui.screen[WIN] then player.gui.screen[WIN].destroy() end
+  tab.open(player)
+end
+
 function tab.report(force)
   local out = {}
   for k, e in pairs(store_of(force).items) do out[k] = e.count end

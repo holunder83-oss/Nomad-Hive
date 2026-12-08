@@ -203,7 +203,7 @@ local function objective_line(parent, obj, phase_state, st, site_name)
   row.style.left_padding = 26
   local done = obj.done
   local mark_ = row.add{type = "label", caption = done and mark("done") or mark("todo")}
-  mark_.style.width = 18
+  mark_.style.minimal_width = 22
   local key = obj.k == "orbit" and (obj.station and "orbit-station" or ("orbit-" .. (obj.label or "escort")))
     or (obj.label and (obj.k .. "-" .. obj.label) or obj.k)
   local text = colored(row, {"nomad-hive-mobj." .. key}, done and C_DIM or nil)
@@ -378,7 +378,7 @@ local function mission_card(parent, player, name, st)
     head.style.horizontal_spacing = 6
     local sym = mark(ph.state)
     local m = head.add{type = "label", caption = sym}
-    m.style.width = 18
+    m.style.minimal_width = 22
     if ph.state == "active" then m.style.font_color = C_WARN end
     colored(head, {"", {"nomad-hive.win-phase", idx}, ": ", {"nomad-hive-mphase." .. ph.key}},
       ph.state == "done" and C_DIM or (ph.state == "active" and C_WARN or nil), "default-bold")

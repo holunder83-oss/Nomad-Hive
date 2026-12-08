@@ -531,6 +531,20 @@ remote.add_interface("nomad-hive", {
   wrecks = function() return wrecks.status() end,
   wreck_always = function(on) storage.nh_wreck_always = on or nil end,
   loot_tab = function(force) return loottab.report(game.forces[force or "player"]) end,
+  -- Grafik-Test im Spiel: Fenster öffnen (what = loot|civil|wanderer|trader|hive|lanes|pods)
+  test_gui = function(player_index, what, a, b)
+    local player = game.get_player(player_index or 1)
+    if what == "loot" then loottab.test_open(player, a, b)
+    elseif what == "civil" then civil.open(player, a)
+    elseif what == "wanderer" then wanderer.open(player)
+    elseif what == "trader" then trader.open(player)
+    elseif what == "hive" then windows.open(player, a)
+    elseif what == "lanes" then lanewin.open(player, a)
+    elseif what == "pods" then podwin.open(player, a)
+    elseif what == "close" then
+      for _, el in pairs(player.gui.screen.children) do if el.get_mod() == "nomad-hive" then el.destroy() end end
+    end
+  end,
   loot_ask_delete = function(player_index, key) loottab.ask_delete(game.get_player(player_index), key) end,
   wreck_mark = function(id, max) return wrecks.mark_some(id, max) end,
   force = function() return hive_force() end,
