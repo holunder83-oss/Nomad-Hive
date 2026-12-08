@@ -167,6 +167,34 @@ local function random_target(list)
     if e.valid then return e end
   end
 end
+-- Rahmen eines Schiffs im Verband (entry.fleet.members): das lebende Schiff, in dessen Umkreis `p` liegt, sonst das
+-- nächste lebende. Rahmen je Schiff einmal aus seinen Gebäuden berechnet (m.box). Gibt Rahmen und Index zurück.
+local function member_box(platform, fl, p)
+  local best, bi, bd
+  for i, m in pairs(fl.members) do
+    if not m.down then
+      local dx, dy = p and (p.x - m.at.x) or 0, p and (p.y - m.at.y) or 0
+      local d = math.max(math.abs(dx), math.abs(dy)) - m.r
+      if not bd or d < bd then best, bi, bd = m, i, d end
+    end
+  end
+  if not best then return {left = 0, right = 0, top = 0, bottom = 0}, nil end
+  if not best.box then
+    local a, r = best.at, best.r
+    local l, t, rr, b = a.x, a.y, a.x, a.y
+    for _, e in pairs(platform.surface.find_entities_filtered{area = {{a.x - r, a.y - r}, {a.x + r, a.y + r}},
+      force = platform.force}) do
+      local q = e.position
+      if q.x < l then l = q.x end
+      if q.x > rr then rr = q.x end
+      if q.y < t then t = q.y end
+      if q.y > b then b = q.y end
+    end
+    best.box = {left = l - 1, right = rr + 1, top = t - 1, bottom = b + 1}
+  end
+  return best.box, bi
+end
+
 local SIDES = {"north", "south", "west", "east"}
 local OPPOSITE = {north = "south", south = "north", west = "east", east = "west"}
 
@@ -998,12 +1026,38 @@ local function ai_lanes(f, shooter, target, list, guns)
       end
     end
   end
-  lanes.ai_refresh(shooter, target, box_of(f, target), want, hive and target.force.name or shooter.force.name, hive,
+  -- Verband/Station (User 2026-12-08: „Auto-Linien sollen sich dem Kampf anpassen“): Rahmen = das einzelne Schiff,
+  -- auf das die Linie zielt (vorher der Rahmen des ganzen Verbands → Breitseiten mitten im leeren Raum). Ziele nur
+  -- auf lebenden Schiffen; fällt das Ziel oder sein Schiff, zieht lanes.ai_refresh die Linie sofort neu.
+  local entry = ships.get(target)
+  local fl = entry and entry.fleet
+  local boxer, alive
+  if fl then
+    boxer = function(p) return member_box(target, fl, p) end
+    alive = function(mi) local m = fl.members[mi] return m and not m.down end
+  else
+    local b = box_of(f, target)
+    boxer = function() return b end
+  end
+  lanes.ai_refresh(shooter, target, boxer, want, hive and target.force.name or shooter.force.name, hive,
     function()
       local m = list.military
-      local e = (#m > 0 and math.random() < 0.7) and m[math.random(#m)] or target.hub
-      return e and e.valid and e.position or nil
-    end)
+      if #m > 0 and math.random() < 0.7 then
+        for _ = 1, 6 do
+          local e = m[math.random(#m)]
+          if e.valid then return e end
+        end
+      end
+      if fl then
+        -- echter Hub eines gefallenen Flaggschiffs ist unverwundbar → Hub eines lebenden Schiffs
+        local hubs = {}
+        for _, mm in pairs(fl.members) do
+          if not mm.down and mm.hub and mm.hub.valid then hubs[#hubs + 1] = mm.hub end
+        end
+        if #hubs > 0 then return hubs[math.random(#hubs)] end
+      end
+      return target.hub and target.hub.valid and target.hub or nil
+    end, alive)
 end
 
 -- Schwere Hive-Schüsse ankündigen (config.HEAVY_WARN): HEAVY_WARN s bevor die Art wieder feuert, blinkt ihre Linie
@@ -1018,6 +1072,7 @@ local function warn_heavy(f, shooter, target, turret, ln, decided)
   if left <= 0 or left > config.HEAVY_WARN * 60 or g.warned == g.ready_at then return end
   g.warned = g.ready_at
   if ln.until_tick then ln.until_tick = math.max(ln.until_tick, g.ready_at + 120) end
+  ln.warned_until = g.ready_at + 120  -- angekündigte Linie bleibt bis zum Schuss, auch wenn ihr Ziel fällt
   local ttl = left + 30
   local surface = game.surfaces[ln.surface]
   if not surface then return end

@@ -509,9 +509,8 @@ end
 
 local function new_tactic(kind, aim)
   local side = math.random() < 0.5 and -1 or 1
-  local p = aim()
   return {kind = kind or TACTICS[math.random(#TACTICS)], until_tick = game.tick + math.random(60, 120) * 60,
-    base = side * (0.6 + math.random() * (SIDE_MAX - 0.6)), aim = p and {x = p.x, y = p.y}, flip = 0}
+    base = side * (0.6 + math.random() * (SIDE_MAX - 0.6)), aim_ent = aim(), flip = 0}
 end
 
 -- Winkel und Art einer neuen Linie nach Taktik `t` (nil = gemischt).
@@ -534,13 +533,18 @@ local function shape(t, prefer)
   return mode, (lanes.clamp(a))
 end
 
--- Neue KI-Linie für die Art `name` von `own` gegen `enemy` (box = Rahmen des Gegner-Schiffs, aim() = Zielpunkt).
-local function make_ai(own, enemy, box, name, prefer, show, hostile, aim, tactic)
+-- Neue KI-Linie für die Art `name` von `own` gegen `enemy`. aim() = Ziel-Gebäude (oder nil), boxer(p) = Rahmen des
+-- Schiffs um den Punkt p und dessen Index im Verband (Einzelschiff: immer der ganze Rahmen, Index nil).
+local function make_ai(own, enemy, boxer, name, prefer, show, hostile, aim, tactic)
   local mode, angle = shape(tactic, prefer)
-  if tactic and tactic.kind == "focus" and tactic.aim then
-    local p = tactic.aim
-    aim = function() return p end
+  local target = aim()
+  if tactic and tactic.kind == "focus" then
+    -- Kreuzfeuer auf EIN Ziel; ist es gefallen, wird das neue Ziel das gemeinsame
+    if not (tactic.aim_ent and tactic.aim_ent.valid) then tactic.aim_ent = target end
+    target = tactic.aim_ent
   end
+  local tp = target and target.valid and target.position or nil
+  local box, mi = boxer(tp)
   local o = lanes.vec(angle)
   local cx, cy = (box.left + box.right) / 2, (box.top + box.bottom) / 2
   local hx, hy = (box.right - box.left) / 2, (box.bottom - box.top) / 2
@@ -555,14 +559,15 @@ local function make_ai(own, enemy, box, name, prefer, show, hostile, aim, tactic
     to = {x = c.x + d.x * half, y = c.y + d.y * half}
   else
     -- Fokus durch ein Ziel (Geschütz oder Hub), Schüsse fliegen von der Herkunftsseite hindurch
-    local p = aim() or {x = cx, y = cy}
+    local p = tp or {x = cx, y = cy}
     local half = math.max(6, (hx * math.abs(o.x) + hy * math.abs(o.y)) * 0.8)
     from = {x = p.x + o.x * half, y = p.y + o.y * half}
     to = {x = p.x - o.x * half, y = p.y - o.y * half}
   end
   local l = {force = own.force.name, show = show, hostile = hostile or nil, own = own.index, enemy = enemy.index,
     surface = enemy.surface.index, from = from, to = to, origin = o, mode = mode, name = name, auto = true,
-    turrets = {}, until_tick = game.tick + math.random(25, 45) * 60}
+    turrets = {}, until_tick = game.tick + math.random(25, 45) * 60,
+    aim_ent = mode ~= "broadside" and target or nil, mi = mi}
   local list = {}
   for _, t in pairs(own.surface.find_entities_filtered{name = name, force = own.force}) do
     if t.unit_number then
@@ -578,7 +583,18 @@ end
 -- KI-Linien von `own` gegen `enemy` auf Stand bringen. `want[name] = "focus"/"broadside"` (bevorzugte Art) für alle
 -- Arten, die eine brauchen; andere werden entfernt, abgelaufene neu gewürfelt.
 -- `hostile` (Hive): mit Taktik; sonst gemischt (Auto-Zielen des Spielers).
-function lanes.ai_refresh(own, enemy, box, want, show, hostile, aim)
+-- Anpassung an den Kampf (User 2026-12-08): eine Linie wird sofort neu gezogen, wenn ihr Fokus-Ziel zerstört ist oder
+-- das Schiff im Verband fällt, auf dem sie liegt (alive(mi) = false) – außer sie ist gerade angekündigt (warned_until).
+-- `box` = Rahmen (Tabelle) oder boxer(p) → Rahmen, Index im Verband.
+local function stale(l, alive)
+  if game.tick < (l.warned_until or 0) then return false end
+  if l.aim_ent ~= nil and not l.aim_ent.valid then return true end
+  return l.mi ~= nil and alive ~= nil and not alive(l.mi)
+end
+
+function lanes.ai_refresh(own, enemy, box, want, show, hostile, aim, alive)
+  local boxer = box
+  if type(box) == "table" then boxer = function() return box end end
   local store = ai_store()
   local k = pkey(own, enemy)
   local set = store[k] or {}
@@ -594,10 +610,10 @@ function lanes.ai_refresh(own, enemy, box, want, show, hostile, aim)
     end
   end
   for name, l in pairs(set) do
-    if not want[name] or game.tick >= l.until_tick then ai_drop(set, name) end
+    if not want[name] or game.tick >= l.until_tick or stale(l, alive) then ai_drop(set, name) end
   end
   for name, prefer in pairs(want) do
-    if not set[name] then set[name] = make_ai(own, enemy, box, name, prefer, show, hostile, aim, tactic) end
+    if not set[name] then set[name] = make_ai(own, enemy, boxer, name, prefer, show, hostile, aim, tactic) end
   end
   if next(set) == nil then store[k] = nil end
 end

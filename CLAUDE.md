@@ -253,7 +253,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Punkt in shield_at (Schild/Punktabwehr). Von Süden (±45°) rastet ein. Linien je Kampf, nur eigene Force sieht sie.
   Feuerleitung (User: „Gegner sollen auch so schießen, jede Kanone von anderen Winkeln“): Hive-Arten und Auto-Zielen
   (Arten ohne eigene Linie, Automatik an) bekommen KI-Linien (lanes.ai_refresh, storage.nh_alines, Winkel ≤ 120°,
-  Gatling/Schrot meist Breitseite, sonst Fokus durch Geschütz/Hub, alle 25–45 s neu); Hive-Linien rot „!“ für den
+  Gatling/Schrot meist Breitseite, sonst Fokus durch Geschütz/Hub, alle 25–45 s neu; seit 2026-12-08 (User: „sollen sich
+  dem Kampf anpassen“) gegen Verbände/Stationen Rahmen des einzelnen Schiffs (combat member_box) statt des ganzen
+  Verbands, sofort neu gezogen, wenn das Fokus-Ziel oder das Schiff fällt, außer angekündigt (warned_until);
+  Vergleich gleicher Spielstand Wanderer gegen Verband: Schaden am Verband 12 198 → 43 765); Hive-Linien rot „!“ für den
   Angegriffenen, eigene blass „A“. Hive-Taktik je Schiff/Gegner alle 60–120 s neu (User: „nicht immer gleich“):
   mixed/focus (Kreuzfeuer auf ein Ziel)/broadside (eine Seite)/pincer/front. Vorlage (Knopf „Vorlage“, links speichern,
   rechts löschen; storage.nh_lane_tpl, relativ zum Gegner-Rahmen): jeder Kampf beginnt damit (engage, nur freie
