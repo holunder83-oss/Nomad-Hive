@@ -1,0 +1,95 @@
+@startuml Nomad Hive
+left to right direction
+actor "Spieler" as player
+actor "Mod-Entwickler" as dev
+actor "Hive" as hive
+actor "Zivilschiff" as civil
+actor "ERM-Fraktion" as erm
+
+rectangle "Nomad Hive" {
+  usecase "UC-001\nHive-Mütter besiegen" as UC001
+  usecase "UC-002\nSpielstart wählen" as UC002
+  usecase "UC-003\nEinstellungen anpassen" as UC003
+  usecase "UC-004\nHive-Angriff abwehren" as UC004
+  usecase "UC-005\nInvasion abwehren" as UC005
+  usecase "UC-006\nÜberfall abwehren" as UC006
+  usecase "UC-007\nSchiffskampf führen" as UC007
+  usecase "UC-008\nSchusslinien planen" as UC008
+  usecase "UC-009\nSchilde überladen" as UC009
+  usecase "UC-010\nGegnerschiff entern" as UC010
+  usecase "UC-011\nEnterer abwehren" as UC011
+  usecase "UC-012\nWrack bergen" as UC012
+  usecase "UC-013\nMission spielen" as UC013
+  usecase "UC-014\nAußenposten anfordern" as UC014
+  usecase "UC-015\nAuftrag annehmen" as UC015
+  usecase "UC-016\nSpur verfolgen" as UC016
+  usecase "UC-017\nFund erkunden" as UC017
+  usecase "UC-018\nSiedlung befreien" as UC018
+  usecase "UC-019\nStadt verteidigen" as UC019
+  usecase "UC-020\nZum Einsatzort fliegen" as UC020
+  usecase "UC-021\nSchwarm rufen" as UC021
+  usecase "UC-022\nTruppen befehligen" as UC022
+  usecase "UC-023\nTruppen abwerfen" as UC023
+  usecase "UC-024\nBeute verwalten" as UC024
+  usecase "UC-025\nMit Händler handeln" as UC025
+  usecase "UC-026\nMit Zivilschiff handeln" as UC026
+  usecase "UC-027\nKopfgeld freikaufen" as UC027
+  usecase "UC-028\nSatellit einsetzen" as UC028
+  usecase "UC-029\nHive-Entwicklung entschlüsseln" as UC029
+  usecase "UC-030\nHive-Wissenschaft erforschen" as UC030
+  usecase "UC-031\nSchiffsstatus auslesen" as UC031
+  usecase "UC-032\nEntwürfe generieren" as UC032
+  usecase "UC-033\nBalance in der Arena messen" as UC033
+  usecase "UC-034\nHeadless testen" as UC034
+  usecase "UC-035\nMod veröffentlichen" as UC035
+}
+
+player --> UC001
+player --> UC002
+player --> UC003
+player --> UC004
+player --> UC005
+player --> UC006
+player --> UC007
+player --> UC008
+player --> UC009
+player --> UC010
+player --> UC011
+player --> UC012
+player --> UC013
+player --> UC014
+player --> UC015
+player --> UC016
+player --> UC017
+player --> UC018
+player --> UC019
+player --> UC020
+player --> UC021
+player --> UC022
+player --> UC023
+player --> UC024
+player --> UC025
+player --> UC026
+player --> UC027
+player --> UC028
+player --> UC029
+player --> UC030
+player --> UC031
+
+dev --> UC032
+dev --> UC033
+dev --> UC034
+dev --> UC035
+
+UC004 --> hive
+UC005 --> hive
+UC006 --> hive
+UC007 --> hive
+UC011 --> hive
+UC013 --> hive
+UC006 --> erm
+UC013 --> erm
+UC015 --> civil
+UC026 --> civil
+UC027 --> civil
+@enduml
