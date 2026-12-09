@@ -426,7 +426,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (legendär 250 %), `scripts/sources.lua` in Nomad.
 
 ## Offen
-- Kolonisator-Start: echte Entwürfe statt Platzhalter-Schiffe (ships.build braucht force-Parameter).
+- Kolonisator-Start: echte Entwürfe statt Platzhalter-Schiffe – zurückgestellt (User 2026-12-09: „Flotte noch weg lassen“), nicht von selbst anfangen. ships.build kann opts.force schon.
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
