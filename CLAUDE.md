@@ -95,7 +95,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Finale (missions add_goal/make_custom), Frist ab Annahme (job.deadline, site.job.due über intel pin.job →
   sites.open_job_at(…, job) → sites.job_pending). Pünktlich Ruf +5, zu spät Bezahlung × 0,5, Ruf −5
   (missions.on_job_done in civil.lua). Fenster: Frist + Sonderziel auf der Einsatz-Karte und im Funk-Fenster.
-- Ideen (User 2026-12-07, noch nicht gebaut): „Signal anpeilen“ mit Hive-Daten (Spur auf Wunsch-Planet).
+- Verworfen (User 2026-12-09): „Signal anpeilen“ mit Hive-Daten, Decoder für Hive-Daten – nicht mehr vorschlagen.
 - Wanderer (scripts/wanderer.lua, specialgen class "wanderer"): seit 2026-12-08 echte Entwürfe (3 Stück, ~7–10k Felder,
   ~2000 Gebäude, 60–90 Geschütze, 12 Fusionsreaktoren, Bau 0,6 s). Generator-Fixes dafür: cover_shields erlaubt ab
   7000 Feldern Felder/180 Generator-Paare (vorher 20 → jeder Versuch scheiterte, Lauf hing Stunden), Wanderer-Bewaffnung
@@ -427,7 +427,6 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 
 ## Offen
 - Kolonisator-Start: echte Entwürfe statt Platzhalter-Schiffe (ships.build braucht force-Parameter).
-- Gebäude „einen Block höher als die Textur“: Screenshot vom User nötig.
 - Ohne Leiste mit ERM fehlen Einsteigen/Angriffs-Werkzeug? (im Spiel beobachten). Wellen der ERM-Missionen im Spiel ansehen.
 - Balance per `/balance` (Hive-Entwicklung, Hive-Schilde) nach Spiel-Rückmeldung; Mehrspieler nur headless geprüft.
 - **Bauplan Zivilschiffe/Intel/Satelliten-Plätze/Hive-Schwarm:** `docs/plan-zivil-intel.md` (Stufen 0–6, Entscheidungen
@@ -505,7 +504,6 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Bodenfeuer nur auf Fundament, Nachbrennen; Spieler zahlen flame_fluid aus dem Turm; KI-Linien Breitseite).
   Raketen: Salve aus rocket_burst 4 einzelnen Raketen nh-burst-* (je ¼ Schaden, eigener Splitter), rocket_gap 6 Ticks.
   Grafik-Test: take_screenshot mit fremder surface stürzte ab → set_controller remote auf die Oberfläche.
-- Idee: Gefangene befreien (werden eigene Soldaten), Decoder für Hive-Daten (verrät Schiffe/Missionsinhalt).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,
   Namensnennung CMA Graphics. Mit SW-Schiffen nicht veröffentlichbar (Release-Test ohne test-ships war fehlerfrei).
