@@ -72,11 +72,15 @@ local function box_of(f, platform)
   if b and game.tick < b.until_tick then return b end
   local prof = storage.nh_prof and helpers.create_profiler()
   local surface = platform.surface
-  -- 1) grob: Chunks mit Fundament
+  -- 1) grob: Chunks mit Fundament. Bugfix 2026-12-09 (User: „Raketen fliegen durch Schilde und treffen nichts“):
+  -- Kampf gleich nach dem Erzeugen → Chunks noch nicht generiert, deren Felder heißen „out-of-map“ und zählten als
+  -- Fundament → Rahmen ±224 statt ±25, Linien und Schüsse weit neben dem Schiff (Rahmen 5 min gemerkt).
+  local NOT_SOLID = {"empty-space", "out-of-map"}
   local cl, cr, ct, cb
   for chunk in surface.get_chunks() do
     local a = chunk.area
-    if surface.count_tiles_filtered{area = a, name = "empty-space", invert = true, limit = 1} > 0 then
+    if surface.is_chunk_generated(chunk)
+      and surface.count_tiles_filtered{area = a, name = NOT_SOLID, invert = true, limit = 1} > 0 then
       local x, y = chunk.x, chunk.y
       if not cl then cl, cr, ct, cb = x, x, y, y
       else
@@ -91,7 +95,7 @@ local function box_of(f, platform)
   if cl then
     local L, R, T, B = cl * 32, cr * 32 + 32, ct * 32, cb * 32 + 32
     local function solid(area)
-      return surface.count_tiles_filtered{area = area, name = "empty-space", invert = true, limit = 1} > 0
+      return surface.count_tiles_filtered{area = area, name = NOT_SOLID, invert = true, limit = 1} > 0
     end
     -- 2) genau: Randstreifen von außen nach innen (höchstens 32 Schritte je Seite)
     local top, bottom, left, right = T, B - 1, L, R - 1
@@ -100,6 +104,8 @@ local function box_of(f, platform)
     while left < R - 1 and not solid{{left, T}, {left + 1, B}} do left = left + 1 end
     while right > left and not solid{{right, T}, {right + 1, B}} do right = right - 1 end
     b.left, b.right, b.top, b.bottom = left + 0.5, right + 0.5, top + 0.5, bottom + 0.5
+  else
+    b.until_tick = game.tick + 60  -- noch nichts generiert: bald neu messen
   end
   f.boxes[platform.index] = b
   if prof then prof.stop() log({"", "[nh-prof]   box ", platform.name, " ", prof}) end
@@ -988,7 +994,9 @@ function combat.on_tick(event)
       local direction_only, max_range = s.direction_only, s.max_range
       -- Schildblase des Ziels: Geschoss endet am Rand, Schild zahlt (shields.intercept)
       if tgt == s.pos or (type(tgt) == "userdata") then
-        local to = type(tgt) == "userdata" and tgt.position or s.shield_at or tgt
+        -- direction_only fliegt über den Zielpunkt hinaus bis s.pos: die ganze Flugbahn prüfen (Bugfix 2026-12-09,
+        -- sonst flogen Schüsse, deren Zielpunkt vor der Blase lag, ungebremst durch den Schild)
+        local to = type(tgt) == "userdata" and tgt.position or (direction_only and s.pos) or s.shield_at or tgt
         local edge = shields.intercept(s.surface, s.force, s.position, to, name,
           type(tgt) ~= "userdata" and config.SHIELD_LOOSE_SHARE or 1, s.speed)
         if edge then
