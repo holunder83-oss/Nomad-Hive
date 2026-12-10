@@ -329,6 +329,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Streuung (2026-12-05, User): keine Fehlschuss-Chance (HIT_CHANCE 1, „nicht genau statt nicht treffen“), nur Zielungenauigkeit AIM_WOBBLE 1,6 (Laser 0,9, Rayleigh, auch Railgun), SPREAD 3,5 (Streufeuer).
 - **Feuern per Klick**: Waffe in der Gefechtsleiste wählen, Ziele anklicken/einrahmen; Abklingzeit je Waffenart für
   beide Seiten (COMBAT_PACE 2). Auto-Zielen per Forschung (braucht die 3 Space-Age-Planetenpakete) oder Einstellung.
+  Gezogene Linie feuert immer, auch ohne Auto-Zielen (User 2026-12-10); Auto-Zielen = Linien werden automatisch gezogen.
 - Ein Geschoss je Turm (Raketen, Kanonen, Laser …), Gatling/Schrot Streufeuer; Stärke je Turm (power_of) und Qualität
   wirken. Animationen wichtig (Spuren, sichtbare Geschosse). Flammenwerfer nur gegen Enterer. Spezialmunition echt.
 - Gebäude-Qualität auf Hive-Schiffen (User 2026-12-07): jedes Gebäude mit 10 % in Qualität (ships.build, nur Hive-Force

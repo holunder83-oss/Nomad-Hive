@@ -1616,8 +1616,10 @@ may_fire = function(platform, decided, name, every, surface)
   end
   g.every = every
   -- Auto-Feuer „Aus“ (scripts/auto-fire.lua) wie Rechtsklick: nur noch per Klick, außer eine gezogene Linie liegt an
-  local auto = hive or (g.auto ~= false and combat.auto_unlocked(platform.force)
-    and (autofire.setting(platform, name).mode ~= "off" or lanes.has_any_manual(platform, name)))
+  -- Gezogene Linie feuert immer, auch ohne Auto-Zielen (User 2026-12-10: „die Geschütze sollten immer schießen, wenn
+  -- eine Linie da ist“; Auto-Zielen = Linien werden automatisch gezogen, s. ai_lanes).
+  local auto = hive or (g.auto ~= false and (lanes.has_any_manual(platform, name)
+    or (combat.auto_unlocked(platform.force) and autofire.setting(platform, name).mode ~= "off")))
   d = (game.tick >= g.ready_at and (g.queued or auto)) and true or false
   if d then
     -- Angeklicktes Ziel gilt für diese eine Salve
