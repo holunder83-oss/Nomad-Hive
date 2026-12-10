@@ -756,6 +756,9 @@ local config = {
       {at = {-19.5, -18.5}, name = "storage-chest", items = {{"piercing-rounds-magazine", 1000}}},
     },
   },
+  -- Geschütze geladen beim Hive-Zerstörer-Start (User 2026-12-10: „mein Schiff schießt nicht“ – die 39 Geschütze
+  -- starteten leer, die Greifarme füllten sie nur langsam aus der Kiste): je Munitions-Geschütz diese Munition.
+  START_TURRET_AMMO = {destroyer = {name = "piercing-rounds-magazine", count = 10}},
   START_ITEMS = {
     destroyer = {
       {"fast-transport-belt", 1000}, {"fast-underground-belt", 100}, {"fast-splitter", 100},

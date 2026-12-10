@@ -65,6 +65,13 @@ local function build_fleet(force)
           log("[nh-start] Startkiste " .. c.name .. " bei " .. c.at[1] .. "," .. c.at[2] .. " nicht gefunden")
         end
       end
+      -- Geschütze geladen (config.START_TURRET_AMMO)
+      local ammo = config.START_TURRET_AMMO.destroyer
+      if ammo and prototypes.item[ammo.name] then
+        for _, t in pairs(p.surface.find_entities_filtered{type = "ammo-turret", force = force}) do
+          if t.can_insert{name = ammo.name, count = 1} then t.insert{name = ammo.name, count = ammo.count} end
+        end
+      end
     end
     if p and p.valid and p.hub and p.hub.valid then
       -- Startladung in den Hub (config.START_ITEMS.destroyer); Rest wartet auf den ersten Spieler (start.tick)
