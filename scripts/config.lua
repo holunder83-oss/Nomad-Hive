@@ -707,10 +707,11 @@ local config = {
   -- Kisten im Umkreis `merge` werden zusammengelegt.
   GROUND_SALVAGE = {chance = 0.6, keep = 0.1, share = {0.2, 0.45}, contents = false, hive_weapon = 0, merge = 4},
   -- Wracks (scripts/wrecks.lua, User 2026-12-05): besiegte Hive-Schiffe werden mit `chance` zum Wrack und explodieren
-  -- nach `seconds` (boom_seconds Kettenexplosionen). Bergung: `parallel` Drohnen gleichzeitig, Dauer base_ticks +
+  -- nach `seconds` (boom_seconds Kettenexplosionen). Bergung: `parallel` Drohnen gleichzeitig (+1 je Forschung
+  -- nh-salvage-drones-1..4, User 2026-12-10: 1 bis 5), Dauer base_ticks +
   -- ticks_per_tile × Fläche (höchstens max_ticks). Ausbeute (scripts/salvage.lua): Inhalt immer; Gebäude selbst mit
   -- `keep` × (0,25 + 0,75 × Leben), sonst `share` der Bauteile; Hive-Waffen mit `hive_weapon`. max_marks = Markierungen.
-  WRECK = {chance = 0.1, seconds = 60, warn_seconds = 15, boom_seconds = 3, parallel = 3, base_ticks = 60,
+  WRECK = {chance = 0.1, seconds = 60, warn_seconds = 15, boom_seconds = 3, parallel = 1, base_ticks = 60,
     ticks_per_tile = 15, max_ticks = 8 * 60, keep = 0.6, share = {0.4, 0.7}, hive_weapon = 0.35, damaged = 0.5,
     max_queue = 80, max_marks = 60,
     -- Wrack nur, wenn beim Sieg noch mehr als dieser Anteil der Gebäude steht (User 2026-12-05: „wenn noch mehr als

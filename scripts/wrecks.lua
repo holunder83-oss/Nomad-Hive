@@ -65,6 +65,17 @@ end
 
 -- Besiegtes Hive-Schiff → Wrack für `force` (die Siegerseite). false = gleich entfernen (Einstellung aus).
 -- `intact` = Anteil der Gebäude, die noch stehen (combat): zu zerschossene Schiffe werden kein Wrack.
+-- Bergungsdrohnen der Force: WRECK.parallel + erforschte Stufen nh-salvage-drones-1..4 (User 2026-12-10).
+function wrecks.drones(force)
+  local n = config.WRECK.parallel
+  if not force then return n end
+  for i = 1, 4 do
+    local t = force.technologies["nh-salvage-drones-" .. i]
+    if t and t.researched then n = config.WRECK.parallel + i end
+  end
+  return n
+end
+
 function wrecks.start(platform, force, intact)
   if not (config.opt("wrecks") and platform and platform.valid and force and force.valid) then return false end
   local c = config.WRECK
@@ -216,7 +227,7 @@ function wrecks.tick()
       end
     end
     -- neue Arbeiten aus der Warteschlange
-    while #w.active < c.parallel and #w.queue > 0 do
+    while #w.active < wrecks.drones(game.forces[w.force]) and #w.queue > 0 do
       local job = table.remove(w.queue, 1)
       if job.e.valid then begin(w, job) else stop_job(job) end
     end
