@@ -2448,9 +2448,9 @@ function combat.tick()
             if player_won and entry.wanderer then (storage.nh_wanderer or {}).killed = true end
             -- Wrack nur, wenn noch mehr als WRECK.min_standing der Gebäude stehen (User 2026-12-05)
             local intact = standing(f, hive_side)
-            end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won"
+            end_fight(k, f, config.loot_key(entry.trader and "nomad-hive.trader-fight-won"
               or entry.civil and "nomad-hive.civil-fight-won" or entry.bounty and "nomad-hive.bounty-fight-won"
-              or "nomad-hive.fight-won")
+              or "nomad-hive.fight-won"))
             -- Wrack zum Ausschlachten (scripts/wrecks.lua über combat.on_wreck, Händler/Zivile ausgenommen)
             if entry.trader or entry.civil or entry.bounty or not player_won or entry.scuttled
               or not (combat.on_wreck and combat.on_wreck(hive_side, other.force, intact)) then

@@ -334,7 +334,7 @@ local function build_bar(player, list)
   for _, x in pairs(list) do
     local lbl = tbl.add{type = "label", caption = row_caption(x.w)}
     lbl.style.minimal_width = 260
-    tbl.add{type = "button", caption = {"nomad-hive.wreck-go"}, tooltip = {"nomad-hive.wreck-go-tooltip"},
+    tbl.add{type = "button", caption = {"nomad-hive.wreck-go"}, tooltip = {config.loot_key("nomad-hive.wreck-go-tooltip")},
       tags = {nh = "wreck_go", wreck = x.id}}
   end
 end

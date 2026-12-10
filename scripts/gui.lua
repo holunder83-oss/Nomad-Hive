@@ -81,7 +81,7 @@ local function ships_menu(parent, player, platform, list)
     end
     if not fighting then
       row.add{type = "button", style = "red_button", caption = {"nomad-hive.gui-attack"},
-        tooltip = is_trader and {"nomad-hive.gui-attack-trader"} or is_civil and {"nomad-hive.civil-attack-tooltip"} or nil,
+        tooltip = is_trader and {"nomad-hive.gui-attack-trader"} or is_civil and {config.loot_key("nomad-hive.civil-attack-tooltip"), config.REPUTATION.kill} or nil,
         tags = {nh = "attack", platform = enemy.index}}
     end
   end

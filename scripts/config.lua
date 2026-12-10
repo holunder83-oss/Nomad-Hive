@@ -1003,6 +1003,12 @@ function config.ammo_cost()
   return config.COMBAT_AMMO_COST or 1
 end
 
+-- Text-Schlüssel für „Beute fliegt in den Hub“: mit Beute-Lager (Einstellung nh-loot-tab) die Fassung „<key>-tab“
+-- (User 2026-12-10: „Chatnachricht wenn Loot kommt sagt noch Hub statt Loot-Tab“).
+function config.loot_key(key)
+  return config.opt("loot-tab") and key .. "-tab" or key
+end
+
 function config.opt(name)
   if GRACE_BLOCKS[name] and config.in_grace() then return false end
   local s = settings.global["nh-" .. name]

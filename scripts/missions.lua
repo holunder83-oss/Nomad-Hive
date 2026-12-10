@@ -938,7 +938,7 @@ local function finish(parent, site)
     if site.job and missions.on_job_done then pcall(missions.on_job_done, parent, site, not late) end
     mevents.on_finish(site, list)  -- Blitzangriff: Zusatzbeute
     deliver(parent, site, list)
-    tell({"nomad-hive.mission-complete", title(site)}, "utility/game_won")
+    tell({config.loot_key("nomad-hive.mission-complete"), title(site)}, "utility/game_won")
   elseif m.type == "kolonie" then
     tell({"nomad-hive.colony-mission-done", config.loc_name(location(parent))}, "utility/game_won")
   end

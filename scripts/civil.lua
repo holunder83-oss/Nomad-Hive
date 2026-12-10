@@ -637,7 +637,7 @@ function civil.open(player, platform)
   local push = row.add{type = "empty-widget"}
   push.style.horizontally_stretchable = true
   row.add{type = "button", style = "red_button", caption = {"nomad-hive.civil-attack"},
-    tooltip = {"nomad-hive.civil-attack-tooltip", config.REPUTATION.kill}, tags = {nh = "civil_attack", platform = platform.index}}
+    tooltip = {config.loot_key("nomad-hive.civil-attack-tooltip"), config.REPUTATION.kill}, tags = {nh = "civil_attack", platform = platform.index}}
 end
 
 local function platform_by_index(index)

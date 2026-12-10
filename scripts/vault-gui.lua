@@ -3,6 +3,7 @@
 -- zählt player.opened.
 
 local missions = require("scripts.missions")
+local config = require("scripts.config")
 
 local vg = {}
 
@@ -19,8 +20,8 @@ function vg.on_opened(event)
     panel = player.gui.relative.add{type = "frame", name = NAME, direction = "horizontal", tags = {v = VERSION},
       anchor = {gui = defines.relative_gui_type.container_gui, position = defines.relative_gui_position.bottom,
         names = {"nh-hive-vault"}}}
-    panel.add{type = "button", name = "send", caption = {"nomad-hive.vault-send"},
-      tooltip = {"nomad-hive.vault-send-tooltip"}, style = "green_button", tags = {nh = "vault_gui_send"}}
+    panel.add{type = "button", name = "send", caption = {config.loot_key("nomad-hive.vault-send")},
+      tooltip = {config.loot_key("nomad-hive.vault-send-tooltip")}, style = "green_button", tags = {nh = "vault_gui_send"}}
   end
 end
 

@@ -330,7 +330,7 @@ function fly.pending_tick(is_target_force)
     if hub then
       fly.send(hub, entry.items, nil, "south")
       for _, player in pairs(hub.force.players) do
-        player.print({"nomad-hive.loot-collected", config.loc_name(entry.location)})
+        player.print({config.loot_key("nomad-hive.loot-collected"), config.loc_name(entry.location)})
       end
       table.remove(w, i)
     end
