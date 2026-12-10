@@ -166,9 +166,29 @@ function ship.build(force, key, name)
     if ok and revived then built = built + 1 else failed = failed + 1 if g.valid then g.destroy() end end
   end
   for _, g in pairs(surface.find_entities_filtered{type = "tile-ghost", force = force}) do g.destroy() end
+  -- Module der Blaupause (User 2026-12-10: „die Level-1-Module werden nicht eingesetzt“): revive legt nur
+  -- Lieferaufträge (item-request-proxy) für Bauroboter an → Module direkt in die Maschinen, Auftrag weg.
+  local modules = 0
+  for _, px in pairs(surface.find_entities_filtered{type = "item-request-proxy", force = force}) do
+    local target = px.proxy_target
+    if target and target.valid then
+      for _, plan in pairs(px.insert_plan or {}) do
+        local id = plan.id or {}
+        for _, pos in pairs(plan.items and plan.items.in_inventory or {}) do
+          local inv = target.get_inventory(pos.inventory)
+          local slot = inv and inv[(pos.stack or 0) + 1]
+          if slot and not slot.valid_for_read
+            and slot.set_stack{name = id.name, quality = id.quality or "normal", count = pos.count or 1} then
+            modules = modules + (pos.count or 1)
+          end
+        end
+      end
+    end
+    px.destroy()
+  end
   local filled, unknown = fill_tanks(surface, force)
-  log(string.format("[nh-start] Startschiff %s: %d Gebäude, %d nicht baubar, %d Tanks voll, %d ohne Flüssigkeit",
-    key, built, failed, filled, unknown))
+  log(string.format("[nh-start] Startschiff %s: %d Gebäude, %d nicht baubar, %d Module, %d Tanks voll, %d ohne Flüssigkeit",
+    key, built, failed, modules, filled, unknown))
   return p
 end
 
