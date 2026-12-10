@@ -327,6 +327,10 @@ local config = {
   -- Schwere Hive-Schüsse (Railgun, Kanone, Mörser) kündigen sich warn Sekunden vorher mit einer blinkenden roten
   -- Linie an (User: Vorschlag 3 „Ankündigen, dann reagieren“).
   HEAVY_WARN = 4,
+  -- Welche Kanonen warnen (User 2026-12-10: „für leichte Kanonen keine Warnungen, nur für echt große“). Railgun und
+  -- Mörser warnen immer; leichte/Doppel-Kanone (w93-lcannon/-dcannon) nicht.
+  HEAVY_WARN_CANNONS = {["w93-hcannon-turret"] = true, ["w93-hcannon-turret2"] = true,
+    ["erm_terran--siege-tank-turret"] = true},
   -- Deckkraft der Schildblasen im Kampf (0–1; User 2026-12-06: „durchsichtiger, man erkennt darunter wenig“)
   SHIELD_BUBBLE_ALPHA = 0.3,
   -- Schildbrecher (User 2026-12-06: „Tesla großer, Laser kleiner Bonus gegen Schilde, vielleicht noch mehr Waffen“):

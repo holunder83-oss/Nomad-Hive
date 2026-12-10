@@ -1145,7 +1145,7 @@ local function volley(f, shooter, target)
     -- Jedes Geschütz feuert in dieser Salve aus einer Richtung: entlang seiner Schusslinie, sonst hit_dir
     local ln = line_of(turret, target)
     local v_in = ln and lanes.origin(ln) or hit_dir(f, target)
-    if shot and is_hive and ln and (shot.rail or shot.mortar or kind_of(turret) == "cannon-shell") then
+    if shot and is_hive and ln and (shot.rail or shot.mortar or config.HEAVY_WARN_CANNONS[turret.name]) then
       warn_heavy(f, shooter, target, turret, ln, decided)
     end
     if shot then
