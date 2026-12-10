@@ -26,7 +26,9 @@ local SWAP = {rocket = true, ["cannon-shell"] = true, ["nh-mortar"] = true}
 local BOLT = {laser = true, plasma = true, pulse = true}
 -- Kugeln/Schrot/Scharfschütze/Railgun (User 2026-12-10: „können wir das mit allen machen?“): treffen sofort am
 -- Scheinziel → je echtem Schuss eine Leuchtspur vom Ziel weiter bis aus dem Bild (Schuss erkannt am Magazin).
-local TRACER = {bullet = true, ["shotgun-shell"] = true, sniper = true, railgun = true}
+-- Gewehr-Kugeln/Schrot/Scharfschütze ohne Leuchtspur (User 2026-12-10: „die Striche müssen weg“; Spuren macht auf
+-- Wunsch der Mod Bullet Trails, optionale Abhängigkeit). Railgun behält ihren Strahl.
+local TRACER = {railgun = true}
 
 -- Schüsse im Turm (Magazine × Größe + Rest im angebrochenen), für die Erkennung echter Schüsse
 local mag_size = {}

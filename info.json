@@ -25,6 +25,7 @@
     "(?) erm_redarmy",
     "(?) erm_terran",
     "? Repair_Turret",
-    "? shield-generators"
+    "? shield-generators",
+    "? bullet-trails"
   ]
 }
