@@ -93,6 +93,9 @@ data:extend{
   flag("ship-repair", "m5"),  -- Reparaturknopf in der Hub-Leiste (scripts/ship-repair.lua)
   {type = "int-setting", name = "nh-repair-cost", setting_type = "runtime-global", default_value = 100,
     minimum_value = 0, maximum_value = 300, order = "cm6"},
+  -- Munitionskosten im Schiffskampf in Prozent (User 2026-12-10), gelesen über config.ammo_cost()
+  {type = "int-setting", name = "nh-combat-ammo-cost", setting_type = "runtime-global", default_value = 50,
+    minimum_value = 0, maximum_value = 200, order = "cm7"},
   {type = "double-setting", name = "nh-grace-hours", setting_type = "runtime-global", default_value = 0,
     minimum_value = 0, maximum_value = 24, order = "d-c"},
   {type = "double-setting", name = "nh-loot", setting_type = "runtime-global", default_value = 1,

@@ -210,7 +210,7 @@ local config = {
   COMBAT_PACE = 2,
   -- Munitionskosten im Schiffskampf (User 2026-12-10: „extreme Munitionskosten, halbieren“): Magazine, Granaten,
   -- Raketen und Flammenwerfer-Flüssigkeit der Spieler × COMBAT_AMMO_COST (Bruchteile per Zufall gerundet).
-  COMBAT_AMMO_COST = 0.5,
+  COMBAT_AMMO_COST = 0.5,  -- Rückfall; es gilt die Einstellung nh-combat-ammo-cost (Prozent), s. config.ammo_cost()
   -- Richtung, aus der jedes Schiff im Schiffskampf beschossen wird ("north" = von vorne; nil = zufällig je Kampf).
   FIGHT_SIDE = "north",
   -- Lasertuerme: alle LASER_EVERY Ticks eine Salve aus LASER_SHOTS Blitzen, kostet LASER_ENERGY Joule
@@ -957,6 +957,13 @@ function config.in_grace()
   local s = settings.global["nh-grace-hours"]
   return s ~= nil and game.tick < s.value * 216000
 end
+-- Munitionskosten im Schiffskampf als Faktor (Einstellung nh-combat-ammo-cost in Prozent, 50 = halb)
+function config.ammo_cost()
+  local s = settings.global["nh-combat-ammo-cost"]
+  if s then return s.value / 100 end
+  return config.COMBAT_AMMO_COST or 1
+end
+
 function config.opt(name)
   if GRACE_BLOCKS[name] and config.in_grace() then return false end
   local s = settings.global["nh-" .. name]

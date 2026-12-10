@@ -759,7 +759,7 @@ function combat.weapon_stats() return storage.nh_wstats or {} end
 
 -- Munition verbrauchen: n Schuss × config.COMBAT_AMMO_COST, Bruchteil per Zufall (im Mittel genau der Faktor).
 local function spend(stack, n)
-  local want = n * (config.COMBAT_AMMO_COST or 1)
+  local want = n * config.ammo_cost()
   local take = math.floor(want)
   if math.random() < want - take then take = take + 1 end
   if take <= 0 then return end
@@ -1735,7 +1735,7 @@ flame_volley = function(f, shooter, target, list, decided, guns)
       local name, have = nil, 0
       for n, a in pairs(ok and fluids or {}) do if a > have then name, have = n, a end end
       if not name or have < W.flame_fluid then goto next_turret end
-      pcall(turret.remove_fluid, {name = name, amount = W.flame_fluid * (config.COMBAT_AMMO_COST or 1)})
+      pcall(turret.remove_fluid, {name = name, amount = W.flame_fluid * config.ammo_cost()})
     end
     do
       local ln = line_of(turret, target)
