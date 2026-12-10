@@ -284,6 +284,10 @@ function civil.accept_first(player)
   end
   fj.state, fj.slot, fj.at = "taken", slot, game.tick
   add_open(player.force, slot, "first")
+  -- Satelliten gleich freischalten (User 2026-12-10: Belohnung Silo + Satelliten und die Bonus-Spur waren ohne die
+  -- Forschung nutzlos, kein Satelliten-Knopf, keine Rezepte)
+  local tech = player.force.technologies["nh-recon-satellite"]
+  if tech and not tech.researched then tech.researched = true end
   config.tell(player.force, {"nomad-hive.first-job-accepted", config.loc_name(sites.location(slot))},
     {sound_path = "utility/new_objective"})
   -- dazu gleich eine Spur für die Satelliten aus der Belohnung (Bauplan: „liefert gleich einen Pin mit“)
