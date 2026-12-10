@@ -247,6 +247,8 @@ local config = {
   SHIELD_OVERLOAD = {limit = 0.6, cool = 0.12, down = 15,  -- Ausfallzeit in s; Forschung nh-shield-reboot-1..10 je −down_step bis down_min
     -- (User, 2026-12-05: „am Anfang 15 s, am Schluss 5 s, 10 Upgrade-Forschungen“). Hive: 3 Stufen je Schildregeneration.
     down_step = 1, down_min = 5, down_levels = 10,
+    -- Kettenreaktion bremsen (User 2026-12-10): Nachbarn eines gekippten Generators heizen sich time s lang nur × heat auf
+    relief = {time = 2.5, heat = 0.4},
     -- Qualität des Generators (User 2026-12-06): je Stufe Grenze × (1 + quality_limit), Ausfall −1 s bis quality_min
     quality_limit = 0.1, quality_min = 3,
     -- Viele Generatoren (User, 2026-12-05: „je mehr Generatoren, desto weniger Kurzschluss-Schaden verträgt der

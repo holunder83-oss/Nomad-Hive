@@ -404,6 +404,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Überlast-Grenze je Generator × min(1, 4 / Generatoren auf dem Schiff), mindestens × 0,3 (User: „je mehr Generatoren,
   desto weniger Kurzschluss verträgt der einzelne“), für alle Forces; SHIELD_OVERLOAD.ref/min_factor. Forschung nh-shield-grid-1..3 bzw. Hive-Entwicklung
   „shield-grid“: je Stufe +2 Generatoren ohne Abzug, Untergrenze +0,1 (grid_ref/grid_min).
+- Treffer-Verteilung (User 2026-12-10: „warum explodieren manchmal alle Schildgeneratoren gleichzeitig?“): Treffer am
+  Gebäude zahlt der NÄCHSTE aktive Generator (vorher der vollste → alle leerten/heizten gleichmäßig und kippten zusammen);
+  kippt einer, heizen sich Nachbarn mit berührender Blase SHIELD_OVERLOAD.relief 2,5 s nur × 0,4 auf (Kettenreaktion).
+  Geschosse fängt weiter die erste Blase auf der Flugbahn (intercept).
 - Überlast-Ausfall 15 s, Forschung nh-shield-reboot-1..10 je −1 s bis 5 s (ab Stufe 6 mit Planetenpaketen); Hive: 3 Stufen
   je Schildregeneration (shields.down_time).
 - Satellit: Silo (Kiste) auf Plattformen, zu jedem freigeschalteten Ort schickbar (Treibstoff/Reisezeit nach

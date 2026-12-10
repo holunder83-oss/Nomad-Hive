@@ -515,14 +515,18 @@ local function cover_list(surface)
   return list
 end
 
+-- Der NÄCHSTE aktive Generator fängt den Treffer (User 2026-12-10: „warum explodieren manchmal alle Schildgeneratoren
+-- gleichzeitig?“ – vorher zahlte der vollste, alle leerten und heizten sich gleichmäßig auf und kippten zusammen).
+-- So brechen zuerst die Schilde an der beschossenen Stelle, der Ausfall wandert durchs Schiff.
 local function cover(surface, force, position)
-  local best, bb
+  local best, bd
   local fi, px, py = force.index, position.x, position.y
   for _, c in pairs(cover_list(surface)) do
     local g = c.g
     if c.force == fi and not g.failed and g.buf > 0 then
       local dx, dy = c.x - px, c.y - py
-      if dx * dx + dy * dy <= c.r2 and (not best or g.buf > bb) then best, bb = g, g.buf end
+      local d = dx * dx + dy * dy
+      if d <= c.r2 and (not best or d < bd) then best, bd = g, d end
     end
   end
   if best and not best.entity.valid then return nil end
@@ -582,18 +586,40 @@ function shields.fx_tick(tick)
   end
 end
 
+-- Kettenreaktion bremsen (User 2026-12-10): kippt ein Generator, heizen sich die Generatoren, deren Blase seine
+-- berührt, SHIELD_OVERLOAD.relief.time s lang nur mit Faktor heat auf (sie übernehmen gerade seinen Beschuss).
+local function relieve(surface, g)
+  local o = config.SHIELD_OVERLOAD.relief
+  if not (o and g.entity.valid) then return end
+  local p, r = g.entity.position, shields.gen_radius(g)
+  local fi = g.entity.force.index
+  local until_tick = game.tick + math.floor(o.time * 60)
+  for _, c in pairs(cover_list(surface)) do
+    if c.force == fi and c.g ~= g then
+      local reach = r + math.sqrt(c.r2)
+      local dx, dy = c.x - p.x, c.y - p.y
+      if dx * dx + dy * dy <= reach * reach then c.g.relief_until = until_tick end
+    end
+  end
+end
+
 local function take_on(surface, force, g, position, amount, mult, fx_at, fx_delay)
   local over = overcharged(g)
   local cost = config.SHIELD_JOULES * (mult or 1) * (over and config.SHIELD_OVERCHARGE.cost or 1)
   local absorb = math.min(amount, g.buf / cost)
   g.buf = g.buf - absorb * cost
-  if not over then g.heat = (g.heat or 0) + absorb * cost end
+  if not over then
+    local heat = absorb * cost
+    if g.relief_until and g.relief_until > game.tick then heat = heat * config.SHIELD_OVERLOAD.relief.heat end
+    g.heat = (g.heat or 0) + heat
+  end
   local st = stats(surface)
   st.hit_acc = st.hit_acc + absorb * config.SHIELD_JOULES
   queue_fx(surface, g, fx_at or position, fx_delay or 0)
   if g.buf < config.SHIELD_JOULES then
     g.buf = 0
     g.failed = true
+    relieve(surface, g)
     shields.collapse(surface, g.entity, force)
     if force.name == config.FORCE then
       if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position) end
@@ -866,6 +892,7 @@ function shields.overload(surface, g, force)
   g.failed = true
   g.down_until = game.tick + down * 60
   g.heat = 0
+  relieve(surface, g)
   shields.collapse(surface, g.entity, force)
   if force.name == config.FORCE then
     if shields.on_hive_fail then shields.on_hive_fail(surface, g.entity.position, down) end
