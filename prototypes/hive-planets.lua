@@ -183,7 +183,9 @@ for _, near_name in pairs(SLOT_PLANETS) do
       local name = "nh-hive-" .. near_name .. "-" .. n
       local planet = table.deepcopy(near)
       planet.name = name
-      planet.localised_name = {"space-location-name.nh-slot", {"space-location-name." .. near_name}, tostring(n)}
+      -- Name (User 2026-12-10): „Nauvis-Sektor Alpha/Beta/Gamma“ statt „Nauvis 1–3“
+      planet.localised_name = {"space-location-name.nh-slot", {"space-location-name." .. near_name},
+        {"space-location-name.nh-sector-" .. n}}
       planet.localised_description = {"space-location-description.nh-slot"}
       planet.order = (near.order or near_name) .. "-zz[slot-" .. n .. "]"
       planet.distance = near.distance + pos[1]

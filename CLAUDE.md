@@ -207,7 +207,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Gegner „Hive“: zwei feste **Mütter** – Gleba-Hive (Mini-Boss, sichtbar mit Verbindung) und Haupt-Hive
   (nh-hive-prime, hinter Aquilo). Wachen gestaffelt auf (Gleba 60 min nach Entdeckung, Haupt-Hive 180 min +
   Fortschritt 6). Beide zerstört = Sieg (weiterspielen möglich, abschaltbar). **Kaputt ist kaputt.**
-- Je Planet drei Plätze `nh-hive-<planet>-<1..3>` („Nauvis 1“ …, Originalfarbe + Nummer), **nur für Missionen**
+- Je Planet drei Plätze `nh-hive-<planet>-<1..3>` („Nauvis-Sektor Alpha/Beta/Gamma“, User 2026-12-10; Originalfarbe + Nummer), **nur für Missionen**
   (auch „Kolonie zerstören“, Kolonien bauen Schiffe/Invasionen). Invasionen treffen nur echte Planeten.
   Seit 2026-12-08 (User) auch an den ERM-Heimatwelten Char/Erde/Aiur (nur mit aktiver Rasse; config.SLOTS wird nach
   vorhandenen Orten gefiltert): Spalte über dem Planeten (column_above), Gegner-Autoplace entfernt, Missionen und
