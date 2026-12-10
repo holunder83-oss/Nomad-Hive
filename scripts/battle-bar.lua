@@ -234,7 +234,8 @@ local function state_plain(info)
   local base = state_base(info)
   if not (info and info.standing and info.starts_in <= 0) then return base end
   local pct = math.floor(info.standing * 100 + 0.5)
-  return {"", base, "  ", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct,
+  -- eigene Zeile (kein Umbruch mitten im Satz, User 2026-12-10: „Symbole und Texte überschneiden sich“)
+  return {"", base, "\n", info.wreck_ok and {"nomad-hive.bar-standing-wreck", pct,
     math.floor(config.wreck_chance(info.standing) * 100 + 0.5)} or {"nomad-hive.bar-standing", pct}}
 end
 -- Laufendes Notprotokoll mit Uhr (scripts/emergency.lua) in einer eigenen Zeile darunter
@@ -272,7 +273,8 @@ end
 state_core = function(info)
   if not info then return "" end
   if info.starts_in > 0 then return {"nomad-hive.gui-fight-starts", info.starts_in} end
-  if info.hub and (info.hub_shielded or 0) > 0 then
+  -- Schutz durch Schilde zeigt der Schwellen-Balken darunter (info.gate) → hier nicht doppelt
+  if info.hub and (info.hub_shielded or 0) > 0 and not info.gate then
     local cover = info.hub_shielded
     return {"nomad-hive.bar-enemy-shielded", info.turrets, math.floor(info.hub * 100 + 0.5),
       math.floor(cover * 100 + 0.5), math.floor((info.hub_share or 0) * 100 + 0.5)}
@@ -506,7 +508,7 @@ local function build_folded(player, list, frame)
 end
 
 -- Breite der Textzeilen je Gegner (User 2026-12-06: „das Kampffenster wird im Kampf immer breiter wegen dem Text“)
-local STATE_WIDTH = 380
+local STATE_WIDTH = 440
 
 -- Eigenes Schiff als blauer Balken (User 2026-12-06: „Kampf-Fenster links im Hub nicht mehr nötig, im Kampffenster
 -- einen blauen Balken für unser eigenes Schiff“): Hub-Leben, Text mit Schilden (aktiv/ausgefallen, Speicher)
@@ -625,7 +627,9 @@ local function build(player, list, data)
       nl.style.maximal_width = STATE_WIDTH
       local st = texts.add{type = "label", name = "nh_state", caption = state_caption(d.infos[j])}
       st.style.single_line = false
-      st.style.maximal_width = STATE_WIDTH
+      -- feste Breite: mit nur maximal_width meldet Factorio die Höhe mehrzeiliger Labels zu klein → Balken und
+      -- Waffen-Knöpfe lagen über dem Text
+      st.style.width = STATE_WIDTH
       local gb = texts.add{type = "progressbar", name = "nh_gate"}
       gb.style.width = STATE_WIDTH
       -- Beschriftung steht im Balken: Standard-Balken ist zu dünn, Text ragte über den Rand
