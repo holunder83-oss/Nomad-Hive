@@ -436,7 +436,15 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 ### Spielweise
 - Viele Einstellungen (Angriffe, Invasionen, Überfälle, Missionen, Händler, Enterer, Wachstum, Feuern per Klick,
   Sieg, Häufigkeit, Stärke, Schonfrist, Beute-Faktor, Truppen-Höchstzahl, Schilde ab Start …), „jeder soll so spielen
-  können, wie er will“. Start: Nomad / Vanilla / Kolonisator-Flotte; optional Game Over beim Verlust des Mutterschiffs.
+  können, wie er will“. Start: Nomad / Vanilla / Kolonisator-Flotte / Hive-Zerstörer; optional Game Over beim Verlust des Mutterschiffs.
+  Hive-Zerstörer (User 2026-12-10, nh-start "destroyer"): Blaupause des Users (Hive Destroyer.txt → scripts/start-ship-
+  blueprints.lua, bei Änderung neu einfügen) als echte Gebäude (scripts/start-ship.lua: Fundament per set_tiles,
+  build_blueprint + revive, Versatz über ein einmaliges Gebäude gemessen; Gebäude fehlender Mods vorher aus dem JSON),
+  alle Lagertanks voll (Segment-Filter, sonst Triebwerks-Anschluss-Filter, sonst gemeinsame Flüssigkeit der Maschinen
+  im Rohrnetz). Mit Nomad: dessen Schiffs-Start aus, Zerstörer = Mutterschiff. Remote test_start_ship(key).
+  Startladung config.START_ITEMS.destroyer in den Hub, START_CHESTS (gelbe Kiste oben links: 1000 rote Munition); freigeschaltet (START_UNLOCK, startship.unlock): Forschung
+  foundry, alle Brecher-Rezepte, Kaserne + Soldat, alle auf dem Schiff eingestellten Rezepte; Forschung gilt als
+  erforscht, wenn alle ihre Rezepte dabei sind (Kategorie „metallurgy“ allein brächte Turbo-Bänder/Wolfram mit).
 - T.H.U.D von Anfang an (nh-early-thud). Feste Hub-Leiste im Bildschirm (Deck, Notlandung, Landeplatz, Landen).
   Schwimmfundament (User 2026-12-05): Forschung nh-thud-pontoons → unser „Landeplatz wählen“ (thud-land.lua pave) legt
   vor set_landing_site Fundament auf water_tile-Felder (Ammoniak: ice-platform, sonst foundation/landfill); Vorschau-

@@ -738,6 +738,35 @@ local config = {
   -- min_stay Ticks. Angebote: Gebäude aus freigeschalteten Rezepten (Rohwert ≥ min_value), Budget je Angebot
   -- budget × (1 + Fortschritt)^budget_exp Rohwert, Qualität {name, Gewicht, + je Fortschrittsstufe},
   -- Preis = Rohwert × qmult × markup, ab split_at in zwei Waren, gute Qualität zum Teil in Hive-Kernen/-Daten.
+  -- Ladung des Hive-Zerstörer-Starts (User 2026-12-10) im Hub; was nicht passt, kommt in die Figur des ersten Spielers
+  -- (scripts/start.lua). Unbekannte Namen (fehlende Mods) werden übersprungen.
+  -- Freigeschaltet beim Hive-Zerstörer-Start (User 2026-12-10): Rezept-Kategorien (Gießerei, Brecher) und einzelne Rezepte;
+  -- dazu alles, was auf dem Schiff eingestellt ist (scripts/start-ship.lua unlock).
+  START_UNLOCK = {
+    -- techs: alle Rezepte dieser Forschungen (Gießerei: Schmelzen + Gießen; die Kategorie „metallurgy“ allein brächte in
+    -- 2.1 auch Turbo-Bänder, Großbohrer, Wolframstahl mit)
+    destroyer = {techs = {"foundry"}, categories = {"crushing"}, recipes = {"nh-ally-barracks", "nh-ally-soldier"}},
+  },
+  -- Inhalt einzelner Kisten beim Hive-Zerstörer-Start (User 2026-12-10: „die gelbe Kiste oben links soll mit 1000 roter
+  -- Munition starten“): Lage relativ zum Hub (wie in der Blaupause), Gebäude-Name, Inhalt.
+  START_CHESTS = {
+    destroyer = {
+      {at = {-19.5, -18.5}, name = "storage-chest", items = {{"piercing-rounds-magazine", 1000}}},
+    },
+  },
+  START_ITEMS = {
+    destroyer = {
+      {"fast-transport-belt", 1000}, {"fast-underground-belt", 100}, {"fast-splitter", 100},
+      {"express-transport-belt", 200}, {"express-underground-belt", 50}, {"express-splitter", 50},
+      {"fast-inserter", 100}, {"long-handed-inserter", 100}, {"bulk-inserter", 50},
+      {"space-platform-foundation", 200}, {"solar-panel", 20},
+      {"assembling-machine-3", 20}, {"assembling-machine-2", 50}, {"chemical-plant", 20}, {"oil-refinery", 3},
+      {"pumpjack", 10}, {"electric-mining-drill", 50}, {"steel-furnace", 100}, {"burner-mining-drill", 10},
+      {"storage-chest", 5}, {"requester-chest", 5}, {"passive-provider-chest", 5},
+      {"roboport", 2}, {"construction-robot", 50}, {"logistic-robot", 50}, {"radar", 2},
+      {"repair-pack", 200}, {"stone-wall", 10},
+    },
+  },
   -- Kolonisator-Start (scripts/start.lua, in Arbeit): Flotte im Orbit von Nauvis. design = Entwurf aus config.SHIPS, sobald
   -- es eigene Startschiffe gibt; bis dahin Platzhalter (Fundament w × h um den Hub). Plattform-Namen sind feste Texte.
   START_FLEET = {

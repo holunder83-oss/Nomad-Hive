@@ -50,6 +50,7 @@ local emergency = require("scripts.emergency")
 local shipdeath = require("scripts.ship-death")
 local pursuit = require("scripts.pursuit")
 local cbonus = require("scripts.combat-bonus")
+local startship = require("scripts.start-ship")
 local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
@@ -921,9 +922,14 @@ remote.add_interface("nomad-hive", {
   -- listet je Kampf die Varianten an den Hubs; test_player_ship(art, ort) baut ein Schiff der Spieler-Force (Test)
   emergency = function(kind) storage.nh_emg_force = kind end,
   ship_dying = function() return shipdeath.count() end,  -- laufende Schiffs-Explosionen (scripts/ship-death.lua)
-  pursuit_status = function() return pursuit.status() end,
+  pursuit_status = function() return pursuit.status() end,  -- laufende Verfolgungen (scripts/pursuit.lua)
   -- Schadens-Forschung im Schiffskampf (scripts/combat-bonus.lua): Faktoren je Schadensart einer Force
-  damage_bonus = function(force) return cbonus.all(game.forces[force or "player"]) end,  -- laufende Verfolgungen (scripts/pursuit.lua)
+  damage_bonus = function(force) return cbonus.all(game.forces[force or "player"]) end,
+  -- Start-Schiff (scripts/start-ship.lua) zum Test bauen: test_start_ship("destroyer", force?) → Plattform
+  test_start_ship = function(key, force)
+    local p, why = startship.build(game.forces[force or "player"], key or "destroyer", "Test " .. (key or "destroyer"))
+    return p or why
+  end,
   pursuit_always = function(on) storage.nh_pursuit_always = on ~= false or nil end,  -- Test: Verfolgung immer
   emergency_status = function()
     local out = {}

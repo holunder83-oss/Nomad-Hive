@@ -6,7 +6,10 @@
 --   vanilla   – normaler Absturz-Start auf Nauvis; mit Nomad wird dessen Schiffs-Start abgeschaltet
 --   colonizer – Flotte im Orbit von Nauvis (config.START_FLEET). Mit Nomad ist dessen Mutterschiff das erste Schiff.
 --               Die Schiffe sind noch Platzhalter (Fundament + Hub), bis die Entwürfe fertig sind (design = nil).
+--   destroyer – (User 2026-12-10) Start auf dem Hive-Zerstörer (Blaupause des Users, scripts/start-ship.lua) im Orbit
+--               von Nauvis, Tanks voll. Mit Nomad wird dessen Schiffs-Start abgeschaltet; der Zerstörer ist das Mutterschiff.
 local config = require("scripts.config")
+local startship = require("scripts.start-ship")
 
 local start = {}
 
@@ -43,6 +46,43 @@ local function build_fleet(force)
   local st = state()
   if st.fleets[force.index] then return st.fleets[force.index] end
   local fleet = {}
+  if st.mode == "destroyer" then
+    local p = startship.build(force, "destroyer", "Hive Destroyer")
+    st.fleets[force.index] = {p}
+    if p and p.valid then
+      local u = config.START_UNLOCK.destroyer
+      startship.unlock(force, p.surface, u.categories, u.recipes, u.techs)
+      -- Kisten mit Startinhalt (config.START_CHESTS)
+      local hp = p.hub and p.hub.valid and p.hub.position or {x = 0, y = 0}
+      for _, c in ipairs(config.START_CHESTS.destroyer or {}) do
+        local chest = p.surface.find_entities_filtered{name = c.name, force = force,
+          position = {hp.x + c.at[1], hp.y + c.at[2]}, radius = 0.6}[1]
+        if chest then
+          for _, it in ipairs(c.items) do
+            if prototypes.item[it[1]] then chest.insert{name = it[1], count = it[2]} end
+          end
+        else
+          log("[nh-start] Startkiste " .. c.name .. " bei " .. c.at[1] .. "," .. c.at[2] .. " nicht gefunden")
+        end
+      end
+    end
+    if p and p.valid and p.hub and p.hub.valid then
+      -- Startladung in den Hub (config.START_ITEMS.destroyer); Rest wartet auf den ersten Spieler (start.tick)
+      local rest = {}
+      for _, it in ipairs(config.START_ITEMS.destroyer) do
+        if prototypes.item[it[1]] then
+          local n = p.hub.insert{name = it[1], count = it[2]}
+          if n < it[2] then rest[#rest + 1] = {it[1], it[2] - n} end
+        end
+      end
+      if #rest > 0 then
+        st.rest = st.rest or {}
+        st.rest[force.index] = rest
+        log("[nh-start] Startladung: " .. #rest .. " Sorten passen nicht in den Hub")
+      end
+    end
+    return st.fleets[force.index]
+  end
   for i, entry in ipairs(config.START_FLEET) do
     local p
     if entry.mother and has_nomad() then
@@ -67,6 +107,10 @@ function start.on_init()
       remote.call("nomad", "disable_auto_player_setup")
       if freeplay then remote.call("freeplay", "set_disable_crashsite", false) end
     end
+  elseif m == "destroyer" then
+    if has_nomad() then remote.call("nomad", "disable_auto_player_setup") end
+    if freeplay then remote.call("freeplay", "set_disable_crashsite", true) end
+    build_fleet(game.forces.player)
   elseif m == "colonizer" then
     -- Spieler kommen auf die Flotte; ohne Nomad selbst (mit Nomad setzt Nomad sie aufs Mutterschiff)
     if freeplay then remote.call("freeplay", "set_disable_crashsite", true) end
@@ -92,7 +136,16 @@ function start.tick()
     local player = game.get_player(idx)
     st.pending[idx] = nil
     if player and player.valid then
-      if st.mode == "colonizer" then
+      if st.mode == "destroyer" then
+        local p = build_fleet(player.force)[1]
+        -- was nicht in den Hub passte, in die Figur (vor dem Betreten der Plattform)
+        local rest = st.rest and st.rest[player.force.index]
+        if rest and player.character then
+          for _, it in ipairs(rest) do player.character.insert{name = it[1], count = it[2]} end
+          st.rest[player.force.index] = nil
+        end
+        if p and p.valid and player.character then pcall(player.enter_space_platform, p) end
+      elseif st.mode == "colonizer" then
         local fleet = build_fleet(player.force)
         player.print({"nomad-hive.start-colonizer-wip"})
         -- ohne Nomad: aufs erste Schiff (Mutterschiff); mit Nomad macht das Nomad selbst
