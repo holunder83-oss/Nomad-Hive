@@ -24,12 +24,21 @@ skills.NODES = {
   {id = "garrison",      branch = "armor",   per = 2,    icon = "entity/nh-soldier", req = {"armor", 1}},
   {id = "shipyard",      branch = "industry", per = 0.1, icon = "item/space-platform-foundation"},
   {id = "drones",        branch = "industry", per = 0.1, icon = "item/construction-robot", req = {"shipyard", 1}},
+  -- Waffenforschung der Hive (User 2026-12-10: „der Hive soll mehr Upgrades bekommen, damit er langsam mitwachsen
+  -- kann“): Schaden im Schiffskampf je Schadensart (scripts/combat-bonus.lua), eigene Uhr (HIVE_SKILLS.arms),
+  -- mehr Stufen; bevorzugt die Art, in der die Spieler gerade weiter sind.
+  {id = "dmg-kinetic",   branch = "weapons", per = 0.1, icon = "item/piercing-rounds-magazine", arms = true, max = 10},
+  {id = "dmg-explosive", branch = "weapons", per = 0.1, icon = "item/explosive-rocket", arms = true, max = 10},
+  {id = "dmg-energy",    branch = "weapons", per = 0.1, icon = "item/laser-turret", arms = true, max = 10},
+  {id = "dmg-thermal",   branch = "weapons", per = 0.1, icon = "item/flamethrower-turret", arms = true, max = 10},
 }
 skills.BRANCHES = {"shields", "weapons", "armor", "industry"}
 skills.MAX = 3
+-- Höchststufe eines Knotens (Waffenforschung mehr Stufen)
+function skills.max_of(n) return n.max or skills.MAX end
 local BY_ID = {}
 for _, n in ipairs(skills.NODES) do BY_ID[n.id] = n end
-local ROMAN = {"I", "II", "III", "IV", "V"}
+local ROMAN = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"}
 
 local function data()
   local s = storage.nh_skills
@@ -115,11 +124,12 @@ function skills.wave_every_mult() return 1 - 0.05 * (config.opt("hive-skills") a
 function skills.build_mult() return 1 - skills.value("shipyard") end
 function skills.growth_mult() return 1 - skills.value("drones") end
 
-local function available()
+-- arms: nil = normale Knoten (Haupt-Uhr), true = Waffenforschung (eigene Uhr), "all" = alle
+local function available(arms)
   local list = {}
   for _, n in ipairs(skills.NODES) do
     local lv = skills.level(n.id)
-    if lv < skills.MAX and (not n.req or skills.level(n.req[1]) >= math.min(skills.MAX, n.req[2] + lv)) then
+    if (arms == "all" or (n.arms or false) == (arms or false)) and lv < skills.max_of(n) and (not n.req or skills.level(n.req[1]) >= math.min(skills.MAX, n.req[2] + lv)) then
       list[#list + 1] = n
     end
   end
@@ -170,7 +180,7 @@ end
 -- Eine Stufe entwickeln (Knoten `id` oder zufällig). Gibt den Knoten zurück oder nil.
 function skills.learn(id)
   local s = data()
-  local list = available()
+  local list = available(id and "all" or nil)
   local n
   if id then
     for _, c in ipairs(list) do if c.id == id then n = c end end
@@ -196,6 +206,7 @@ function skills.learn(id)
   table.insert(s.log, 1, {id = n.id, level = lv, tick = game.tick})
   while #s.log > 10 do table.remove(s.log) end
   if n.id == "ground" then apply_ground() end
+  if n.arms and skills.on_arms then skills.on_arms() end
   for _, force in pairs(targets()) do
     if skills.known(force, n.id) then
       config.tell(force, {"nomad-hive.hive-skill-learned", n.icon, skills.name_text(n, lv), effect_text(n, lv)})
@@ -215,10 +226,44 @@ function skills.on_defeat()
 end
 
 -- Alle 5 s aus sites.tick.
+-- Waffenforschung: nächster Knoten, gewichtet nach Rückstand gegenüber den Spielern (skills.player_mult setzt
+-- combat-bonus: höchster Spieler-Faktor je Schadensart). Gleichstand = gleich oft.
+local ARMS_KIND = {["dmg-kinetic"] = "physical", ["dmg-explosive"] = "explosion", ["dmg-energy"] = "laser",
+  ["dmg-thermal"] = "fire"}
+function skills.learn_arms()
+  local list = available(true)
+  if #list == 0 then return nil end
+  local cfg = config.HIVE_SKILLS.arms
+  local total, weights = 0, {}
+  for i, n in ipairs(list) do
+    local lag = 0
+    if skills.player_mult then lag = math.max(0, skills.player_mult(ARMS_KIND[n.id]) - (1 + skills.value(n.id))) end
+    weights[i] = 1 + cfg.catch_up * lag
+    total = total + weights[i]
+  end
+  local pick = math.random() * total
+  for i, n in ipairs(list) do
+    pick = pick - weights[i]
+    if pick <= 0 then return skills.learn(n.id) end
+  end
+  return skills.learn(list[#list].id)
+end
+
+local function schedule_arms(s, first)
+  local r = config.HIVE_SKILLS.arms[first and "first" or "every"]
+  s.arms_at = game.tick + config.often(config.ticks(math.floor(math.random(r[1], r[2]) * 3600 * menace.skill_mult())))
+end
+
 function skills.tick()
   local s = data()
   apply_ground()
   if not config.opt("hive-skills") then return end
+  if not s.arms_at then
+    if #targets() > 0 then schedule_arms(s, true) end
+  elseif game.tick >= s.arms_at then
+    skills.learn_arms()
+    schedule_arms(s)
+  end
   if not s.next_at then
     if #targets() == 0 then return end
     schedule(s, true)

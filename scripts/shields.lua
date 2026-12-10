@@ -6,6 +6,7 @@
 
 local config = require("scripts.config")
 local skills = require("scripts.hive-skills")
+local cbonus = require("scripts.combat-bonus")
 
 local shields = {}
 
@@ -676,6 +677,8 @@ end
 -- Schaden direkt zufuegen, ohne dass on_damaged ihn noch einmal abfaengt.
 function shields.direct_damage(entity, amount, force, kind)
   if amount <= 0 then return end
+  -- Schadens-Forschung der Force (Spieler: Vanilla-Werte, Hive: Waffenforschung), scripts/combat-bonus.lua
+  amount = amount * cbonus.mult(force, kind)
   storage.nh_direct = true
   entity.damage(amount, force, kind)
   storage.nh_direct = nil
@@ -688,8 +691,12 @@ function shields.on_damaged(event, in_fight)
   if not (entity and entity.valid and event.force and event.force ~= entity.force) then return end
   local platform = entity.surface.platform
   if not (platform and in_fight(platform)) then return end
-  local amount = event.final_damage_amount
-  local mult = shields.break_mult(event.damage_type and event.damage_type.name)
+  local kind = event.damage_type and event.damage_type.name
+  -- Schadens-Forschung der angreifenden Force (Skript-Geschosse bekommen sie von Factorio nicht): Treffer × Faktor,
+  -- der Mehrschaden geht unten mit durch den Schild (scripts/combat-bonus.lua)
+  local base = event.final_damage_amount
+  local amount = base * cbonus.mult(event.force, kind)
+  local mult = shields.break_mult(kind)
   if event.final_health <= 0 then
     -- Tödlicher Treffer (vorher ging er ganz am Schild vorbei): Die Lebenspunkte vor dem Treffer kennt man nicht
     -- (der Schaden wird nicht gekappt). Fängt der Schild den ganzen Treffer, überlebt das Gebäude mit höchstens
@@ -701,8 +708,13 @@ function shields.on_damaged(event, in_fight)
     return
   end
   local rest = take(entity.surface, entity.force, entity.position, amount, mult)
-  local restored = amount - rest
-  if restored > 0 then entity.health = entity.health + restored end
+  -- Leben = vorher − was der Schild nicht fing (vorher = jetzt + schon abgezogener Grundschaden)
+  local hp = entity.health + base - rest
+  if hp <= 0 then
+    entity.die(event.force)
+  elseif hp ~= entity.health then
+    entity.health = math.min(entity.max_health, hp)
+  end
 end
 
 -- Zustand fuer das Kampf-Fenster: Schiffsakku (J), Speicher aller Generatoren, aktive/ausgefallene.

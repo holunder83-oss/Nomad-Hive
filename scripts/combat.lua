@@ -9,6 +9,7 @@ local shiprepair = require("scripts.ship-repair")
 local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
 local shields = require("scripts.shields")
+local cbonus = require("scripts.combat-bonus")
 local autofire = require("scripts.auto-fire")
 local realfire = require("scripts.real-fire")
 local lootfly = require("scripts.loot-fly")
@@ -2182,6 +2183,10 @@ function combat.on_damaged(event)
     local id = hub.unit_number
     local dmg = event.final_damage_amount
     local before = event.final_health > 0 and event.final_health + dmg or (storage.nh_hub_hp[id] or hub.max_health)
+    -- Schadens-Forschung des Angreifers (Skript-Schaden hat sie schon über shields.direct_damage)
+    if not (event.cause or storage.nh_direct) and event.force and event.force ~= hub.force then
+      dmg = dmg * cbonus.mult(event.force, event.damage_type and event.damage_type.name)
+    end
     -- Schilde schützen den Hub (User 2026-12-08): ab HUB_SHIELD_GATE (50 %) aktiver Generatoren des Schiffs unverwundbar
     -- (auch für Railgun/Skript-Schaden), darunter steigt der Schaden linear bis voll bei 0 % (25 % aktiv → 50 %)
     if event.force ~= hub.force then

@@ -319,6 +319,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Einstellung nh-fight-lanes aus = alter Kampf (FIGHT_SIDE). Stabiler Stand davor: tools/backup/kampf-frontal-2026-12-05/.
   Linien-Vorlage je Schiff: Knopf in der Hub-Leiste links unter dem Satelliten-Knopf (gui.lua → battlebar.add_tpl_button)
   ab Auto-Zielen; nicht in der Gefechtsleiste, nicht oben am Rand (User).
+- Schadens-Forschung im Schiffskampf (scripts/combat-bonus.lua, User 2026-12-10): Skript-Geschosse bekommen den
+  Vanilla-Bonus nicht (headless geprüft, auch nicht mit source = Turm; fremde Oberfläche als source verboten) → Faktor je
+  Force und Schadensart (Spieler: get_ammo_damage_modifier bullet/rocket/laser/tesla/flamethrower × Turm-Bonus gun-/
+  laser-/flamethrower-turret; Hive: Knoten dmg-kinetic/-explosive/-energy/-thermal, je 10 Stufen à +10 %, eigene Uhr
+  HIVE_SKILLS.arms 4–5 h je Stufe (User), bevorzugt Arten mit Rückstand zu den Spielern), in storage.nh_dmg_bonus (neu bei Forschung,
+  Hive-Stufe, jede Minute). Wirkt in shields.on_damaged (Treffer), shields.direct_damage (Skript-Schaden), KI-Hub-Zweig.
+  Remote damage_bonus(force). Munitionskosten im Kampf: Einstellung nh-combat-ammo-cost (%, Standard 50).
 - Streuung (2026-12-05, User): keine Fehlschuss-Chance (HIT_CHANCE 1, „nicht genau statt nicht treffen“), nur Zielungenauigkeit AIM_WOBBLE 1,6 (Laser 0,9, Rayleigh, auch Railgun), SPREAD 3,5 (Streufeuer).
 - **Feuern per Klick**: Waffe in der Gefechtsleiste wählen, Ziele anklicken/einrahmen; Abklingzeit je Waffenart für
   beide Seiten (COMBAT_PACE 2). Auto-Zielen per Forschung (braucht die 3 Space-Age-Planetenpakete) oder Einstellung.

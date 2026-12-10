@@ -49,6 +49,7 @@ local civil = require("scripts.civil")
 local emergency = require("scripts.emergency")
 local shipdeath = require("scripts.ship-death")
 local pursuit = require("scripts.pursuit")
+local cbonus = require("scripts.combat-bonus")
 local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
@@ -134,6 +135,7 @@ script.on_configuration_changed(function()
   hiveweapons.rescan()
   for _, f in pairs(game.forces) do shields_start(f) end
   ermshortcuts.apply_all()
+  cbonus.reset()
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
@@ -146,6 +148,8 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   -- Schusslinien früherer Versionen wegräumen (Striche auf beiden Schiffen), einmal je Spielstand
   if storage.nh_lane_migrated ~= 3 then lanes.migrate() storage.nh_lane_migrated = 3 end
   timed("combat", combat.tick)
+  -- Schadens-Forschung: andere Mods setzen Modifikatoren auch ohne Forschung → jede Minute neu lesen
+  if event.tick % 3600 < config.FIRE_TICKS then cbonus.reset() end
   timed("lane-vis", lanes.visibility_tick)
   if storage.nh_prof and event.tick % 600 == 0 then
     if dmg_prof then log({"", "[nh-prof] damaged x", dmg_count, " sum ", dmg_prof}) end
@@ -279,6 +283,7 @@ script.on_event(defines.events.on_gui_click, function(event)
   gui.on_click(event)
 end)
 script.on_event(defines.events.on_research_finished, function(event)
+  cbonus.reset(event.research.force)  -- Schadens-Forschung im Schiffskampf neu lesen
   threat.on_research_finished(event)
   menace.on_research_finished(event)
   sites.on_research_finished(event)
@@ -287,6 +292,7 @@ script.on_event(defines.events.on_research_finished, function(event)
   if event.research.name:find("^nh%-ally%-") then allies.sync_barracks(event.research.force) end
 end)
 script.on_event(defines.events.on_research_reversed, function(event)
+  cbonus.reset(event.research.force)
   allies.sync_vehicle_recipes(event.research.force)
   allies.sync_barracks(event.research.force)
 end)
@@ -915,7 +921,9 @@ remote.add_interface("nomad-hive", {
   -- listet je Kampf die Varianten an den Hubs; test_player_ship(art, ort) baut ein Schiff der Spieler-Force (Test)
   emergency = function(kind) storage.nh_emg_force = kind end,
   ship_dying = function() return shipdeath.count() end,  -- laufende Schiffs-Explosionen (scripts/ship-death.lua)
-  pursuit_status = function() return pursuit.status() end,  -- laufende Verfolgungen (scripts/pursuit.lua)
+  pursuit_status = function() return pursuit.status() end,
+  -- Schadens-Forschung im Schiffskampf (scripts/combat-bonus.lua): Faktoren je Schadensart einer Force
+  damage_bonus = function(force) return cbonus.all(game.forces[force or "player"]) end,  -- laufende Verfolgungen (scripts/pursuit.lua)
   pursuit_always = function(on) storage.nh_pursuit_always = on ~= false or nil end,  -- Test: Verfolgung immer
   emergency_status = function()
     local out = {}

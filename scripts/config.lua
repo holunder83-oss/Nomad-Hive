@@ -407,7 +407,11 @@ local config = {
   -- Hive-Entwicklung (scripts/hive-skills.lua): erste Stufe nach `first`, dann alle `every` Minuten (Häufigkeit und
   -- Zeitraffer gelten); jedes verlorene Hive-Schiff bringt die nächste `defeat` Minuten näher. 27 Stufen ≈ 30 h.
   -- decode: Hive-Daten je Knoten, um ihn im Hive-Fenster sichtbar zu machen (Baum ist sonst verdeckt)
-  HIVE_SKILLS = {first = {45, 75}, every = {55, 85}, defeat = 8, decode = 5},
+  HIVE_SKILLS = {first = {45, 75}, every = {55, 85}, defeat = 8, decode = 5,
+    -- Waffenforschung der Hive (Schaden im Schiffskampf je Schadensart, 4 × 10 Stufen à +10 %, scripts/combat-bonus.lua):
+    -- eigene Uhr in Minuten (User 2026-12-10: „4–5 h pro Stufe“, Bedrohung beschleunigt); catch_up: Gewicht
+    -- +catch_up je 1,0 Rückstand zu den Spielern.
+    arms = {first = {240, 300}, every = {240, 300}, catch_up = 3}},
   -- Zielwerkzeug: Raketen/Kanonen nehmen markierte Ziele immer zuerst, Streufeuer zu diesem Anteil.
   AIM_SPRAY = 0.3,
 

@@ -621,17 +621,18 @@ local function fill_missions(body, player)
         row.style.horizontal_spacing = 6
         local n, lv = nd.node, nd.level
         if skills.known(force, n.id) then
-          local tip = {"", {"nomad-hive-skill." .. n.id}, " ", lv, "/", skills.MAX}
+          local max = skills.max_of(n)
+          local tip = {"", {"nomad-hive-skill." .. n.id}, " ", lv, "/", max}
           if lv > 0 then tip = {"", tip, "\n", skills.effect_text(n, lv)} end
-          if lv < skills.MAX then
+          if lv < max then
             tip = {"", tip, "\n[color=0.6,0.6,0.6]→ ", skills.effect_text(n, lv + 1), "[/color]"}
           end
           if nd.locked then tip = {"", tip, "\n[color=1,0.4,0.3]", {"nomad-hive.win-skills-locked"}, "[/color]"} end
           local btn = row.add{type = "sprite-button", sprite = n.icon, number = lv, style = "slot_button", tooltip = tip}
           btn.style.size = 32
           btn.enabled = lv > 0
-          colored(row, {"", {"nomad-hive-skill." .. n.id}, " ", lv, "/", skills.MAX},
-            lv >= skills.MAX and C_BAD or (lv > 0 and C_WARN or C_DIM))
+          colored(row, {"", {"nomad-hive-skill." .. n.id}, " ", lv, "/", max},
+            lv >= max and C_BAD or (lv > 0 and C_WARN or C_DIM))
         else
           local btn = row.add{type = "sprite-button", sprite = unknown_sprite, style = "slot_button",
             tooltip = {"nomad-hive.win-skills-unknown-tip", config.HIVE_SKILLS.decode},
