@@ -5,8 +5,8 @@ data:extend{
     type = "string-setting",
     name = "nh-start",
     setting_type = "startup",
-    default_value = "nomad",
-    allowed_values = {"nomad", "vanilla", "colonizer"},
+    default_value = "destroyer",
+    allowed_values = {"nomad", "vanilla", "colonizer", "destroyer"},  -- destroyer: Hive-Zerstörer (scripts/start-ship.lua)
     order = "a"
   },
   {
@@ -35,7 +35,7 @@ data:extend{
     type = "bool-setting",
     name = "nh-shields-start",
     setting_type = "startup",
-    default_value = false,
+    default_value = true,
     order = "b2"
   },
   {
