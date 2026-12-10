@@ -98,7 +98,9 @@ do
   end
 end
 
-local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite", "nh-auto-targeting",
+-- nh-recon-satellite nicht (User 2026-12-10): die erste Satelliten-Forschung ohne Hive-Pakete, damit sie die Bedrohung
+-- (scripts/menace.lua, verbrauchte Hive-Pakete) nicht hochtreibt; die Upgrades brauchen sie weiter
+local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-auto-targeting",
   "nh-sat-cluster-bomb", "nh-fire-control-1", "nh-fire-control-2", "nh-fire-control-3"}
 for _, kind in pairs{"nh-shield-capacity-", "nh-shield-radius-", "nh-sat-optics-", "nh-sat-drive-", "nh-sat-scan-",
   "nh-sat-signal-", "nh-sat-fuel-"} do
