@@ -362,15 +362,7 @@ function civil.fill_jobs(parent, player)
   end
   -- 3. Ruf
   line(parent, reputation.caption(force))
-  -- 4. Spurenbuch
-  local list = intel.list(force)
-  if #list > 0 then parent.add{type = "label", caption = {"nomad-hive.intel-head"}, style = "caption_label"} end
-  for i = #list, math.max(1, #list - 7), -1 do
-    local e = list[i]
-    line(parent, {"nomad-hive.intel-line", config.loc_name(sites.location(e.slot)),
-      {"nomad-hive.intel-source-" .. e.source}, {"nomad-hive.intel-state-" .. (e.state or "open")}, e.tier or 0},
-      e.state == "pin" and PIN or OPEN)
-  end
+  -- 4. Spurenbuch: im Hive-Fenster, Reiter „Laufende Einsätze“ (windows.lua)
 end
 
 -- ===== Kontakt-Fenster (Funkspruch) =====

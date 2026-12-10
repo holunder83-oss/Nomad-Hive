@@ -740,6 +740,35 @@ function sats.unplace(force, location)
   if s then lose(k, s, nil) end
 end
 
+-- Spurenbuch-Knopf (User 2026-12-10): Satellit aus irgendeinem Silo der Force zu `target` starten, das Schiff des
+-- Spielers zuerst. Gibt true bzw. false und den Grund des ersten Silos zurück ("nomad-hive.silo-none" ohne Silo).
+function sats.send(player, target)
+  local force = player.force
+  local here = player.surface.platform
+  local list = {}
+  for _, platform in pairs(force.platforms) do
+    if platform.valid and platform.surface then
+      for _, silo in pairs(platform.surface.find_entities_filtered{name = LAUNCHER, force = force}) do
+        if platform == here then table.insert(list, 1, silo) else list[#list + 1] = silo end
+      end
+    end
+  end
+  local first
+  for _, silo in ipairs(list) do
+    ensure_ports(silo)
+    local why = check(silo, target)
+    if not why then return launch(silo, target) end
+    first = first or why
+  end
+  return false, first or "nomad-hive.silo-none"
+end
+
+-- Restflugzeit in Sekunden, wenn ein Satellit der Force nach `target` unterwegs ist.
+function sats.flight_left(force, target)
+  local fl = in_flight(force, target)
+  return fl and math.max(0, math.ceil((fl.arrive_at - game.tick) / 60)) or nil
+end
+
 function sats.launch_from(force, target, with_bomb)
   for _, platform in pairs(force.platforms) do
     for _, silo in pairs(platform.surface.find_entities_filtered{name = LAUNCHER, force = force}) do

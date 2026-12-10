@@ -15,6 +15,7 @@ local swarm = require("scripts.swarm")
 local skills = require("scripts.hive-skills")
 local civil = require("scripts.civil")
 local menace = require("scripts.menace")
+local intel = require("scripts.intel")
 
 local windows = {}
 
@@ -489,7 +490,10 @@ local function fill_missions(body, player)
   end
   local running = 0
   for _, e in ipairs(shown.mission) do if not (e.st.progress and e.st.progress.done) then running = running + 1 end end
-  local mpage = page("jobs", {"nomad-hive.win-tabs-ops", running})
+  -- User 2026-12-10 („sehr verklumpt“): Angebote, Außenposten und laufende Einsätze in eigenen Reitern
+  local mpage = page("jobs", {"nomad-hive.win-tabs-offers"})
+  local opage = page("outpost", {"nomad-hive.win-tabs-outpost"})
+  local rpage = page("running", {"nomad-hive.win-tabs-ops", running})
   local jpage = page("outposts", {"nomad-hive.win-tabs-places", #leftover})
   local hpage = page("hive", {"nomad-hive.win-tabs-hive"})
   local lpage = page("log", {"nomad-hive.win-tabs-log", #log_})
@@ -504,20 +508,48 @@ local function fill_missions(body, player)
   do
     local os_ = sites.outpost_state()
     local free = sites.free_job_slots(force)
-    local row = ab.add{type = "flow", direction = "horizontal"}
+    local ob = section(opage, {"nomad-hive.win-head-outpost"})
+    wrap(colored(ob, {"nomad-hive.win-outpost-intro"}, C_DIM))
+    local row = ob.add{type = "flow", direction = "horizontal"}
     row.style.vertical_align = "center"
     row.style.horizontal_spacing = 8
-    colored(row, {"nomad-hive.win-head-outpost"}, nil, "default-bold")
     for _, d in ipairs{"leicht", "mittel", "schwer"} do
       row.add{type = "button", caption = {"nomad-hive.outpost-diff-" .. d}, enabled = free > 0,
         tooltip = {"nomad-hive.outpost-btn-tooltip-" .. d}, tags = {nh = "win_outpost", diff = d}}
     end
     colored(row, os_.boss_in == 1 and {"nomad-hive.win-outpost-boss-next"} or {"nomad-hive.win-outpost-boss-in", os_.boss_in}, C_DIM)
     local d = os_.done
-    colored(ab, {"", {"nomad-hive.win-free-slots", free}, "  ·  ",
+    colored(ob, {"", {"nomad-hive.win-free-slots", free}, "  ·  ",
       {"nomad-hive.win-outpost-count", os_.total, d.leicht or 0, d.mittel or 0, d.schwer or 0, d.boss or 0}}, C_DIM)
   end
-  local mb = section(mpage, {"nomad-hive.win-head-ops", running})
+  -- Spurenbuch (User 2026-12-10: „verwirrend“): nur offene Spuren, mit Erklärung und Knopf „Satellit schicken“
+  do
+    local open = {}
+    for _, e in ipairs(intel.list(force)) do if e.state == "pin" then open[#open + 1] = e end end
+    if #open > 0 then
+      local ib = section(rpage, {"nomad-hive.win-head-intel", #open})
+      wrap(colored(ib, {"nomad-hive.win-intel-intro"}, C_DIM), 700)
+      for _, e in ipairs(open) do
+        local loc = sites.location(e.slot)
+        local row = ib.add{type = "flow", direction = "horizontal"}
+        row.style.vertical_align = "center"
+        row.style.horizontal_spacing = 10
+        colored(row, loc_name(e.slot), nil, "default-bold").style.width = 140
+        colored(row, {"nomad-hive.intel-source-" .. e.source}, C_DIM).style.width = 230
+        colored(row, {"nomad-hive.win-mission-tier", e.tier or 0}, C_HEAD)
+        local fill = row.add{type = "empty-widget"}
+        fill.style.horizontally_stretchable = true
+        local left = sats.flight_left(force, loc)
+        if left then
+          colored(row, {"nomad-hive.win-intel-flight", string.format("%d:%02d", math.floor(left / 60), left % 60)}, C_WARN)
+        else
+          row.add{type = "button", style = "green_button", caption = {"nomad-hive.win-intel-send"},
+            tooltip = {"nomad-hive.win-intel-send-tooltip"}, tags = {nh = "intel_send", location = loc}}
+        end
+      end
+    end
+  end
+  local mb = section(rpage, {"nomad-hive.win-head-ops", running})
   local ov = sites.mission_overview()
   if ov.next_in and config.opt("missions") and not (config.opt("civil-missions") and config.opt("civil-ships")) then
     colored(mb, {"nomad-hive.win-next-signal", minutes(ov.next_in)}, C_DIM)
@@ -557,18 +589,9 @@ local function fill_missions(body, player)
     end
   end
 
-  -- ===== Plätze: erledigte Plätze (oben), Test-Knöpfe
-  do
-    if #leftover == 0 then colored(jpage, {"nomad-hive.win-no-places"}, C_DIM) end
-    -- Testen (Bauplan Stufe 1, User): ein Schiff an den Ort des eigenen Schiffs holen
-    local tb = section(jpage, {"nomad-hive.win-head-test"})
-    local tr = tb.add{type = "flow", direction = "horizontal"}
-    tr.style.horizontal_spacing = 8
-    tr.add{type = "button", caption = {"nomad-hive.win-spawn-random"}, tooltip = {"nomad-hive.win-spawn-random-tooltip"},
-      tags = {nh = "win_spawn", what = "random"}}
-    tr.add{type = "button", caption = {"nomad-hive.win-spawn-civil"}, tooltip = {"nomad-hive.win-spawn-civil-tooltip"},
-      tags = {nh = "win_spawn", what = "civil"}}
-  end
+  -- ===== Plätze: erledigte Plätze (Test-Knöpfe „Zufälliges Schiff“/„Zivilschiff“ entfernt, User 2026-12-10;
+  -- Remote spawn_random/spawn_civil gibt es weiter)
+  if #leftover == 0 then colored(jpage, {"nomad-hive.win-no-places"}, C_DIM) end
 
   -- ===== Hive: Mütter, Kolonien, Kolonieschiffe, Fertigung, Entwicklung (verdeckt)
   for _, role in ipairs{"mother", "colony"} do
@@ -815,6 +838,15 @@ function windows.on_click(event)
     if site and site.surface and site.surface.valid then
       local v = site.surface.find_entities_filtered{name = "nh-hive-vault", force = player.force, limit = 1}[1]
       if v then missions.vault_send(player, v) end
+      refresh(player, "missions")
+    end
+    return true
+  end
+  if pel and pel.valid and pel.tags and pel.tags.nh == "intel_send" then
+    local player = game.get_player(event.player_index)
+    if player then
+      local ok, why = sats.send(player, pel.tags.location)
+      if not ok then player.create_local_flying_text{text = {why}, create_at_cursor = true} end
       refresh(player, "missions")
     end
     return true
