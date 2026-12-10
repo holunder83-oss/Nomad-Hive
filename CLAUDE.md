@@ -121,6 +121,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Locale: mehrzeilige Texte nur mit wörtlichem `\n` in einer Zeile. Python-Heredocs über Bash machen aus `\n` echte
   Umbrüche → Skriptdatei benutzen. Tastenbelegungen unter [controls].
 - Mod-Einstellungen anderer Mods sind nicht schreibbar (→ Remote set_option/set_time_scale).
+- ERM Terran: Todes-Auslöser der Asteroiden ("emtrn-asae", Schaden an Einheiten im Umkreis) entfernt unsere
+  data-final-fixes (User 2026-12-10): ERM prüft unit.valid nicht → Absturz im Flottenkampf mit Enterern an Deck.
 - Große Daten-Dateien: Gebäude als Text-Stücke `ents = {"name,u,v,dir[,alt[,m]];…"}` (Lua-Registergrenze),
   `config.unpack(def)`.
 - Suchen über ganze Planeten kosten 10–25 ms → Bau-Ereignisse/Stichproben/Umkreis statt find_entities über alles.
