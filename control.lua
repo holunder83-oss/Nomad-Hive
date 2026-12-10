@@ -51,6 +51,7 @@ local shipdeath = require("scripts.ship-death")
 local pursuit = require("scripts.pursuit")
 local cbonus = require("scripts.combat-bonus")
 local startship = require("scripts.start-ship")
+local ownfleet = require("scripts.own-fleet")
 local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
@@ -103,14 +104,26 @@ local function shields_start(force)
   end
 end
 
+-- Immer von Anfang an erforscht (User 2026-12-10: „Raumanzug soll von Anfang an erforscht sein, immer bei Nomad
+-- Hive“): Nomads Raumanzug (aussteigen im Orbit). Fehlt die Forschung (ohne Nomad), passiert nichts.
+local START_TECHS = {"ncs-spacesuit"}
+local function start_techs(force)
+  if force.name == config.FORCE or force.name == "enemy" or force.name == "neutral" then return end
+  for _, name in pairs(START_TECHS) do
+    local t = force.technologies[name]
+    if t and not t.researched then t.researched = true end
+  end
+end
+
 script.on_init(function()
   hive_force()
   civil.setup()
   start.on_init()
-  for _, f in pairs(game.forces) do shields_start(f) end
+  for _, f in pairs(game.forces) do shields_start(f) start_techs(f) end
 end)
 script.on_event(defines.events.on_force_created, function(event)
   shields_start(event.force)
+  start_techs(event.force)
   civil.on_force_created(event.force)
   wanderer.on_force_created(event.force)
 end)
@@ -134,7 +147,7 @@ script.on_configuration_changed(function()
   end
   sites.clear_all_demolishers()
   hiveweapons.rescan()
-  for _, f in pairs(game.forces) do shields_start(f) end
+  for _, f in pairs(game.forces) do shields_start(f) start_techs(f) end
   ermshortcuts.apply_all()
   cbonus.reset()
 end)
@@ -203,6 +216,7 @@ script.on_event(defines.events.on_tick, function(event)
     shields.fx_tick(event.tick)
     thudland.on_tick()
     shipdeath.on_tick()
+    ownfleet.tick()
     return
   end
   timed("t:movers", movers.on_tick, event)
@@ -212,6 +226,7 @@ script.on_event(defines.events.on_tick, function(event)
   timed("t:shields.fx", shields.fx_tick, event.tick)
   timed("t:thudland", thudland.on_tick)
   timed("t:shipdeath", shipdeath.on_tick)
+  timed("t:ownfleet", ownfleet.tick)
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
@@ -245,6 +260,7 @@ script.on_event(defines.events.on_gui_closed, function(event)
   loottab.on_closed(event)
   lanewin.on_closed(event)
   autofire.on_closed(event)
+  ownfleet.on_closed(event)
   podwin.on_closed(event)
   shieldnet.on_closed(event)
   thudland.on_closed(event)
@@ -266,6 +282,7 @@ script.on_event(defines.events.on_gui_selection_state_changed, function(event)
 end)
 script.on_event(defines.events.on_gui_click, function(event)
   if autofire.on_click(event) then return end
+  if ownfleet.on_click(event) then return end
   if lanewin.on_click(event) then return end
   if podwin.on_click(event) then return end
   if grounddrop.on_click(event) then return end
@@ -925,6 +942,13 @@ remote.add_interface("nomad-hive", {
   pursuit_status = function() return pursuit.status() end,  -- laufende Verfolgungen (scripts/pursuit.lua)
   -- Schadens-Forschung im Schiffskampf (scripts/combat-bonus.lua): Faktoren je Schadensart einer Force
   damage_bonus = function(force) return cbonus.all(game.forces[force or "player"]) end,
+  -- Eigene Flotte (scripts/own-fleet.lua): fleet_join(Führung, Begleiter) per Plattform-Index → true oder Grund
+  own_fleet_join = function(force, leader, member)
+    local f = game.forces[force or "player"]
+    return ownfleet.join(f.platforms[leader], f.platforms[member])
+  end,
+  own_fleet_leave = function(force, member) return ownfleet.leave(game.forces[force or "player"].platforms[member]) end,
+  own_fleet_status = function() return ownfleet.status() end,
   -- Start-Schiff (scripts/start-ship.lua) zum Test bauen: test_start_ship("destroyer", force?) → Plattform
   test_start_ship = function(key, force)
     local p, why = startship.build(game.forces[force or "player"], key or "destroyer", "Test " .. (key or "destroyer"))

@@ -540,6 +540,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Bodenfeuer nur auf Fundament, Nachbrennen; Spieler zahlen flame_fluid aus dem Turm; KI-Linien Breitseite).
   Raketen: Salve aus rocket_burst 4 einzelnen Raketen nh-burst-* (je ¼ Schaden, eigener Splitter), rocket_gap 6 Ticks.
   Grafik-Test: take_screenshot mit fremder surface stürzte ab → set_controller remote auf die Oberfläche.
+- Eigene Flotte (scripts/own-fleet.lua, User 2026-12-10: „verbündete Flotten“ → Variante 1): Hub-Knopf (Fundament,
+  ab 2 Schiffen) → Fenster: Führungsschiff nimmt eigene Schiffe am selben Ort auf. Begleiter paused, jeden Tick auf
+  space_connection/distance/speed bzw. space_location des Führungsschiffs gesetzt (headless geprüft: gleichzeitig
+  an). Führungsschiff weg (auch scheduled_for_deletion > 0; 0 = nicht vorgemerkt!) → Verband aufgelöst. Liste links
+  zeigt die Schiffe weiter einzeln (nicht änderbar). storage.nh_own_fleet, Remote own_fleet_join/leave/status.
+  Hub-Leiste: Knöpfe 44 px (gui.lua BUTTON_SIZE). Nomads Raumanzug (ncs-spacesuit) immer ab Start erforscht
+  (control.lua START_TECHS).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,
   Namensnennung CMA Graphics. Mit SW-Schiffen nicht veröffentlichbar (Release-Test ohne test-ships war fehlerfrei).

@@ -18,6 +18,7 @@ local tips = {
   {"emergency", "d3", any(research("space-platform"), after(45)), "item/nh-shield-generator", 1},
   {"fight-lanes", "d2", any(research("space-platform"), after(45)), "item/nh-lane-tool", 1},
   {"auto-fire", "d21", any(research("nh-auto-targeting"), after(90)), "item/nh-fire-control", 1},
+  {"own-fleet", "d22", any(research("space-platform"), after(45)), "item/space-platform-foundation", 1},
   {"weapons", "e", any(research("rocketry"), research("nh-breaker-mortar"), after(90)), "item/rocket-turret", 1},
   {"loot", "f", any(research("nh-hive-analysis"), after(120)), "item/nh-hive-data", 1},
   {"threat", "g", any(research("foundry"), research("mech-armor"), research("nuclear-power"), after(60)),

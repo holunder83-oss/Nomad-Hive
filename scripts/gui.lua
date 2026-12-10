@@ -13,10 +13,12 @@ local battlebar = require("scripts.battle-bar")
 local autofire = require("scripts.auto-fire")
 local trader = require("scripts.trader")
 local shiprepair = require("scripts.ship-repair")
+local ownfleet = require("scripts.own-fleet")
 
 local gui = {}
 
 local NAME = "nh_combat"
+local BUTTON_SIZE = 44  -- Knöpfe der Hub-Leiste (Pixel)
 
 -- Hat die Plattform Geschütze/Brutnester? Zwischengespeichert 10 s je Plattform.
 local ARMED_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "turret", "unit-spawner"}
@@ -130,6 +132,7 @@ function gui.build(player)
   end
   battlebar.add_tpl_button(col, player, platform)
   autofire.add_button(col, player, platform)  -- Auto-Feuer (scripts/auto-fire.lua)
+  ownfleet.add_button(col, player, platform)  -- Eigene Flotte (scripts/own-fleet.lua)
   grounddrop.add_button(col, player, platform)
   shiprepair.add_button(col, player, platform, fighting)  -- Reparaturknopf (scripts/ship-repair.lua)
   -- Händler am selben Ort (User, 2026-12-04: „eigener Knopf wie Satelliten und Schild“)
@@ -138,6 +141,13 @@ function gui.build(player)
     and not combat.fight_of(platform, tp) then
     col.add{type = "sprite-button", sprite = "item/coin", style = "tool_button",
       tooltip = {"nomad-hive.gui-trade-tooltip", tp.name}, tags = {nh = "trade", platform = tp.index}}
+  end
+  -- Größere Knöpfe (User 2026-12-10: „Buttons in der Hub-Leiste größer“): tool_button ist 28 px
+  for _, b in pairs(col.children) do
+    if b.type == "sprite-button" then
+      b.style.size = BUTTON_SIZE
+      b.style.padding = 4
+    end
   end
   if open then ships_menu(frame, player, platform, list) end
 end
