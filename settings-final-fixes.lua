@@ -7,3 +7,8 @@ if raids then
   raids.forced_value = false
   raids.hidden = true
 end
+
+-- Nomad: Planeten-Regel B „all“ (auf Planeten alles erlaubt) als Standard mit Nomad Hive (User 2026-12-10).
+-- Nur der Standardwert; wer die Einstellung selbst gewählt hat, behält seine Wahl.
+local rules = data.raw["string-setting"] and data.raw["string-setting"]["ncs-rules-variant"]
+if rules then rules.default_value = "all" end
