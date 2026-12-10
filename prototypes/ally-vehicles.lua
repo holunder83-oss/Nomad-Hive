@@ -92,8 +92,15 @@ local vehicle_tech = {}
 local function tech_for_item(item_name)
   local producing = {}
   for rname, r in pairs(data.raw.recipe) do
-    for _, res in pairs(r.results or {}) do
-      if res.name == item_name then producing[rname] = true end
+    -- Recycling zählt nicht (Bugfix 2026-12-10, User: „Panzer 2 und 3 sehr stark“): Panzer 3 recyceln ergibt
+    -- Panzer 2 → Panzer 2 hing an der Forschung „Recycling“ statt an Bobs „Panzer 2“.
+    local cats = r.categories or {r.category}
+    local recycling = rname:find("%-recycling$") ~= nil
+    for _, c in pairs(cats) do if c == "recycling" then recycling = true end end
+    if not recycling then
+      for _, res in pairs(r.results or {}) do
+        if res.name == item_name then producing[rname] = true end
+      end
     end
   end
   for tname, t in pairs(data.raw.technology) do
@@ -194,9 +201,17 @@ for car_name, car in pairs(data.raw.car) do
       hide_from_player_crafting = true
     }
     if air and NH_AIR_WEAPONS then NH_AIR_WEAPONS[name] = NH_AIR_WEAPONS["nh-v-" .. car_name] end
-    local list = air and air_recipes or recipes
-    list[#list + 1] = {type = "unlock-recipe", recipe = name}
     vehicle_tech[name] = tech_for_item(item.name) or false
+    local list = air and air_recipes or recipes
+    local own_tech = not air and vehicle_tech[name] and data.raw.technology[vehicle_tech[name]]
+    if own_tech and vehicle_tech[name] ~= "automobilism" then
+      -- In der Forschung des Fahrzeugs selbst anzeigen (User 2026-12-10: „warum sind alle Fahrzeuge in einer
+      -- Forschung?“). Frei wird es weiter erst mit „Fahrzeug-Truppen“ (allies.sync_vehicle_recipes).
+      own_tech.effects = own_tech.effects or {}
+      table.insert(own_tech.effects, {type = "unlock-recipe", recipe = name})
+    else
+      list[#list + 1] = {type = "unlock-recipe", recipe = name}
+    end
   end
 end
 
