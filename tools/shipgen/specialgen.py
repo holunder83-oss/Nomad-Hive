@@ -11,6 +11,7 @@ Klassen sind eigene Namen (nicht scout … cruiser), damit config.resolve("class
 Die Mod waehlt sie ueber "class:<klasse>" bzw. die Rolle (config.pick_design).
 """
 
+import copy
 import random
 
 import shipgen as sg
@@ -161,7 +162,7 @@ PLAN = [
     ("landing-2", "landung", 3, {"landing_ship": True}),
     ("landing-3", "landung", 3, {"landing_ship": True}),
     ("landing-4", "landung", 3, {"landing_ship": True}),
-    ("wanderer", "wanderer", 3, {"wanderer": True}),
+    ("wanderer", "wanderer", 1, {"wanderer": True}),
 ]
 SHAPES_FOR = {
     "frachter": ["katamaran", "hammer", "turm", "rochen"], "linie": ["nadel", "pfeil", "rochen"],
@@ -172,6 +173,43 @@ SHAPES_FOR = {
 }
 # Eigener Zufall für den Wanderer (die übrigen Sonder-Entwürfe bleiben gleich)
 PLAN_OWN_RNG = {"wanderer"}
+
+# Der Wanderer ist immer dasselbe Schiff (User 2026-12-08: „sollte immer das gleiche Schiff sein“, gewählt Nr. 10 der
+# Wanderer-Auswahl: Rochen, gemischt) und danach „überladen“ (User: „fülle den Rochen mehr, ein extremes Schiff“):
+# zweiter Geschützring nach innen, mehr Schilde/Akkus/Hangars, weitere Decks.
+WANDERER_FIXED = dict(shape="rochen", arche="gemischt", seed=896610772)
+OVERDRIVE = {
+    "turrets": [("railgun-turret", 8, 10), ("tesla-turret", 10, 9), ("rocket-turret", 20, 9), ("laser-turret", 24, 9),
+                ("gun-turret", 24, 9)],          # (Geschütz, Anzahl, höchstens so weit vom Rand)
+    "shields": 10, "batteries": 6, "capacitors": 3, "hangars": 3,
+    "decks": ["munitionslager", "waffenschmiede", "energiebank", "drohnendeck", "railgunwerk", "brutkammer",
+              "werkstatt", "werft"],
+}
+
+
+def overdrive(ship, rng):
+    """Füllt den Wanderer nach dem normalen Bau weiter auf; scheitert etwas an der Prüfung, bleibt das Original."""
+    O = OVERDRIVE
+    keep = copy.deepcopy(ship)
+    for name, n, md in O["turrets"]:
+        sg.place_turrets(ship, rng, name, n, "wanderer", front_bias=0.3, max_md=md)
+    sg.place_interior(ship, rng, "nh-shield-generator", O["shields"] // 2, (0, 0), min_d=2)
+    sg.place_interior(ship, rng, "nh-shield-battery", O["batteries"], (0, 4), min_d=2)
+    sg.place_interior(ship, rng, "nh-shield-capacitor", O["capacitors"], (0, 8), min_d=2)
+    sg.place_interior(ship, rng, "nh-hangar", O["hangars"], (0, 8), min_d=2)
+    if not sg.ensure_shield_supply(ship, rng):
+        return keep, "Schild-Akkus"
+    groups = list(getattr(ship, "character", []))
+    for key in O["decks"]:
+        if key in sg.CLUSTERS and sg.place_cluster(ship, rng, key):
+            groups.append(key)
+    ship.character = groups
+    if not sg.place_poles(ship, rng, "substation"):
+        return keep, "Strom"
+    errs = sg.validate(ship)
+    if errs:
+        return keep, errs[0]
+    return ship, None
 
 
 def build(seed):
@@ -195,10 +233,16 @@ def build(seed):
             if arche in ("laser", "kanonen", "raketen") and c["tier"] < 3:
                 arche = "sturm"
             s = rng.randrange(1 << 30)
+            if cls == "wanderer":
+                shape, arche, s = WANDERER_FIXED["shape"], WANDERER_FIXED["arche"], WANDERER_FIXED["seed"]
             ship, attempts = sg.generate(cls, shape, role, s, arche)
             if not ship:
                 report.append(f"FEHLER {cls} {shape} {role} seed={s}")
                 continue
+            if cls == "wanderer":
+                before = len(ship.ents)
+                ship, why = overdrive(ship, random.Random(s + 1))
+                report.append(f"Wanderer ueberladen: {before} -> {len(ship.ents)} Gebaeude" + (f" (FEHLER {why})" if why else ""))
             n += 1
             key = f"{cls}-{role}-{shape}-{n:02d}"
             title = f"{ROLES[role]} {sg.SHAPES[shape]} {n}"

@@ -272,6 +272,10 @@ def generate(shape, size, seed):
                 place_in(ship, rng, "nh-hangar", 2, cells, edge=False)
             elif p["role"] == "dock":
                 place_in(ship, rng, "cargo-bay", 3, cells, edge=True)
+        # genug Schild-Akkus für alle Generatoren (sg.SUPPLY), sonst neuer Grundriss
+        if not sg.ensure_shield_supply(ship, rng, target=(0, 0)):
+            sg.FAILS["station-akkus"] = sg.FAILS.get("station-akkus", 0) + 1
+            continue
         # Geschütze: Geschütz-Kapseln zuerst und dicht, dann die anderen Kapseln am Rand, dann Kern/Ring
         guns = turret_list(rng, arche)
         gun_pods = [p for p in pods if p["role"] == "geschuetz"]
@@ -367,7 +371,8 @@ def build(seed):
 
 # ------------------------------------------------------------------------------------------------ ERM-Festungen
 # User 2026-12-06: „Gibt es schon ERM-All-Festungen? Wenn nein, soll es die geben“. Dieselben Bauformen, aber aus echten
-# Gebäuden der Rasse (factiongen.BOXES) und in ihrem Stil; kein Strom, keine Hive-Schilde.
+# Gebäuden der Rasse (factiongen.BOXES) und in ihrem Stil; kein Strom, keine Hive-Schilde – außer der Roten Armee
+# (factiongen FACTIONS shields, User 2026-12-10): Schildgeneratoren über alles, Akkus, Umspannwerke.
 FACTION_STYLE = {
     "zerg":    dict(shapes=["stern", "ring", "stern"], walls=0, wings=False, heart="hive", title="Zerg-Brutfestung",
                     title_en="Zerg Brood Fortress"),
@@ -413,6 +418,9 @@ def generate_faction(race, shape, size, seed):
         if not (fg.place_near(ship, rng, heart, (0, 9), min_d=1, centered=True)
                 or sg.place_interior(ship, rng, heart, 1, (0, 9), min_d=1)):
             continue
+        if f.get("shields"):
+            if not sg.cover_shields(ship, rng, max_extra=60) or not sg.ensure_shield_supply(ship, rng, target=(0, 0)):
+                continue
         # weitere Herz- und Nebengebäude rund um den Kern (dicht bebaut)
         core_b = [b for b in f["heart"][5] if b != style["heart"]] + rng.sample(f["support"], min(3, len(f["support"])))
         for k, b in enumerate(core_b):
@@ -451,6 +459,8 @@ def generate_faction(race, shape, size, seed):
             place_in(ship, rng, "solar-panel", 14, wcells, edge=False, gap=-0.5)
         nests = sum(1 for e in ship.ents if e["name"] in fg.NESTS)
         if nests < 2:
+            continue
+        if f.get("shields") and not sg.place_poles(ship, rng, "substation"):
             continue
         if style["walls"]:
             sg.place_walls(ship)

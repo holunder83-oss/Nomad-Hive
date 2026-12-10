@@ -295,10 +295,15 @@ FAMILIES = {
                    ("bob-plasma-turret-1", 3), ("bob-plasma-turret-2", 4), ("bob-plasma-turret-3", 4), ("bob-plasma-turret-4", 5),
                    ("nh-hive-laser", 4)],
     "artillerie": [("nh-breaker-mortar", 2), ("w93-hcannon-turret", 3), ("railgun-turret", 4)],
+    # Blitz (User 2026-12-10: „warum haben die Schiffe nie Tesla-Türme?“ – in der Laser-Familie einer von 17 und beim
+    # Platztausch als schwächstes Geschütz je Feld immer ersetzt): eigene Familie, betäubt Geschütze (combat stunned).
+    "tesla":      [("tesla-turret", 3)],
 }
-ARCHE_DE = {"feuer": "Feuer", "scharf": "Scharfschützen", "sturm": "Sturm", "kanonen": "Kanonen", "raketen": "Raketen", "laser": "Laser", "artillerie": "Artillerie",
+# Nicht in „gemischt“/Nebenwaffen-Auswahl: neue Familien ändern sonst die Zufallsfolge fester Entwürfe (Wanderer).
+NEW_FAMILIES = {"tesla"}
+ARCHE_DE = {"tesla": "Blitz", "feuer": "Feuer", "scharf": "Scharfschützen", "sturm": "Sturm", "kanonen": "Kanonen", "raketen": "Raketen", "laser": "Laser", "artillerie": "Artillerie",
             "gemischt": "Gemischt"}
-ARCHE_EN = {"feuer": "Flames", "scharf": "Snipers", "sturm": "Assault", "kanonen": "Cannons", "raketen": "Rockets", "laser": "Lasers", "artillerie": "Artillery",
+ARCHE_EN = {"tesla": "Tesla", "feuer": "Flames", "scharf": "Snipers", "sturm": "Assault", "kanonen": "Cannons", "raketen": "Rockets", "laser": "Lasers", "artillerie": "Artillery",
             "gemischt": "Mixed"}
 
 
@@ -311,13 +316,28 @@ def family(f, t):
     return [n for n, mt in FAMILIES[f] if mt <= t]
 
 
+# Bewaffnung je Rolle (User 2026-12-10: „Thematisierung: Verhalten je Rolle und Bewaffnung“): Gewichte der
+# Waffenfamilien statt gleich verteilt. Laser-/Railgun-Boote fest.
+ROLE_ARCHE = {
+    "jaeger": {"sturm": 3, "scharf": 2, "raketen": 2, "feuer": 1, "tesla": 1},
+    "belagerer": {"artillerie": 3, "kanonen": 3, "raketen": 1, "tesla": 1},
+    "traeger": {"sturm": 2, "raketen": 2, "laser": 1, "feuer": 1, "tesla": 2},
+    "festung": {"kanonen": 3, "laser": 2, "sturm": 1, "feuer": 1, "tesla": 2},
+}
+
+
 def choose_arche(role, t, rng):
     if role == "laser":
         return "laser"
-    if role == "railgun" or (role == "belagerer" and rng.random() < 0.5):
+    if role == "railgun":
         return "artillerie"
-    opts = [f for f in FAMILIES if family(f, t) and (f not in ("laser", "artillerie") or t >= 3)]
-    return rng.choice(opts)
+    ok = [f for f in FAMILIES if family(f, t) and (f not in ("laser", "artillerie") or t >= 3)]
+    weights = ROLE_ARCHE.get(role)
+    if weights:
+        opts = [f for f in weights if f in ok]
+        if opts:
+            return rng.choices(opts, [weights[f] for f in opts])[0]
+    return rng.choice(ok)
 
 
 # Mehr Waffen und mehr Charakter (User 2026-12-06: „Schiffe mehr bewaffnen, mehr Charakter geben – ein Feuerschiff soll
@@ -373,7 +393,7 @@ def archetype_loadout(w, t, rng, arche, role, dps=None):
     B = sum(cost(n) * c for n, c in w.items() if n in TURRETS) * ARMAMENT
     out = {k: v for k, v in w.items() if k not in TURRETS}
     if arche == "gemischt":
-        fams = [f for f in FAMILIES if family(f, t)]
+        fams = [f for f in FAMILIES if family(f, t) and f not in NEW_FAMILIES]
         dom = sorted({n for f in rng.sample(fams, min(2, len(fams))) for n in family(f, t)})
     else:
         dom = family(arche, t) or family("sturm", t)
@@ -382,7 +402,7 @@ def archetype_loadout(w, t, rng, arche, role, dps=None):
         picks[0] = "railgun-turret"
     if role == "belagerer" and "nh-breaker-mortar" not in picks:
         picks[0] = "nh-breaker-mortar"
-    others = [f for f in FAMILIES if f != arche and family(f, t)]
+    others = [f for f in FAMILIES if f != arche and family(f, t) and f not in NEW_FAMILIES]
     second = rng.choice(family(rng.choice(others), t)) if others else None
 
     def spend(names, amount):
@@ -406,7 +426,7 @@ def _dps_loadout(w, t, rng, arche, role, D):
         if w.get(n):
             out[n] = w[n]
     if arche == "gemischt":
-        fams = [f for f in FAMILIES if family(f, t)]
+        fams = [f for f in FAMILIES if family(f, t) and f not in NEW_FAMILIES]
         dom = sorted({n for f in rng.sample(fams, min(2, len(fams))) for n in family(f, t)})
     else:
         dom = family(arche, t) or family("sturm", t)
@@ -414,7 +434,7 @@ def _dps_loadout(w, t, rng, arche, role, D):
     picks = rng.sample(dom, min(len(dom), rng.randint(2, 3)))
     if role == "railgun" and "railgun-turret" in dom and "railgun-turret" not in picks:
         picks[0] = "railgun-turret"
-    others = [f for f in FAMILIES if f != arche and family(f, t)]
+    others = [f for f in FAMILIES if f != arche and family(f, t) and f not in NEW_FAMILIES]
     side = [n for n in family(rng.choice(others), t) if n not in UTILITY_TURRETS] if others else []
     second = rng.choice(side) if side else None
     used = [0.0]
@@ -906,6 +926,49 @@ def cover_shields(ship, rng, max_extra=20, first="nh-shield-generator"):
         if not best or not ship.put(name, best[0], best[1]):
             return False
     return not uncovered_tiles(ship)
+
+
+# Schild-Versorgung (Mod config.SHIELD_SUPPLY, User 2026-12-10: „mindestens so viele Akkus wie Generatoren, damit es
+# 100 % effizient läuft; Kondensatoren 3 Generatoren“): ein Akku versorgt 1 Schildgenerator, ein Kondensator 3.
+SUPPLY = {"nh-shield-battery": 1, "nh-shield-capacitor": 3}
+
+
+def shield_supply(ship):
+    """(Schildgeneratoren, Versorgung). Generatoren von Shield Generators zählen mit: ohne die Mod werden sie zu
+    nh-shield-generator (alt-Name in der Entwurfs-Datei)."""
+    gens = sum(1 for e in ship.ents if e["name"] in SHIELD_NAMES)
+    return gens, sum(SUPPLY.get(e["name"], 0) for e in ship.ents)
+
+
+def ensure_shield_supply(ship, rng, target=(0, 4), min_d=2):
+    """Setzt Kondensatoren (bei Bedarf ≥ 2, dichter) bzw. Akkus nach, bis die Versorgung reicht. False = kein Platz."""
+    for _ in range(80):
+        gens, sup = shield_supply(ship)
+        need = gens - sup
+        if need <= 0:
+            return True
+        order = ["nh-shield-capacitor", "nh-shield-battery"] if need >= 2 else ["nh-shield-battery", "nh-shield-capacitor"]
+        got = 0
+        for d in (min_d, 1):
+            for name in order:
+                got = place_interior(ship, rng, name, 1, target, min_d=d)
+                if got:
+                    break
+            if got:
+                break
+        if not got:
+            return False
+    return shield_supply(ship)[1] >= shield_supply(ship)[0]
+
+
+BARRACKS_ROLES = {"belagerer", "festung", "traeger"}
+
+
+def barracks_pairs(cls, role, t):
+    """Kasernen-Paare eines Angriffsschiffs: ab Fregatte 1, ab Kreuzer 2, Belagerer/Festung/Träger +1."""
+    if cls not in CLASS_DPS:
+        return 0
+    return (1 if t >= 3 else 0) + (1 if t >= 5 else 0) + (1 if role in BARRACKS_ROLES and t >= 2 else 0)
 
 
 def place_collectors(ship, rng, n_pairs):
@@ -1736,12 +1799,22 @@ def generate(cls, shape, role, seed, theme="vanilla"):
                 continue  # Band erreicht zu wenige Geschütze: neuer Grundriss
         if want["nh-hangar"]:
             place_interior(ship, rng, "nh-hangar", (want["nh-hangar"] + 1) // 2, (0, 8), min_d=2)
+        # Kasernen (User 2026-12-10: „mehr Gegnerschiffe mit Kasernen, um mehr zu entern“): Paare nach Klasse und Rolle;
+        # jede stehende Kaserne bringt im Kampf mehr Enterer (Mod config.BOARDING_PER_BARRACKS). Nicht der Wanderer.
+        n_bar = barracks_pairs(cls, role, t)
+        if n_bar:
+            place_interior(ship, rng, "nh-barracks", n_bar, (0, 6), min_d=2)
         if t >= 3:
             place_turrets(ship, rng, "repair-turret", 2, role, front_bias=0.0, max_md=5)
         if t >= 2:
             place_interior(ship, rng, "nh-shield-battery", SHIELD_BATTERIES[t], (0, 4), min_d=3)
             if t >= 4:
                 place_interior(ship, rng, "nh-shield-capacitor", 1, (0, 8), min_d=3)
+            # Wanderer (fester Entwurf, User 2026-12-08): Akkus erst im overdrive (specialgen), sonst verschiebt der
+            # Zufall hier alles Spätere
+            if cls != "wanderer" and not ensure_shield_supply(ship, rng):
+                FAILS[sys._getframe().f_lineno] = FAILS.get(sys._getframe().f_lineno, 0) + 1
+                continue  # kein Platz für genug Schild-Akkus: neuer Grundriss
         if t >= 2:
             place_collectors(ship, rng, rng.randint(0, 2))
         ship.character = place_character(ship, rng, role, t, bool(plant))

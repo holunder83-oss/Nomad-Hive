@@ -126,6 +126,9 @@ FACTIONS = {
                7: ["lab", "lab", "lab", "electric-furnace", "assemble-machine"]},
         support=["assemble-machine", "electric-furnace", "lab"],
         loot=[("enemy_erm_redarmy--organ", 15)],
+        # Schilde wie die Hive (User 2026-12-10): Generatoren decken das Schiff ab, Akkus nach sg.SUPPLY, Umspannwerke
+        # (Strom liefert die Mod über hive-power FALLBACK_POLE, die Rote Armee hat kein eigenes Kraftwerk)
+        shields=True,
     ),
 }
 # Nester/Fabriken (unit-spawner): Quellen der Brut im Kampf (combat.brood)
@@ -253,6 +256,10 @@ def generate(race, cls, shape, seed):
                 break
         if not heart_ok:
             continue
+        # Schilde (Rote Armee): zuerst, solange der Rumpf frei ist, dann genug Akkus
+        if f.get("shields"):
+            if not sg.cover_shields(ship, rng) or not sg.ensure_shield_supply(ship, rng):
+                continue
         # Geschuetze: Anteile nach Stufe, vorne mehr
         avail = [(g, share) for g, share, min_t in f["guns"] if t >= min_t]
         total = sum(s for _, s in avail)
@@ -286,6 +293,8 @@ def generate(race, cls, shape, seed):
             nests = sum(1 for e in ship.ents if e["name"] in NESTS)
             if nests < 2 + t // 2:
                 continue  # zu wenig Brut-Quellen: neuer Grundriss
+        if f.get("shields") and not sg.place_poles(ship, rng, "substation"):
+            continue
         if walls:
             place_walls(ship)
         errs = validate(ship, guns_all, f["thrusters"])
