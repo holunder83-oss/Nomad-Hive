@@ -414,8 +414,24 @@ local function make_deal(force, kind, what)
   local item = #list > 0 and api.pick_item(list, {}, {}, D.wanted_value * (1 + tier) / 20)
   if not item then return nil end
   local count = api.nice(math.max(20, math.min(item.stack_size * 4, D.wanted_value * (1 + tier) / api.value(item.name))))
-  local reward = cargo(force, kind)
-  reward[#reward + 1] = {name = "nh-hive-data", count = 2 + tier}
+  -- Bezahlung nach Wert (User 2026-12-10: 38 kleine Strommasten gegen 5 epische Bohrer war „krank“): Ladung bis
+  -- höchstens wanted_pay × Wert der verlangten Ware, Qualität zählt mit (Stufe + 1)
+  local function worth(it)
+    local q = prototypes.quality[it.quality or "normal"]
+    return math.max(0.01, api.value(it.name)) * (1 + (q and q.level or 0))
+  end
+  local budget = api.value(item.name) * count * D.wanted_pay
+  local reward = {}
+  local loot = cargo(force, kind)
+  for i = #loot, 2, -1 do local j = math.random(i) loot[i], loot[j] = loot[j], loot[i] end
+  for _, it in ipairs(loot) do
+    local n = math.min(it.count, math.floor(budget / worth(it)))
+    if n >= 1 then
+      reward[#reward + 1] = {name = it.name, count = n, quality = it.quality}
+      budget = budget - n * worth(it)
+    end
+  end
+  reward[#reward + 1] = {name = "nh-hive-data", count = D.wanted_data + math.floor(tier / 3)}
   return {what = "wanted", costs = {{name = item.name, count = count}}, reward = reward, rep = D.wanted_rep}
 end
 

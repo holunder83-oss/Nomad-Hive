@@ -768,7 +768,8 @@ local config = {
     -- Forschungsschiff Sternenkarte = Spur gegen Hive-Daten, Bergungsschiff Hive-Waffe aus einem Wrack); mit `wanted`
     -- stattdessen ein Gesuch (sie brauchen Ware, zahlen mit Ladung + Hive-Daten + Ruf).
     deal = {chance = 0.4, wanted = 0.25, sale = 0.5, sale_size = 1.5, mercs = {6, 14}, merc_core = 0.5,
-      chart_data = {4, 8}, wreck_core = {8, 16}, wanted_value = 300, wanted_rep = 4, extra = {1, 2}}},
+      chart_data = {4, 8}, wreck_core = {8, 16}, wanted_value = 300, wanted_rep = 4, extra = {1, 2},
+      wanted_pay = 2, wanted_data = 1}},  -- Gesuch zahlt Ladung bis 2× Warenwert (Qualität × Stufe+1) + 1 Daten je 3 Stufen
   -- Flottenkämpfe (scripts/fleet.lua, User 2026-12-05): Größe {Schiffe, Gewicht}; ab Klasse heavy_class (4 =
   -- Zerstörer) heavy_extra mehr, Boss/Missionen extra; Begleiter bis escort_below Klassen kleiner; Abstand zwischen den
   -- Schiffen gap (Felder, eher groß), mindestens min_gap.
