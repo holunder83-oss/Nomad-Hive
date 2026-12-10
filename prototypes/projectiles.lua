@@ -48,6 +48,8 @@ bolt.action = {
   }
 }
 
+bolt.light = {intensity = 0.6, size = 4, color = {r = 1, g = 0.25, b = 0.2}}
+
 -- Farbige Blitze je Waffenart (User: „Animationen sind wichtig, damit man sieht, was was tut“):
 -- Plasma (Bob's Plasmatürme) groß und violett mit Einschlag, Tesla hellblau.
 local function tinted(name, tint, scale, effect, damage, damage_type)
@@ -127,6 +129,26 @@ data:extend{
   shot("nh-shot-piercing", 8 * SPRAY_SALVO),
   shot("nh-shot-uranium", 24 * SPRAY_SALVO)
 }
+
+-- Tesla-Kugel (User 2026-12-09: „Tesla soll als Schuss durch die Luft fliegen, abspringen, wenn verfehlt auch
+-- verfehlt“): fliegt wie ein Geschoss, trifft das erste Gebäude im Weg (Elektro-Schaden wie TESLA.damage), meldet
+-- den Treffer per Skript-Effekt "nh-tesla-hit" → scripts/combat.lua springt von dort weiter (Kette, Lähmung).
+do
+  local orb = tinted("nh-tesla-orb", {r = 0.5, g = 0.9, b = 1, a = 1}, 2.2, "laser-bubble", 120, "electric")
+  table.insert(orb.action.action_delivery.target_effects, {type = "script", effect_id = "nh-tesla-hit"})
+  orb.light = {intensity = 0.8, size = 6, color = {r = 0.45, g = 0.85, b = 1}}
+  orb.collision_box = {{-0.3, -0.3}, {0.3, 0.3}}
+  orb.hit_at_collision_position = true
+  data:extend{orb}
+end
+-- Nur Grafik: Energie-Schüsse fliegen auf dem eigenen Schiff vom Turm weg (statt eines Strichs, User 2026-12-09)
+for _, n in pairs{"nh-laser-bolt", "nh-plasma-bolt", "nh-tesla-orb", "nh-pulse-bolt"} do
+  local b = table.deepcopy(data.raw.projectile[n])
+  b.name = "nh-fx-" .. n:gsub("^nh%-", "")
+  b.hidden = true
+  b.action, b.final_action, b.collision_box, b.force_condition = nil, nil, nil, nil
+  data:extend{b}
+end
 
 -- Tesla-Kettenblitz im Schiffskampf (scripts/combat.lua tesla_chain): Space-Age-Strahlen ohne eigenen Schaden
 -- (den macht das Skript), nh-tesla-beam-start / nh-tesla-beam-bounce.

@@ -72,8 +72,9 @@ data:extend{
     selection_box = {{-1.5, -1.5}, {1.5, 1.5}},
     drawing_box_vertical_extension = 4,  -- hoher Turm (cma_rod): nicht abschneiden, wenn der Fuß außerhalb des Bildes ist
     damaged_trigger_effect = acc.damaged_trigger_effect,
+    -- Puffer = Schildladung (scripts/shields.lua show_charge, Info-Fenster zeigt den Schild); Zufluss = Eigenbedarf
     energy_source = {type = "electric", buffer_capacity = "200kJ", usage_priority = "secondary-input",
-      input_flow_limit = "200kW", output_flow_limit = "0W"},
+      input_flow_limit = "100kW", output_flow_limit = "0W"},
     energy_production = "0W",
     energy_usage = "100kW",
     gui_mode = "none",
@@ -174,6 +175,17 @@ for level = 1, 10 do
     tech("nh-shield-reboot-" .. level, T.with(T.big(SHIELD), "speed"),
       {{type = "nothing", effect_description = {"nomad-hive.effect-shield-reboot", "1"}}}, prev,
       math.floor(300 * level ^ 1.6 / 50 + 0.5) * 50, level > 5 and HIVE_PACKS or nil)
+  }
+end
+
+-- Schild-Nachladen im Kampf (User 2026-12-10: „Obergrenze, durch Forschung langsam erhöht“): je Stufe Laderate der
+-- Schild-Akkus im Kampf +20 %, Höchstwert je Schiff +0,5 MW (config.SHIELD_FIGHT_CHARGE). Stufe 4–5 mit Hive-Paketen.
+for level = 1, 5 do
+  local prev = level > 1 and {"nh-shield-charge-" .. (level - 1)} or {"nh-shield-generator"}
+  data:extend{
+    tech("nh-shield-charge-" .. level, T.with(T.item(ICON["nh-shield-battery"]), "speed"),
+      {{type = "nothing", effect_description = {"nomad-hive.effect-shield-charge", "20", "0,5"}}}, prev,
+      math.floor(400 * level ^ 1.6 / 50 + 0.5) * 50, level > 3 and HIVE_PACKS or nil)
   }
 end
 

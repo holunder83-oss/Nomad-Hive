@@ -10,6 +10,7 @@ local travel = require("scripts.hive-travel")
 local prof = require("scripts.prof")
 local grounddrop = require("scripts.ground-drop")
 local battlebar = require("scripts.battle-bar")
+local autofire = require("scripts.auto-fire")
 local trader = require("scripts.trader")
 local shiprepair = require("scripts.ship-repair")
 
@@ -128,6 +129,7 @@ function gui.build(player)
       tooltip = {"nomad-hive.win-open-sat", #sats.report(player.force)}, tags = {nh = "win_sat"}}
   end
   battlebar.add_tpl_button(col, player, platform)
+  autofire.add_button(col, player, platform)  -- Auto-Feuer (scripts/auto-fire.lua)
   grounddrop.add_button(col, player, platform)
   shiprepair.add_button(col, player, platform, fighting)  -- Reparaturknopf (scripts/ship-repair.lua)
   -- Händler am selben Ort (User, 2026-12-04: „eigener Knopf wie Satelliten und Schild“)

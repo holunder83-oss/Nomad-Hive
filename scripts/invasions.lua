@@ -15,6 +15,16 @@ local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local erm = require("scripts.erm-missions")
 local droppods = require("scripts.drop-pods")
+local menace = require("scripts.menace")
+
+-- Mengen-Faktor der Force (config.INVASION.scale): wächst mit Fortschritt und Bedrohung
+local function horde(force)
+  local s = config.INVASION.scale
+  if not (force and force.valid) then return 1 end
+  return math.min(s.max, 1 + s.per_tier * progress.tier(force) + s.per_menace * menace.level(force))
+end
+local function more(n, m) return math.max(1, math.floor(n * m + 0.5)) end
+local function pod_count(n, m) return math.min(config.INVASION.scale.max_pods, more(n, m)) end
 
 local inv = {}
 
@@ -661,8 +671,7 @@ local function pick_theme(tier)
 end
 
 -- Einheiten des Themas (mit dem Fortschritt mehr) auf `pods` Kapseln verteilen.
-local function raid_plan(theme, pods, tier)
-  local mult = 1 + tier * config.EARLY_RAID.units_per_tier
+local function raid_plan(theme, pods, mult)
   local plan = {}
   for i = 1, pods do plan[i] = {} end
   for _, key in pairs{"infantry", "drones", "vehicles"} do
@@ -742,7 +751,8 @@ function inv.early_tick()
             -- Fraktions-Überfall (ERM): Trupp der Rasse statt Hive-Kapseln
             -- Abwurf aus dem Orbit in den Kapseln der Rasse (User 2026-12-06): Kokons, Warp, rote Kapseln
             st.next_id = st.next_id + 1
-            local n = erm.RAID.units + erm.RAID.per_tier * tier + 2 * config.opt("strength")
+            local n = more(erm.RAID.units + erm.RAID.per_tier * tier + 2 * config.opt("strength"),
+              1 + config.INVASION.scale.per_menace * menace.level(force))
             local names = erm.raid_names(race, tier, n)
             local raid = {id = st.next_id, force = force.index, surface = surface, at = site,
               units = {}, pods = 0, landed = 0, since = game.tick, race = race, tier = tier,
@@ -767,7 +777,7 @@ function inv.early_tick()
               + config.opt("strength"))
             st.raids[#st.raids + 1] = {id = st.next_id, force = force.index, surface = surface, at = site,
               units = {}, pods = n, landed = 0, since = game.tick, theme = theme.name, style = theme.style,
-              bonus = math.min(4, math.floor(tier / 2)), loot_group = theme.loot, plan = raid_plan(theme, n, tier)}
+              bonus = math.min(4, math.floor(tier / 2)), loot_group = theme.loot, plan = raid_plan(theme, n, horde(force))}
             storage.nh_pod_raid = storage.nh_pod_raid or {}
             storage.nh_pod_raid[surface.index] = st.next_id
             drop_pods(surface, site, n, 0)
@@ -860,7 +870,7 @@ function inv.start(force, t)
   if t.invasion == "pods" then
     local site, why = landing_site(force, surface, 12, cfg.pod_distance)
     if not site then return false, why end
-    local count = cfg.pods + bonus * cfg.pods_per_tier
+    local count = pod_count(cfg.pods + bonus * cfg.pods_per_tier, horde(force))
     drop_pods(surface, site, count, bonus)
     config.tell(force, {"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
     force.play_sound{path = "utility/alert_destroyed"}
@@ -895,12 +905,13 @@ function inv.start(force, t)
     log("[nomad-hive] Invasion: Landung abgelehnt " .. serpent.line(why))
     ships.remove(platform)
     -- Statt des Schiffs kommen Kapseln.
-    drop_pods(surface, site, cfg.pods + bonus * cfg.pods_per_tier, bonus)
-    config.tell(force, {"nomad-hive.invasion-pods", name, tostring(cfg.pods), gps(site, surface)})
+    local count = pod_count(cfg.pods + bonus * cfg.pods_per_tier, horde(force))
+    drop_pods(surface, site, count, bonus)
+    config.tell(force, {"nomad-hive.invasion-pods", name, tostring(count), gps(site, surface)})
     return true
   end
   outposts()[#outposts() + 1] = {surface = surface, at = site, radius = radius, force = force.index, hive = t.hive,
-    crash = t.invasion == "crash", land_at = game.tick + cfg.land_wait, landed = false}
+    crash = t.invasion == "crash", land_at = game.tick + cfg.land_wait, landed = false, mult = horde(force)}
   config.tell(force, {t.invasion == "landing" and "nomad-hive.invasion-landing" or "nomad-hive.invasion-crash", name,
     gps(site, surface)})
   force.play_sound{path = "utility/alert_destroyed"}
@@ -935,10 +946,11 @@ function inv.tick()
               {o.at.x + math.cos(a) * (o.radius + 2), o.at.y + math.sin(a) * (o.radius + 2)}, 12, 1)
             if p then surface.create_entity{name = "nh-barracks", position = p, force = config.FORCE} end
           end
-          local survivors = o.crash and (cfg.survivors + bonus * 2) or 0
+          local mult = o.mult or 1
+          local survivors = o.crash and more(cfg.survivors + bonus * 2, mult) or 0
           if survivors > 0 then attack(surface, track(spawn_units(surface, o.at, survivors)), o.at) end
           -- Fahrzeuge ausladen (Landung mehr als Absturz).
-          local cars = (o.crash and 0 or 1) + math.floor(bonus / 2) + config.VEHICLES.outpost
+          local cars = more((o.crash and 0 or 1) + math.floor(bonus / 2) + config.VEHICLES.outpost, 1 + (mult - 1) / 2)
           attack(surface, track(veh.spawn_many(surface, o.at, cars, bonus)), o.at)
           o.next_wave = game.tick + cfg.wave_every
         end
@@ -980,12 +992,14 @@ function inv.tick()
             o.next_wave = game.tick + cfg.wave_every
             local units = {}
             local alive = surface.count_entities_filtered{type = "unit", force = config.FORCE, area = area}
-            if alive < cfg.max_units then
+            local mult = o.mult or 1
+            local cap = cfg.max_units * mult
+            if alive < cap then
               for _, b in pairs(surface.find_entities_filtered{area = area, name = "nh-barracks", force = config.FORCE}) do
-                for _, u in pairs(spawn_units(surface, b.position, cfg.wave + bonus)) do units[#units + 1] = u end
+                for _, u in pairs(spawn_units(surface, b.position, more(cfg.wave + bonus, mult))) do units[#units + 1] = u end
               end
             end
-            if alive < cfg.max_units and math.random() < config.VEHICLES.wave_chance then
+            if alive < cap and math.random() < config.VEHICLES.wave_chance then
               for _, u in pairs(veh.spawn_many(surface, o.at, 1, bonus)) do units[#units + 1] = u end
             end
             for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE, area = area}) do

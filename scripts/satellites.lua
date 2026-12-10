@@ -722,6 +722,24 @@ function sats.status(force)
 end
 
 -- Zum Test: Start aus dem ersten Silo der Force zu `target`.
+-- Vorführung/Test (scripts/showcase.lua): Satellit sofort über `location` (ohne Silo/Flug), nicht abschießbar,
+-- optional mit Clusterbombe und Ziel `dest`. Liefert den Eintrag.
+function sats.place(force, location, dest, bomb)
+  local k = key(force, location)
+  if not data()[k] and not deploy(force, location, 0) then return nil end
+  local s = data()[k]
+  s.shoot_at, s.scan_at = nil, nil
+  if bomb then s.bomb = true end
+  if dest then s.dest = dest end
+  return s
+end
+
+function sats.unplace(force, location)
+  local k = key(force, location)
+  local s = data()[k]
+  if s then lose(k, s, nil) end
+end
+
 function sats.launch_from(force, target, with_bomb)
   for _, platform in pairs(force.platforms) do
     for _, silo in pairs(platform.surface.find_entities_filtered{name = LAUNCHER, force = force}) do

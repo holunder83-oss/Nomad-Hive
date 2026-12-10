@@ -75,8 +75,31 @@ do
   end
 end
 
+-- Feuerleitung 1–3 (User 2026-12-10: Auto-Feuer-Upgrade als Forschung): schalten im Auto-Feuer-Fenster weitere
+-- Feuerarten und Ziel-Vorränge frei (config.AUTO_FIRE). Icon: Auto-Zielen + Stufen-Ziffer.
+do
+  local base = data.raw.technology["nh-auto-targeting"]
+  local counts = {800, 1600, 3000}
+  local overlay = {"__core__/graphics/icons/technology/constants/constant-damage.png",
+    "__core__/graphics/icons/technology/constants/constant-range.png",
+    "__core__/graphics/icons/technology/constants/constant-speed.png"}
+  for level = 1, 3 do
+    local icons = table.deepcopy(base.icons)
+    icons[#icons + 1] = {icon = overlay[level], icon_size = 128, scale = 0.5, shift = {50, 50}, floating = true}
+    data:extend{{
+      type = "technology",
+      name = "nh-fire-control-" .. level,
+      icons = icons,
+      effects = {{type = "nothing", effect_description = {"nomad-hive.effect-fire-control-" .. level}}},
+      prerequisites = {level > 1 and "nh-fire-control-" .. (level - 1) or "nh-auto-targeting"},
+      unit = {count = counts[level], ingredients = table.deepcopy(base.unit.ingredients), time = 60},
+      upgrade = level > 1 or nil,
+    }}
+  end
+end
+
 local USERS = {"nh-shield-generator", "nh-shield-capacitor", "nh-recon-satellite", "nh-auto-targeting",
-  "nh-sat-cluster-bomb"}
+  "nh-sat-cluster-bomb", "nh-fire-control-1", "nh-fire-control-2", "nh-fire-control-3"}
 for _, kind in pairs{"nh-shield-capacity-", "nh-shield-radius-", "nh-sat-optics-", "nh-sat-drive-", "nh-sat-scan-",
   "nh-sat-signal-", "nh-sat-fuel-"} do
   for level = 1, 5 do USERS[#USERS + 1] = kind .. level end

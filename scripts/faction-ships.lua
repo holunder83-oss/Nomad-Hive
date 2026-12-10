@@ -194,4 +194,28 @@ for kind, def in pairs(erm.TYPES) do
   end
 end
 
+-- Zerg-Fleisch heilt (User 2026-12-10, config.FACTION_DEFENSE.zerg_heal): im Schiffskampf je Sekunde (combat.tick)
+-- jedes Zerg-Gebäude der Plattform um diesen Anteil seines Lebens. Liste je Fläche 10 s zwischengespeichert (storage,
+-- damit alle Spieler im Mehrspieler dasselbe heilen).
+function factions.zerg_heal(platform)
+  local d = config.FACTION_DEFENSE
+  if not (platform.valid and d.zerg_heal > 0) then return end
+  local surface = platform.surface
+  storage.nh_zerg_heal = storage.nh_zerg_heal or {}
+  local c = storage.nh_zerg_heal[surface.index]
+  if not c or game.tick >= c.until_tick then
+    local list = {}
+    local n = #d.zerg_prefix
+    for _, e in pairs(surface.find_entities_filtered{force = platform.force}) do
+      if e.name:sub(1, n) == d.zerg_prefix and e.is_entity_with_health then list[#list + 1] = e end
+    end
+    c = {until_tick = game.tick + 600, list = list}
+    storage.nh_zerg_heal[surface.index] = c
+  end
+  local secs = config.FIRE_TICKS / 60
+  for _, e in pairs(c.list) do
+    if e.valid and e.health < e.max_health then e.health = e.health + e.max_health * d.zerg_heal * secs end
+  end
+end
+
 return factions

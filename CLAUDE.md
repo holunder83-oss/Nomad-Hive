@@ -102,6 +102,12 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   „artillerie“ statt nicht vorhandener Familie „railgun“. Kraftwerks-Abwandlungen (power_layouts, User 2026-12-08:
   „klein bleiben, aber nicht immer dasselbe Layout“): kern 6, dampf/fusion je 4, gleiche Grundfläche, je Schiff eine.
   Generator-Lauf dauert ~25 min, Ausgabe mitschreiben (python -u … > log).
+  Seit 2026-12-08 (User: „immer das gleiche Schiff“, gewählt per Artifact „Wanderer-Auswahl“ Nr. 10): genau ein
+  Entwurf wanderer-wanderer-rochen-01 (specialgen WANDERER_FIXED Rochen/gemischt/Seed fest, dann overdrive: innerer
+  Geschützring, mehr Schilde/Akkus/Hangars/Decks, 1871 → 2027 Gebäude). Mod: alle Gebäude legendär (WANDERER.quality,
+  ships.build opts.quality), Hub-Zähigkeit 3 (entry.toughness), kein Lösegeld/keine Flucht. Beute riesig, aber
+  geheim (User: „das weiß niemand“, kein Text nennt sie): 600 Kerne, 250 Daten, 8 legendäre Hive-Waffen, 60
+  Bergungsgut, 12 legendäre Beute-Pool-Würfe. Abgeschossen → wieder nach after_kill 20–30 h (storage killed-Flag).
 - Jedes neue System: Tipps-&-Tricks-Eintrag (prototypes/tips.lua, Namen `nh-tips-*`, starting_status "unlocked",
   ohne Auslöser/Abhängigkeit) + Beschreibungen; jede Forschung mit passendem Icon und de/en-Text.
 - Meldungen immer über `config.tell(target, msg, opts)` (Stufe aus Schlüssel, Einstellung nh-messages).
@@ -146,6 +152,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   eigene Oberfläche nh-arena (gepflastert, Fernsicht), Seiten hive/allies/biters/zerg/toss/redarmy, Anzeigetafel
   nh_arena, Ergebnis Chat + Log „[nh-arena]“. Remote arena/arena_all/arena_ffa/arena_stop/arena_status. Sicht: Zuschauer-Force
   nh-arena-eye (unzerstörbare Radare, befreundet, teilt Karte, Waffenruhe) – Fernsicht zeigt sonst nur Eigenes (schwarz).
+- Vorführung (scripts/showcase.lua, User 2026-12-09: „nur am Bildschirm sitzen und Szenarien beobachten“): /nh-show [n|liste|weiter|stop], 13 Szenen (Duell+Wrack, Notprotokoll Selbstzerstörung, Verband, Station, Fraktions-Festung, Wanderer gegen Verband, Zivil-Überfall, Landekapseln je Rasse auf Bühne nh-show, Arena, Ringkampf, Hive-/Fraktions-Mission, Stadt), Kamera per Fernsicht, Leiste oben (nh_show). Schaltet Zufalls-Ereignisse ab (QUIET) und stellt sie zurück; räumt neue Plattformen (Oberflächen-Schnappschuss), Missionen (sites.abort ohne Force = kein Racheschiff), Truppen, Radare (Force nh-show-eye) ab. Hubs anfangs gesperrt (lock_hub), sonst zu schnell vorbei. Nur Test-Spielstände. Remote show(n)/show_next/show_stop/show_status(detail).
 - Assimilierte Hive-Truppen (scripts/hive-troops.lua, User 2026-12-06: „20 % Hive, 80 % andere Truppen, absolut
   random“): troops.pick(tier, kind) für alle Hive-Bodentruppen (Basis-Wellen, Kasernen per on_entity_spawned,
   Invasionen, Überfälle, Gegenschläge, Funde, Schwarm, Arena), fremd = Beißer oder aktive ERM-Rasse gleich oft,
@@ -340,6 +347,11 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   nh-ship-explosions): death.ship statt ships.remove im Sieg-Zweig (Kämpfe der Plattform enden, raus aus ships.data),
   Verbands-Schiff death.area in fleet_tick; Gebäude nach Abstand zum Hub sortiert, in 4 s ringweise zerstört,
   höchstens 10 Explosionen je Schritt, Schlussknall, 1,5 s später ships.remove. Remote ship_dying.
+  Verfolgung (scripts/pursuit.lua, User 2026-12-08, config.PURSUIT, Einstellung nh-pursuit): flieht ein Spielerschiff
+  aus dem Kampf (fight-left), folgt der Angreifer mit 50 % (Amok 90 %, Kopfgeld 80 %; nicht Stationen/Zivil/Händler/
+  Wanderer, nicht bei Flucht/Lösegeld/Kapitulation/Selbstzerstörung), springt 20–45 s nach der Ankunft per
+  space_location hinterher (engage_all greift an), bleibt ≥ 10 min; zurück zum alten Ort = Ende, 15 min unterwegs =
+  Spur verloren. Remote pursuit_status/pursuit_always.
   Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei

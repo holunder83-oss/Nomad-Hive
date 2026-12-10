@@ -520,10 +520,13 @@ local function own_state(own)
   if st then
     text = {"nomad-hive.bar-own-shields", math.floor(v * 100 + 0.5), st.active, st.failed,
       st.battery_max > 0 and math.floor(st.battery / st.battery_max * 100 + 0.5) or 0}
+    -- Zu wenige Akkus für die Generatoren (config.SHIELD_SUPPLY): Wirkungsgrad anhängen
+    if st.eff and st.eff < 1 then text = {"", text, {"nomad-hive.bar-own-supply", math.floor(st.eff * 100)}} end
   else
     text = {"nomad-hive.bar-own", math.floor(v * 100 + 0.5)}
   end
-  return v, text, (st and (st.active .. "/" .. st.failed .. "/" .. math.floor(st.battery / 1e6)) or "") .. "|" .. math.floor(v * 200)
+  return v, text, (st and (st.active .. "/" .. st.failed .. "/" .. math.floor(st.battery / 1e6) .. "/" .. math.floor((st.eff or 1) * 100)) or "")
+    .. "|" .. math.floor(v * 200)
 end
 
 local function own_row(section, own)

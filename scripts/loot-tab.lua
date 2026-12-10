@@ -65,10 +65,22 @@ function tab.drop(force, surface, position, items)
     if (it.count or 0) > 0 and prototypes.item[it.name] then
       tab.add(force, it.name, it.count, it.quality)
       if surface and surface.valid and i < 6 then
-        local q = it.quality and it.quality ~= "normal" and (",quality=" .. it.quality) or ""
-        rendering.draw_text{text = "[item=" .. it.name .. q .. "] +" .. it.count, surface = surface,
-          target = {position.x, position.y - 1 - i * 0.7}, color = {r = 1, g = 0.85, b = 0.4}, scale = 1.2,
-          forces = {force}, time_to_live = 150, alignment = "center", use_rich_text = true}
+        -- Symbol mit Zahl unten rechts wie im Inventar (User 2026-12-10), Qualität unten links
+        local x, y = position.x, position.y - 1 - i * 1.1
+        local forces = {force}
+        rendering.draw_sprite{sprite = "item/" .. it.name, target = {x, y}, x_scale = 0.8, y_scale = 0.8,
+          surface = surface, forces = forces, time_to_live = 150}
+        if it.quality and it.quality ~= "normal" and prototypes.quality[it.quality] then
+          rendering.draw_sprite{sprite = "quality/" .. it.quality, target = {x - 0.3, y + 0.3}, x_scale = 0.35,
+            y_scale = 0.35, surface = surface, forces = forces, time_to_live = 150}
+        end
+        local num = tostring(it.count)
+        -- Zahl mit dunklem Schatten, damit sie auf jedem Untergrund lesbar ist
+        for _, s in pairs{{0.05, 0.05, {r = 0, g = 0, b = 0, a = 0.9}}, {0, 0, {r = 1, g = 1, b = 1}}} do
+          rendering.draw_text{text = num, target = {x + 0.5 + s[1], y + 0.5 + s[2]}, color = s[3], scale = 1.1,
+            alignment = "right", vertical_alignment = "bottom", surface = surface, forces = forces,
+            time_to_live = 150}
+        end
         i = i + 1
       end
     end

@@ -130,7 +130,7 @@ local function build(player)
   scroll.style.maximal_height = LIST_HEIGHT
   local list = scroll.add{type = "flow", name = "nh_list", direction = "vertical"}
   list.style.vertical_spacing = 8
-  add_auto(list, player, own, kinds)
+  -- Auto-Linien je Art: jetzt im Auto-Feuer-Fenster (scripts/auto-fire.lua, User 2026-12-10)
   for i, e in pairs(d.list) do
     local box = list.add{type = "frame", name = "nh_lw_box_" .. i, style = "bordered_frame", direction = "vertical"}
     local head = box.add{type = "flow", direction = "horizontal"}

@@ -111,18 +111,34 @@ function wanderer.spawn(location, for_force)
   end
   local design = config.pick_design("wanderer", true) or config.resolve("class:dreadnought")
   if not design then return nil, "no-design" end
-  local platform = ships.spawn(design, location, nil, {title = "Wanderer", invader = true, force = wanderer.force()})
-  if not platform then return nil, "failed" end
   local W = config.WANDERER
+  local quality = W.quality and prototypes.quality[W.quality] and W.quality or nil
+  local platform = ships.spawn(design, location, nil,
+    {title = "Wanderer", invader = true, force = wanderer.force(), quality = quality})
+  if not platform then return nil, "failed" end
   local entry = ships.get(platform)
   entry.wanderer = true
   entry.attacker = false
+  entry.toughness = W.toughness
   entry.ends_at = game.tick + minutes(W.stay)
-  -- Beute, falls ihn jemand besiegt (auf eigene Gefahr)
-  local loot = {{name = "nh-hive-core", count = W.kill_cores}, {name = "nh-hive-data", count = W.kill_data}}
+  -- Beute, falls ihn jemand besiegt (auf eigene Gefahr; wird nirgends angezeigt)
+  local best = W.kill_goods_quality and prototypes.quality[W.kill_goods_quality] and W.kill_goods_quality or nil
+  local loot = {{name = "nh-hive-core", count = W.kill_cores}, {name = "nh-hive-data", count = W.kill_data},
+    {name = "nh-ship-salvage", count = W.kill_salvage}}
   for _ = 1, W.kill_weapons do
     local w = config.random_hive_weapon()
-    if w then loot[#loot + 1] = {name = w, count = 1, quality = "legendary"} end
+    if w then loot[#loot + 1] = {name = w, count = 1, quality = best} end
+  end
+  local goods_force = for_force
+  if not goods_force then
+    for _, f in pairs(game.forces) do if ships.is_target_force(f) and #f.players > 0 then goods_force = f break end end
+  end
+  for _ = 1, goods_force and W.kill_goods or 0 do
+    local ok, items = pcall(inv.early_loot, goods_force, nil)
+    for _, it in pairs(ok and items or {}) do
+      it.quality = best or it.quality
+      loot[#loot + 1] = it
+    end
   end
   entry.loot = loot
   st.ship = {platform = platform, location = location, offers = {}, since = game.tick}
@@ -163,7 +179,9 @@ function wanderer.tick()
       -- abgezogen, besiegt oder Wrack
       close_all()
       st.ship = nil
-      st.next_at = game.tick + minutes(s.attacked and W.after_attack or W.every)
+      -- abgeschossen: kommt erst nach after_kill wieder (immer derselbe Wanderer)
+      st.next_at = game.tick + minutes(st.killed and W.after_kill or s.attacked and W.after_attack or W.every)
+      st.killed = nil
       if not s.attacked then
         for _, f in pairs(game.forces) do
           if ships.is_target_force(f) and #f.players > 0 then config.tell(f, {"nomad-hive.wanderer-left"}) end

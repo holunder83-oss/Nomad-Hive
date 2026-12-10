@@ -123,7 +123,10 @@ local function pool(platform, entry, m, alone, want, hp)
     ok.reinforce = hive and not faction
   end
   if config.opt("boarding") and (hive or faction) then ok.boarding = true end
-  if platform.force.name == "nh-wanderer" then ok.boarding, ok.surrender, ok.scuttle = nil, nil, nil end
+  -- Wanderer: kein Lösegeld (verriete seine Beute), keine Flucht – er kämpft bis zum Ende
+  if platform.force.name == "nh-wanderer" then
+    ok.boarding, ok.surrender, ok.scuttle, ok.ransom, ok.escape = nil, nil, nil, nil, nil
+  end
   if want and ok[want] then return want end
   local list = {}
   for kind in pairs(ok) do

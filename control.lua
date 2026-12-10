@@ -39,6 +39,7 @@ local salvage = require("scripts.salvage")
 local loottab = require("scripts.loot-tab")
 local lanes = require("scripts.lanes")
 local lanewin = require("scripts.lane-window")
+local autofire = require("scripts.auto-fire")
 local podwin = require("scripts.pod-window")
 local droppods = require("scripts.drop-pods")
 local grounddrop = require("scripts.ground-drop")
@@ -47,6 +48,7 @@ local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
 local emergency = require("scripts.emergency")
 local shipdeath = require("scripts.ship-death")
+local pursuit = require("scripts.pursuit")
 local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
@@ -54,6 +56,7 @@ local swarm = require("scripts.swarm")
 local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
 local arena = require("scripts.arena")
+local showcase = require("scripts.showcase")
 local troops = require("scripts.hive-troops")
 local rebuild_supply = require("scripts.rebuild-supply")
 local massrepair = require("scripts.mass-repair")
@@ -163,6 +166,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   timed("loottab", loottab.tick)
   timed("grounddrop", grounddrop.tick)
   arena.tick()
+  showcase.tick()
   timed("rebuild-supply", rebuild_supply.tick)
   timed("mass-repair", massrepair.tick)
   timed("shipstatus", shipstatus.tick)
@@ -206,6 +210,7 @@ script.on_event(defines.events.on_tick, function(event)
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
   mortar.on_trigger(event)
+  combat.on_trigger(event)
   invasions.on_trigger(event)
   trader.on_trigger(event)
 end)
@@ -234,6 +239,7 @@ end)
 script.on_event(defines.events.on_gui_closed, function(event)
   loottab.on_closed(event)
   lanewin.on_closed(event)
+  autofire.on_closed(event)
   podwin.on_closed(event)
   shieldnet.on_closed(event)
   thudland.on_closed(event)
@@ -250,11 +256,16 @@ script.on_event(defines.events.on_gui_value_changed, function(event)
   if lanewin.on_value(event) then return end
   podwin.on_value(event)
 end)
+script.on_event(defines.events.on_gui_selection_state_changed, function(event)
+  autofire.on_selection(event)
+end)
 script.on_event(defines.events.on_gui_click, function(event)
+  if autofire.on_click(event) then return end
   if lanewin.on_click(event) then return end
   if podwin.on_click(event) then return end
   if grounddrop.on_click(event) then return end
   if arena.on_click(event) then return end
+  if showcase.on_click(event) then return end
   if allybar.on_click(event) then return end
   if wrecks.on_click(event) then return end
   if civil.on_click(event) then return end
@@ -309,6 +320,7 @@ end, died_events)
 script.on_event(defines.events.on_surface_deleted, function(event)
   salvage.forget(event.surface_index)
   power.forget(event.surface_index)
+  if storage.nh_zerg_heal then storage.nh_zerg_heal[event.surface_index] = nil end
 end)
 -- Hive-Labore: kein leerer Wiederaufbau durch Hive-Drohnen
 script.on_event(defines.events.on_post_entity_died, hivelabs.on_post_died, {{filter = "type", type = "lab"}})
@@ -439,6 +451,12 @@ end
 
 -- Balance-Arena (scripts/arena.lua): /nh-arena alle|ring [n] [stufe] | <a> <b> [n] [stufe] | stop
 commands.add_command("nh-arena", {"nomad-hive.command-arena"}, function(command) arena.command(command) end)
+-- Vorführung (scripts/showcase.lua): /nh-show [n|liste|weiter|stop] – Szenen zum Zuschauen
+commands.add_command("nh-show", {"nomad-hive.command-show"}, function(command)
+  local player = command.player_index and game.get_player(command.player_index)
+  if player and not player.admin then player.print({"nomad-hive.command-admin"}) return end
+  showcase.command(command)
+end)
 commands.add_command("nh-scout", {"nomad-hive.command-scout"}, function(command) ship_command(command, "scout") end)
 commands.add_command("nh-ship", {"nomad-hive.command-ship"}, function(command)
   local kind, count = (command.parameter or ""):match("^%s*(%S*)%s*(%d*)")
@@ -673,12 +691,33 @@ remote.add_interface("nomad-hive", {
   fire = function(platform, names, target) combat.fire(platform, names, target and (target.object_name and {target} or target)) end,
   -- Leistung messen: remote.call("nomad-hive", "profile", true) → je Sekunde Skriptzeit von Kampf/Invasionen im Log
   profile = function(on) storage.nh_prof = on or nil end,
+  msg_log = function(on) storage.nh_msglog = on or nil end,  -- jede Chat-Meldung ins Log ("[nh-msg] Stufe Schlüssel")
   -- Alle Kasernen der Force füllen: remote.call("nomad-hive", "fill_barracks", force_name, item?)
   fill_barracks = function(force, item) return allies.fill(game.forces[force or "player"], item) end,
   -- Test: Besatzung von `own` entert `enemy` (Knopf in der Gefechtsleiste); Kampflinien-Fenster öffnen
   board = function(own, enemy) return allies.board(own, enemy, {all = true}) end,
   boarders = function() return table_size(storage.nh_boarders or {}) end,
   lane_window = function(player_index, own) lanewin.open(game.get_player(player_index), own) end,
+  -- Auto-Feuer testen: Einstellung setzen (key "rest" oder "g<id>", field "mode"/"aim") und KI-Linien des Schiffs lesen
+  auto_fire_set = function(pidx, key, field, value)
+    storage.nh_autofire = storage.nh_autofire or {}
+    storage.nh_autofire[pidx] = storage.nh_autofire[pidx] or {}
+    local r = storage.nh_autofire[pidx][key] or {mode = "auto", aim = "any"}
+    r[field] = value
+    storage.nh_autofire[pidx][key] = r
+    lanes.ai_reset(pidx)
+  end,
+  auto_fire_lines = function(pidx)
+    local out = {}
+    for k, set in pairs(storage.nh_alines or {}) do
+      if k:match("^" .. pidx .. ">") then
+        for name, l in pairs(set) do
+          out[#out + 1] = {name = name, mode = l.mode, aim = l.aim_ent and l.aim_ent.valid and l.aim_ent.name or nil}
+        end
+      end
+    end
+    return out
+  end,
   pod_window = function(player_index, own) podwin.open(game.get_player(player_index), own) end,
   set_pods = function(own, list) podwin.set_pods(own.index, list) end,
   board_kinds = function(own) return allies.board_kinds(own) end,
@@ -773,6 +812,10 @@ remote.add_interface("nomad-hive", {
   arena_ffa = function(n, band, player) return arena.ffa(game.get_player(player or 1), n, band) end,
   arena_stop = function() arena.stop() end,
   arena_status = function() return arena.status() end,
+  show = function(from, player) showcase.start(player and game.get_player(player), from) end,  -- Vorführung
+  show_next = function() showcase.next() end,
+  show_stop = function() showcase.stop() end,
+  show_status = function(detail) return showcase.status(detail) end,
   set_option = function(name, value) settings.global["nh-" .. name] = {value = value} end,
 
   -- Kampf zwischen zwei Plattformen starten.
@@ -872,6 +915,8 @@ remote.add_interface("nomad-hive", {
   -- listet je Kampf die Varianten an den Hubs; test_player_ship(art, ort) baut ein Schiff der Spieler-Force (Test)
   emergency = function(kind) storage.nh_emg_force = kind end,
   ship_dying = function() return shipdeath.count() end,  -- laufende Schiffs-Explosionen (scripts/ship-death.lua)
+  pursuit_status = function() return pursuit.status() end,  -- laufende Verfolgungen (scripts/pursuit.lua)
+  pursuit_always = function(on) storage.nh_pursuit_always = on ~= false or nil end,  -- Test: Verfolgung immer
   emergency_status = function()
     local out = {}
     for k, f in pairs(storage.fights or {}) do

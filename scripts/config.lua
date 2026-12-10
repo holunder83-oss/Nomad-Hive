@@ -119,7 +119,7 @@ local config = {
   -- Gatling: Anteil der Kugeln, die auf ein Geschuetz/einen Hangar zielen (Rest: irgendein Gebaeude),
   -- Streuung um den Zielpunkt (Felder), zusaetzliche Startentfernung fuer zeitversetzte Ankunft (Dauerfeuer).
   MILITARY_CHANCE = 0.4,
-  SPREAD = 3.5,  -- 2026-12-05 (User: „alle eine größere Streuung“): 1,5 → 2,5; „noch zu genau“: → 3,5
+  SPREAD = 4.2,  -- 2026-12-05 (User: „alle eine größere Streuung“): 1,5 → 2,5; „noch zu genau“: → 3,5; 2026-12-10 → 4,2
   STAGGER = 25,
   SHOT_SPEED = 1.2,
   -- Treffsicherheit im All (User, 2026-12-03: „nicht 100 % treffsicher, nur etwa 70 %“), beide Seiten:
@@ -134,10 +134,11 @@ local config = {
   -- Abstand normalverteilt (Rayleigh) mit Streumaß AIM_WOBBLE Felder: die meisten nah dran, wenige weit daneben
   -- (~ 2,5 × AIM_WOBBLE höchstens). Liegt der Punkt nicht mehr auf dem Gebäude, fliegt der Schuss frei weiter und
   -- trifft, was im Weg steht (oder nichts). Gilt auch für Schusslinien und Railgun (quer zur Schussrichtung).
-  AIM_WOBBLE = 1.6,
-  AIM_WOBBLE_LASER = 0.9,
+  AIM_WOBBLE = 2.4,  -- User 2026-12-10: „Linien so lassen, Schüsse ungenauer“ (vorher 1,6)
+  AIM_WOBBLE_LASER = 1.3,  -- vorher 0,9
   -- Tesla-Kettenblitz: Schaden am Ziel, Sprünge auf weitere Gebäude (Anzahl, Schaden, Reichweite), Strahl-Dauer
-  TESLA = {damage = 120, bounces = 3, bounce_damage = 35, jump = 8, duration = 24, stun = 240},
+  -- speed: Tesla-Kugel fliegt (User 2026-12-09), langsamer als Laser, damit man sie sieht
+  TESLA = {damage = 120, bounces = 3, bounce_damage = 35, jump = 8, duration = 40, stun = 240, speed = 0.7, travel = 6},
   -- Waffen-Rollen (scripts/combat.lua): Punktabwehr je Gatling (Chance, höchstens), Flak je Schrot-Turm gegen
   -- Enterdrohnen (Enterkapseln × flak_pods), Kanonen-Durchschlag (Schaden, Reichweite hinter dem Ziel),
   -- Raketen-Fläche (prototypes/projectiles.lua), Plasma zieht plasma_shield-mal so viel Schildenergie ab.
@@ -183,12 +184,28 @@ local config = {
   },
   -- Railgun: alle RAIL_EVERY Ticks ein Schuss (1 Munition), RAIL_DAMAGE an allem auf der Linie, zielt auf Markierung.
   RAIL_EVERY = 300,
-  RAIL_DAMAGE = 1200,
+  RAIL_DAMAGE = 1000,
+  -- Durchschlag nimmt ab (User 2026-12-10: „Railgun mega OP, stark aber nicht so übertrieben“): jedes getroffene
+  -- Gebäude schwächt den Schuss auf RAIL_FALLOFF, nach RAIL_MAX_HITS Gebäuden ist er verbraucht (vorher 1200 an
+  -- allem auf der Linie, quer durchs Schiff 10–18k je Schuss; jetzt höchstens ~3,4k).
+  RAIL_FALLOFF = 0.7,
+  RAIL_MAX_HITS = 7,
   -- Abklingzeit je Munitionsart (Ticks) für beide Seiten (User, 2026-12-02). Salve = Takt / FIRE_TICKS Magazine,
   -- damit die Feuerkraft gleich bleibt. Laser/Mörser/Railgun: LASER_/MORTAR_/RAIL_EVERY.
   COOLDOWN = {bullet = 180, ["shotgun-shell"] = 180, rocket = 240, ["cannon-shell"] = 240, flame = 180, default = 180},
   -- Forschung, die das automatische Feuern der Spieler-Schiffe freischaltet (vorher nur per Klick in der Leiste).
   AUTO_TECH = "nh-auto-targeting",
+  -- Auto-Feuer (scripts/auto-fire.lua, User 2026-12-10): Feuerart und Ziel je Kampflinie, Stufe = erforschte
+  -- Feuerleitung (techs). mode_level/aim_level: ab welcher Stufe wählbar. aim_share = Anteil der Linien, die auf
+  -- das Vorrang-Ziel gelegt werden (Rest wie bisher: Geschütze/Hub).
+  AUTO_FIRE = {
+    techs = {"nh-fire-control-1", "nh-fire-control-2", "nh-fire-control-3"},
+    modes = {"auto", "off", "focus", "broadside", "sweep", "zone", "mixed"},
+    mode_level = {auto = 0, off = 0, focus = 0, broadside = 0, sweep = 1, zone = 2, mixed = 3},
+    aims = {"any", "turrets", "shields", "power", "barracks", "hub"},
+    aim_level = {any = 0, turrets = 1, shields = 1, power = 2, barracks = 2, hub = 3},
+    aim_share = 0.75,
+  },
   -- Tempo des Schiffskampfs: alle Abklingzeiten × COMBAT_PACE bei gleicher Salvengröße (2 = Kämpfe doppelt so lang).
   COMBAT_PACE = 2,
   -- Richtung, aus der jedes Schiff im Schiffskampf beschossen wird ("north" = von vorne; nil = zufällig je Kampf).
@@ -211,7 +228,12 @@ local config = {
   SHIELD_JOULES = 2500,  -- vorher 5000 (User, 2026-12-04: „Schilde fallen zu schnell“) → halten doppelt so viel aus
   SHIELD_CAP = 20000000,
   SHIELD_RADIUS = 12,
-  SHIELD_RESTART = 0.25,
+  SHIELD_RESTART = 0.2,  -- User 2026-12-10: „popt wieder auf nach über 20 % Ladung“
+  -- Nachladen eines Generators aus Schild-Akku/-Kondensator: höchstens dieser Anteil seines Speichers je Sekunde
+  -- (User 2026-12-10: „Generatoren verlieren keine Ladung“ – vorher füllten die Akkus jeden Generator jede Sekunde
+  -- ganz auf). 0,02 = leer → voll in 50 s, Neustart (20 %) nach 10 s; deckt bei 20 MJ ~160 Schaden/s.
+  SHIELD_REFILL = 0.02,
+  SHIELD_REFILL_IDLE = 5,  -- außerhalb des Kampfs × 5 (10 % je Sekunde)
   -- Überlast (User, 2026-12-03: „zu viel Schaden auf einmal → Schild geht für eine Weile down“): jeder Treffer heizt
   -- den Generator um die abgefangene Energie auf, je Sekunde kühlt er um cool × Speicher ab. Über limit × Speicher
   -- bricht der Schild für down Sekunden zusammen (Speicher bleibt), danach wieder an (mit SHIELD_RESTART-Regel).
@@ -293,6 +315,10 @@ local config = {
   -- Zerstörte Schiffe explodieren (scripts/ship-death.lua, User 2026-12-08): Kettenexplosion vom Hub nach außen über
   -- seconds, alle every Ticks ein Ring, je Schritt höchstens booms eigene Explosionen (Leistung), final Knalle am Hub,
   -- linger Ticks später ist die Plattform weg. Einstellung nh-ship-explosions.
+  -- Verfolgung (scripts/pursuit.lua, User 2026-12-08): flieht ein Spielerschiff aus dem Kampf, folgt der Angreifer mit
+  -- chance (Amok rage_chance, Kopfgeldjäger bounty_chance), taucht delay s nach der Ankunft am neuen Ort auf, bleibt
+  -- dort mindestens stay min; ist das Schiff give_up min unterwegs, verliert er die Spur. Einstellung nh-pursuit.
+  PURSUIT = {chance = 0.5, rage_chance = 0.9, bounty_chance = 0.8, delay = {20, 45}, stay = 10, give_up = 15},
   SHIP_DEATH = {seconds = 4, every = 6, booms = 10, final = 8, linger = 90},
   EMERGENCY = {
     chance = 0.65,
@@ -318,7 +344,46 @@ local config = {
   -- (× Hive-Entwicklung Schildregeneration). HIVE_SHIELD_REGEN gilt nur noch für Schiffe ohne Akkus.
   -- Nutzbar nur HIVE_SHIELD_STORE der Akku-Größe (volle 50/500 MJ hielten bei 2500 J je Schadenspunkt ~500 000 Schaden
   -- je Kreuzer; gemessen zog ein Dreadnought ~500 Schaden/s ab). Im Kampf kein Nachladen der Akkus, danach Stromnetz.
-  HIVE_SHIELD_STORE = 0.1,
+  -- 2026-12-10: 0,1 → 0,04, seit der Generator 1 Akku je Generator setzt (Speicher Kreuzer ~1060 → ~2550 MJ); so bleibt
+  -- die Reserve von Zerstörer/Kreuzer gleich (~100 MJ), kleine Schiffe haben erstmals eine.
+  HIVE_SHIELD_STORE = 0.04,
+  -- Schild-Versorgung (User 2026-12-10: „mindestens so viele Akkus wie Generatoren, damit es 100 % effizient läuft;
+  -- Kondensatoren 3 Generatoren“): Wirkungsgrad = Summe der Werte je Akku / Schildgeneratoren (höchstens 1). Darunter
+  -- kommt nur dieser Anteil der Akku-Energie in den Generatoren an, der Rest ist Verlust. ai: auch für Hive/Zivil
+  -- (der Generator setzt seit 2026-12-10 genug Akkus/Kondensatoren: shipgen.ensure_shield_supply).
+  SHIELD_SUPPLY = {["nh-shield-battery"] = 1, ["nh-shield-capacitor"] = 3, ai = true},
+  -- Fraktions-Abwehr im Schiffskampf (User 2026-12-10: „Schilde für Fraktionen, Protoss-Schilde gehen im All nicht“):
+  -- Protoss-Gebäude der Liste sind Schild-Emitter (ohne Strom/Akkus, laden sich selbst um regen W; Speicher cap ×
+  -- Schildspeicher, Radius + radius); Zerg-Gebäude heilen im Kampf zerg_heal × max. Leben je Sekunde. Die Rote Armee
+  -- hat echte Schildgeneratoren (Generator factiongen). Gebäude erkannt am Namen "<prefix><art>--<stufe>".
+  -- Enterer: je stehende Hive-Kaserne auf dem angreifenden Schiff so viele Soldaten mehr je Enter-Welle
+  -- (User 2026-12-10, Kasernen setzt der Generator nach Klasse und Rolle).
+  BOARDING_PER_BARRACKS = 1,
+  -- Verhalten je Rolle der Hive-Schiffe (User 2026-12-10: „Thematisierung: Verhalten je Rolle“): tactics = Gewichte
+  -- der Feuer-Taktik (scripts/lanes.lua), aim = bevorzugte Ziele mit Anteil aim_share (turrets = Geschütze, shields =
+  -- Schildgeneratoren und Mauern, power = Akkus/Kraftwerk, hub = Hub), shield_charge = W, mit denen die Schild-Akkus
+  -- im Kampf nachladen (sonst HIVE_SHIELD_CHARGE = 0). Verband: Rolle des Flaggschiffs.
+  ROLE_BEHAVIOR = {
+    jaeger = {tactics = {broadside = 3, pincer = 2, mixed = 1}, aim = "turrets", aim_share = 0.85},
+    belagerer = {tactics = {focus = 3, front = 2}, aim = "shields", aim_share = 0.6},
+    traeger = {tactics = {mixed = 2, pincer = 2}, aim = "power", aim_share = 0.5},
+    festung = {tactics = {front = 3, focus = 1}, aim = "turrets", aim_share = 0.7, shield_charge = 500000},
+    laser = {tactics = {broadside = 2, mixed = 1}, aim = "shields", aim_share = 0.5},
+    railgun = {tactics = {focus = 3, front = 1}, aim = "hub", aim_share = 0.5},
+  },
+  FACTION_DEFENSE = {
+    toss_prefix = "enemy_erm_toss--",
+    toss = {pylon = {cap = 1, radius = 0, regen = 150000}, shield_battery = {cap = 2, radius = 6, regen = 300000},
+      nexus = {cap = 3, radius = 10, regen = 600000}},
+    zerg_prefix = "enemy_erm_zerg--", zerg_heal = 0.01,
+  },
+  -- Nachladen im Kampf (User 2026-12-10: „nur so viel, wie der Spieler überschüssigen Strom hat, aber mit Obergrenze,
+  -- die mit Akkus und Kondensatoren steigt, bis zu einem Höchstwert; Forschung erhöht langsam“): Schild-Akkus der
+  -- Spieler laden im Kampf (wie immer nur aus Überschuss) höchstens rate[name] W je Akku zusammen, nie mehr als max W
+  -- je Schiff. Forschung nh-shield-charge-1..levels: je Stufe rate × (1 + rate_step), max + max_step.
+  -- 2500 J = 1 Schadenspunkt → 0,05 MW = 20 Schaden/s. Außerhalb des Kampfs laden sie normal (2 / 10 MW).
+  SHIELD_FIGHT_CHARGE = {rate = {["nh-shield-battery"] = 50000, ["nh-shield-capacitor"] = 150000}, max = 1000000,
+    levels = 5, rate_step = 0.2, max_step = 500000},
   HIVE_SHIELD_CHARGE = {["nh-shield-battery"] = 0, ["nh-shield-capacitor"] = 0},
   -- Schilde überladen (User, 2026-12-05: „Knopf Schilde überladen, eigene Schilde anklicken, ein paar Sekunden
   -- überladen“): time Sekunden lang kostet jeder abgefangene Schadenspunkt nur cost × Energie und es gibt keine
@@ -397,7 +462,11 @@ local config = {
   INVASION = {
     prep_factor = 1.5, every_nth = 3, min_buildings = 20,
     kinds = {[0] = {"pods"}, [1] = {"pods", "crash"}, [2] = {"pods", "crash", "landing"}},
-    pods = 4, pods_per_tier = 2, pod_units = {3, 5}, pod_distance = {40, 70},
+    pods = 4, pods_per_tier = 2, pod_units = {4, 6}, pod_distance = {40, 70},
+    -- Mengen wachsen durchs Spiel (User 2026-12-10: „viel mehr Einheiten, durchs Spiel wachsende Mengen“): Faktor
+    -- 1 + per_tier × Fortschritt (0–8) + per_menace × Bedrohung (0–12), höchstens max. Wirkt auf Kapselzahl,
+    -- Überlebende, Vorposten-Wellen und deren Obergrenze, Fahrzeuge (halb), Überfälle; Kapseln höchstens max_pods.
+    scale = {per_tier = 0.35, per_menace = 0.1, max = 5, max_pods = 30},
     ship_distance = {40, 80},         -- Abstand des Landeplatzes zu deinen Gebaeuden (+ Schiffsgroesse)
     land_wait = 45 * 60,              -- bis das Schiff unten ist (T.H.U.D-Abstieg)
     survivors = 6, wave = 2, wave_every = 90 * 60, max_units = 40,
@@ -456,7 +525,7 @@ local config = {
   EARLY_RAID = {first = {20, 30}, every = {45, 75}, min_gap = 20, trigger_delay = {3, 6},
     trigger_techs = {"military", "automation-2", "logistics-2", "oil-processing", "military-2", "advanced-circuit",
       "electric-energy-distribution-1", "military-3", "space-platform", "rocket-silo"},
-    pods = {1, 2}, pods_per_tier = 0.5, units_per_tier = 0.3,
+    pods = {1, 2}, pods_per_tier = 0.5,  -- Einheiten je Kapsel: INVASION.scale
     min_buildings = 20, loot_kinds = {2, 3}, building_max = 6, stack_part = 0.25, theme_loot = 0.7,
     quality = {{"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}},
   -- infantry = Hive-Soldaten, drones = Hive-Drohnen, vehicles = Fahrzeuge im Stil `style` (scripts/hive-vehicles.lua:
@@ -528,10 +597,15 @@ local config = {
   -- Der Wanderer (scripts/wanderer.lua, User 2026-12-07): seltenes Gigaschiff mit Elite-Missionen. Minuten (Zeitraffer).
   -- Angebote: Stufe = Fortschritt + tier_add, Preis Hive-Daten price[1] + price[2] × Stufe (kostenlos unter Fortschritt
   -- free_below), Belohnung Hive-Waffe (Qualität + weapon_bonus) + Kerne cores[1] + cores[2] × Stufe + goods Würfe.
-  -- Elite-Missionen sind immer lang und haben einen Zwischenfall mehr. Besiegt: kill_* Beute; angegriffen → after_attack.
+  -- Elite-Missionen sind immer lang und haben einen Zwischenfall mehr. Angegriffen → after_attack.
+  -- Immer dasselbe Schiff (User 2026-12-08, Generator WANDERER_FIXED, „überladen“) und gebufft: alle Gebäude in
+  -- Qualität quality, Hub-Zähigkeit toughness (Schaden am Hub geteilt). Besiegt (User: „Loot ist insane, aber das
+  -- weiß niemand“ – nirgends angezeigt): kill_* Beute, goods Würfe aus dem Beute-Pool in goods_quality; danach
+  -- kommt er erst nach after_kill wieder (User: „spawnt wieder, aber nach langer Zeit“).
   WANDERER = {force = "nh-wanderer", first = {45, 90}, every = {240, 360}, after_attack = {600, 900}, stay = {15, 20},
     offers = {2, 3}, tier_add = {1, 2}, price = {2, 2}, free_below = 2, weapon_bonus = 1, cores = {10, 4}, goods = 3,
-    extra_events = 1, kill_cores = 120, kill_data = 40, kill_weapons = 3},
+    extra_events = 1, quality = "legendary", toughness = 3, after_kill = {1200, 1800},
+    kill_cores = 600, kill_data = 250, kill_weapons = 8, kill_salvage = 60, kill_goods = 12, kill_goods_quality = "legendary"},
   MISSION_EVENTS = {
     count = {{0, 1}, {4, 2}},
     weights = {reinforce = 30, escape = 25, fuse = 20, prisoners = 20, blitz = 25},
@@ -1124,15 +1198,27 @@ end
 
 -- Meldungen im Chat (Einstellung nh-messages je Spieler): "all", "important" (ohne INFO) oder "alarms" (nur ALARM).
 -- Schlüssel ohne Eintrag gelten als wichtig; Einträge mit "-" am Ende sind Präfixe.
-local MSG_ALARM = {"fight-warning", "fight-started", "threat-minute", "invasion-pods", "invasion-landing",
+-- User 2026-12-10: „nur notwendige Sachen als Chat, momentan sehr überwältigend“ → Grundeinstellung "important",
+-- alles, was die Gefechtsleiste, Wrack-Leiste oder ein Fenster schon zeigt, ist Info.
+local MSG_ALARM = {"fight-warning", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
   "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived-", "wanderer-arrived", "wanderer-attacked", "find-village-siege",
-  "swarm-warn", "swarm-arrived", "swarm-called", "emergency-"}
+  "swarm-warn", "swarm-arrived", "swarm-called", "emergency-", "pursuit-start", "pursuit-arrive"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",
   "salvage-", "hive-no-land", "hive-shield-overloaded", "hive-shield-failed", "power-lost", "sat-bomb-dropped",
-  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted", "find-found", "deal-done-", "bounty-bought", "wanderer-left", "wanderer-taken"}
+  "colony-ship-stopped", "civil-left", "civil-fled", "job-accepted", "find-found", "deal-done-", "bounty-bought", "wanderer-left", "wanderer-taken",
+  -- Kampf (steht in der Gefechtsleiste)
+  "fight-started", "fight-started-lanes", "fight-won", "fight-withdrew", "fight-plundered-", "emergency-hub-open",
+  "emergency-hub-closed", "emergency-recharge", "emergency-escape-stopped", "pursuit-lost", "ally-sortie", "ally-limit",
+  -- Wracks (Wrack-Leiste)
+  "wreck-start", "wreck-warning", "wreck-empty", "wreck-gone",
+  -- Nebensachen
+  "win-course-arrived", "gd-launched-chat", "gd-pod-return", "gd-pod-waiting", "intel-empty", "sat-no-hive",
+  "sat-hive-destroyed", "hive-skill-learned-hidden", "menace-up-factions", "colony-stronger", "early-raid-loot",
+  "slot-wiped", "hive-rebuild-gave-up", "threat-idle-started", "invasion-cleared", "erm-destroyed", "hive-gone",
+  "find-brood-destroyed", "mission-chain-", "loot-waiting", "civil-rescued"}
 local function msg_set(list)
   local exact, prefix = {}, {}
   for _, k in pairs(list) do
@@ -1150,7 +1236,7 @@ function config.msg_level(msg)
   local key = type(msg) == "table" and type(msg[1]) == "string" and msg[1] or ""
   local l = level_cache[key]
   if not l then
-    l = is_alarm(key) and "alarm" or is_info(key) and "info" or "important"
+    l = is_info(key) and "info" or is_alarm(key) and "alarm" or "important"  -- Info zuerst: genaue Info-Einträge vor Alarm-Präfixen
     level_cache[key] = l
   end
   return l
@@ -1171,6 +1257,7 @@ function config.tell(target, msg, opts)
   if not target then return end
   local players = (target == game) and game.connected_players or target.connected_players
   local level = config.msg_level(msg)
+  if storage.nh_msglog then log("[nh-msg] " .. level .. " " .. tostring(type(msg) == "table" and msg[1] or msg)) end
   for _, p in pairs(players) do
     local s = p.mod_settings["nh-messages"]
     local want = s and s.value or "all"

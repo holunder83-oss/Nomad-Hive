@@ -116,3 +116,49 @@ for name, p in pairs(data.raw.projectile) do
     end
   end
 end
+
+-- Kugel-Aussehen je Geschützfamilie (User 2026-12-09: „viele Bullets sind nicht wirklich unterscheidbar“): jedes
+-- Streufeuer-Geschoss (nh-shot-*) bekommt Kopien <name>--<stil> mit eigener Farbe, Größe und Leuchten. Schaden und
+-- Treffer-Effekte bleiben die der Munition; scripts/combat.lua wählt den Stil nach dem Geschütz (bullet_style).
+local BULLET_STYLES = {
+  std     = {tint = {r = 1, g = 0.85, b = 0.45}, scale = 1,    light = {r = 1, g = 0.8, b = 0.4}},    -- MG-Turm: gelb
+  heavy   = {tint = {r = 1, g = 0.45, b = 0.15}, scale = 1.9,  light = {r = 1, g = 0.45, b = 0.1}},   -- schweres MG: dick, orange
+  gatling = {tint = {r = 0.55, g = 0.9, b = 1},  scale = 0.75, light = {r = 0.5, g = 0.85, b = 1}},   -- Gatling: dünn, eisblau
+  scatter = {tint = {r = 0.9, g = 0.9, b = 0.8}, scale = 0.45, light = nil},                           -- Schrot: kurze Körner
+  hive    = {tint = {r = 1, g = 0.2, b = 0.75},  scale = 1.35, light = {r = 1, g = 0.15, b = 0.7}},   -- Hive: magenta
+  faction = {tint = {r = 0.45, g = 1, b = 0.35}, scale = 1.2,  light = {r = 0.4, g = 1, b = 0.3}}     -- Fraktionen: grün
+}
+local function restyle(anim, st)
+  if type(anim) ~= "table" then return end
+  if anim.layers then
+    for _, l in pairs(anim.layers) do restyle(l, st) end
+    return
+  end
+  if anim.filename or anim.filenames or anim.stripes then
+    anim.tint = st.tint
+    anim.scale = (anim.scale or 1) * st.scale
+  else
+    for _, v in pairs(anim) do restyle(v, st) end  -- Richtungs-/Varianten-Listen
+  end
+end
+local styled = {}
+for name, p in pairs(data.raw.projectile) do
+  if name:find("^nh%-shot%-") and not name:find("%-%-") then
+    for key, st in pairs(BULLET_STYLES) do
+      local c = table.deepcopy(p)
+      c.name = name .. "--" .. key
+      restyle(c.animation, st)
+      if st.light then c.light = {intensity = 0.35, size = 2.5 * st.scale, color = st.light} end
+      styled[#styled + 1] = c
+    end
+  end
+end
+if #styled > 0 then data:extend(styled) end
+-- Schadenstabelle der Schildblase (oben, nh-proj-damage) um die Kopien ergänzen, sonst flögen sie durch jeden Schild
+local dmg_md = data.raw["mod-data"] and data.raw["mod-data"]["nh-proj-damage"]
+if dmg_md then
+  for _, c in pairs(styled) do
+    local base = c.name:match("^(.-)%-%-")
+    dmg_md.data[c.name] = dmg_md.data[base]
+  end
+end

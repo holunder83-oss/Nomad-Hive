@@ -9,6 +9,8 @@ local shiprepair = require("scripts.ship-repair")
 local ships = require("scripts.hive-ships")
 local movers = require("scripts.movers")
 local shields = require("scripts.shields")
+local autofire = require("scripts.auto-fire")
+local realfire = require("scripts.real-fire")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local skills = require("scripts.hive-skills")
@@ -18,6 +20,7 @@ local droppods = require("scripts.drop-pods")
 local menace = require("scripts.menace")
 local emergency = require("scripts.emergency")
 local death = require("scripts.ship-death")
+local pursuit = require("scripts.pursuit")
 
 local combat = {}
 
@@ -128,6 +131,11 @@ local function targets(f, platform)
   list = {until_tick = game.tick + 600, surface = surface, force = force, box = box_of(f, platform),
     military = surface.find_entities_filtered{type = TURRET_TYPES, force = force},
     walls = surface.find_entities_filtered{type = {"wall", "gate"}, force = force},
+    -- bevorzugte Ziele der Rollen (config.ROLE_BEHAVIOR aim)
+    shields = surface.find_entities_filtered{name = shields.GEN_NAMES, force = force},
+    power = surface.find_entities_filtered{type = {"accumulator", "generator", "fusion-generator", "reactor",
+      "solar-panel"}, force = force},
+    barracks = surface.find_entities_filtered{type = "unit-spawner", force = force},
     -- Hubs sind kein Ziel – außer bei Hive-Schiffen: die sind erst besiegt, wenn ihr Hub fällt (User).
     hive = config.is_ai(force),  -- auch Zivilschiffe: besiegt, wenn ihr Hub fällt
     any = surface.count_entities_filtered{force = force, limit = 2} > (config.is_ai(force) and 0 or 1),
@@ -282,6 +290,7 @@ end
 -- Zähigkeit eines Hive-Hubs: Schaden am Hub wird dadurch geteilt (config.HUB_TOUGHNESS je Klasse).
 function combat.toughness(entry)
   if not entry then return 1 end
+  if entry.toughness then return entry.toughness end  -- eigene Zähigkeit (Wanderer)
   local def = config.SHIPS[entry.kind] or {}
   return config.HUB_TOUGHNESS[entry.station and "station" or (def.size_class or def.class or "")] or 1
 end
@@ -289,7 +298,9 @@ end
 local aimed
 
 -- Abstand der Zielungenauigkeit: Rayleigh-verteilt mit Streumaß `r` (meist nah, selten weit), gedeckelt bei 2,5 r.
+-- storage.nh_aim_mult: Faktor auf alle Ungenauigkeiten (Vorführung scripts/showcase.lua, sonst nil = 1).
 local function aim_error(r)
+  r = r * (storage.nh_aim_mult or 1)
   return math.min(2.5 * r, r * math.sqrt(-2 * math.log(1 - math.random() * 0.999999)))
 end
 
@@ -337,7 +348,7 @@ local function rail_shot(f, shooter, target, list, forced, ln, turret)
   local dx, dy = ex - sx, ey - sy
   local len = math.max(0.01, math.sqrt(dx * dx + dy * dy))
   local ux, uy = dx / len, dy / len
-  local seen = {}
+  local seen, hits = {}, {}
   local step = 8
   for s0 = 0, len, step do
     local s1 = math.min(len, s0 + step)
@@ -351,11 +362,19 @@ local function rail_shot(f, shooter, target, list, forced, ln, turret)
         local off = math.abs(ox * uy - oy * ux)
         if along >= -1 and along <= len + 1 and off <= 0.8 + (e.prototype.collision_box.right_bottom.x or 0) then
           seen[id] = true
-          -- Railgun durchschlägt Schilde (Waffen-Rollen, User 2026-12-03): kein absorb_at
-          shields.direct_damage(e, config.RAIL_DAMAGE, shooter.force, "physical")
+          hits[#hits + 1] = {e = e, along = along}
         end
       end
     end
+  end
+  -- in Flugrichtung: jedes Gebäude schwächt den Schuss (config.RAIL_FALLOFF, höchstens RAIL_MAX_HITS)
+  table.sort(hits, function(a, b) return a.along < b.along end)
+  local dmg = config.RAIL_DAMAGE
+  for i = 1, math.min(#hits, config.RAIL_MAX_HITS or #hits) do
+    local e = hits[i].e
+    -- Railgun durchschlägt Schilde (Waffen-Rollen, User 2026-12-03): kein absorb_at
+    if e.valid then shields.direct_damage(e, dmg, shooter.force, "physical") end
+    dmg = dmg * (config.RAIL_FALLOFF or 1)
   end
   surface.create_entity{name = "big-explosion", position = p}
 end
@@ -471,6 +490,25 @@ local TRACE = {
 
 -- Art eines Turms für Spur und Geschoss.
 local kind_cache = {}
+-- Aussehen der Streufeuer-Kugeln je Geschützfamilie (prototypes/ammo-shots.lua BULLET_STYLES, User 2026-12-09:
+-- „Bullets nicht unterscheidbar“): <geschoss>--<stil>, wenn es die Kopie gibt.
+local style_cache = {}
+local function bullet_style(projectile, turret)
+  local n = turret.name
+  local st = style_cache[n]
+  if not st then
+    if turret.type == "turret" then st = "faction"
+    elseif n:find("^nh%-hive") or turret.force.name == config.FORCE and n:find("^nh%-") then st = "hive"
+    elseif n:find("scatter") or n:find("shotgun") or n:find("flak") then st = "scatter"
+    elseif n:find("gatling") or n:find("minigun") or n:find("vulcan") then st = "gatling"
+    elseif n:find("heavy") or n:find("hmg") or n:find("hcannon") then st = "heavy"
+    else st = "std" end
+    style_cache[n] = st
+  end
+  local v = projectile .. "--" .. st
+  return prototypes.entity[v] and v or projectile
+end
+
 local function kind_of(turret)
   local name = turret.name
   local k = kind_cache[name]
@@ -500,7 +538,7 @@ local function kind_of(turret)
   return k
 end
 
-local BOLT = {laser = "nh-laser-bolt", plasma = "nh-plasma-bolt", tesla = "nh-tesla-bolt", pulse = "nh-pulse-bolt"}
+local BOLT = {laser = "nh-laser-bolt", plasma = "nh-plasma-bolt", tesla = "nh-tesla-orb", pulse = "nh-pulse-bolt"}
 
 -- Einzelgeschoss-Waffen (User: „10 Raketentürme = 10 Raketen“): je Turm und Salve genau ein Geschoss.
 local SINGLE = {rocket = true, ["cannon-shell"] = true, laser = true, plasma = true, tesla = true}
@@ -532,7 +570,10 @@ local function incoming(f, target, p, v)
   return {p.x + v.x * d - v.y * j, p.y + v.y * d + v.x * j}
 end
 
-local FX = {rocket = "nh-fx-rocket", ["cannon-shell"] = "nh-fx-cannon-projectile"}
+local FX = {rocket = "nh-fx-rocket", ["cannon-shell"] = "nh-fx-cannon-projectile",
+  -- Energie-Waffen fliegen als Blitz/Kugel statt eines Strichs (User 2026-12-09)
+  laser = "nh-fx-laser-bolt", plasma = "nh-fx-plasma-bolt", tesla = "nh-fx-tesla-orb", pulse = "nh-fx-pulse-bolt"}
+local FX_ONLY = {laser = true, plasma = true, tesla = true, pulse = true}  -- kein Mündungsstrich
 
 -- Schuss-Sound (prototypes/combat-sounds.lua): eigener des Geschützes, sonst der seiner Art
 local shot_sound = {}
@@ -554,9 +595,21 @@ local function trace(f, shooter, turret, kind)
   if not (t and turret.valid) then return end
   local surface = shooter.surface
   local tp = turret.position
-  play_shot(surface, turret, kind)
   -- Richtung = Schusslinie des Turms (scripts/lanes.lua)
   local v = turret_dir(f, shooter, turret)
+  -- Echtes Feuern (scripts/real-fire.lua): der Turm schießt selbst auf ein Scheinziel über dem Schiffsrand – dann
+  -- keine Ersatz-Effekte (Ton, Mündungsfeuer, Streifen, Grafik-Geschoss), nur das Licht der Gegner
+  local ex, ey = edge(f, shooter, tp.x, tp.y, config.START_DISTANCE, v)
+  if realfire.fire(turret, kind, v, {name = FX[kind], far = math.sqrt((ex - tp.x) ^ 2 + (ey - tp.y) ^ 2),
+    speed = FX_ONLY[kind] and config.LASER_SPEED or 0.8, trace = t}) then
+    if storage.nh_turn then storage.nh_turn[turret.unit_number] = nil end
+    if config.is_ai(shooter.force) then
+      rendering.draw_light{sprite = "utility/light_medium", target = tp, surface = surface, color = t.color,
+        scale = 1.2, intensity = 1, time_to_live = math.max(6, t.ttl)}
+    end
+    return
+  end
+  play_shot(surface, turret, kind)
   if t.muzzle then
     -- Mündungsfeuer zeigt zum Gegner (gerichtete Explosionen brauchen ein Ziel).
     surface.create_entity{name = t.muzzle, position = tp, target = {tp.x + v.x * 2, tp.y + v.y * 2}}
@@ -572,7 +625,7 @@ local function trace(f, shooter, turret, kind)
     rendering.draw_light{sprite = "utility/light_medium", target = tp, surface = surface, color = t.color,
       scale = 1.2, intensity = 1, time_to_live = math.max(6, t.ttl)}
   end
-  for _ = 1, t.lines or 1 do
+  for _ = 1, (FX_ONLY[kind] and prototypes.entity[FX[kind]]) and 0 or t.lines or 1 do
     local j = math.random(-10, 10) / 10
     local to = {tp.x + v.x * reach - v.y * j, tp.y + v.y * reach + v.x * j}
     rendering.draw_line{color = t.color, width = hostile and t.width * 1.5 or t.width, from = tp, to = to,
@@ -580,9 +633,16 @@ local function trace(f, shooter, turret, kind)
   end
   -- Raketen und Granaten fliegen sichtbar vom Turm weg Richtung Gegner (nur Grafik, kein Schaden).
   local fx = FX[kind]
+  if kind == "tesla" and prototypes.entity["nh-tesla-beam-start"] then
+    local tx, ty = edge(f, shooter, tp.x, tp.y, config.START_DISTANCE, v)
+    surface.create_entity{name = "nh-tesla-beam-start", position = tp, source = turret, source_position = tp,
+      target_position = {tx, ty}, duration = config.TESLA.duration, max_length = config.START_DISTANCE * 4}
+    fx = nil
+  end
   if fx and prototypes.entity[fx] then
     local tx, ty = edge(f, shooter, tp.x, tp.y, config.START_DISTANCE, v)
-    surface.create_entity{name = fx, position = tp, target = {tx, ty}, speed = 0.8, max_range = 200}
+    surface.create_entity{name = fx, position = tp, target = {tx, ty}, speed = FX_ONLY[kind] and (kind == "tesla"
+      and config.TESLA.speed or config.LASER_SPEED) or 0.8, max_range = 200}
   end
   if kind == "laser" or kind == "plasma" or kind == "tesla" then
     rendering.draw_light{sprite = "utility/light_small", target = tp, surface = surface, color = t.color,
@@ -612,6 +672,7 @@ local function standing(f, p)
 end
 
 local LAUNCH_SPREAD = 40
+local SPRAY_SAMPLES = 4  -- Gebäude-Suchen je Streufeuer-Turm und Salve (volley)
 
 -- Abschuss-Versatz eines Geschützes in der Salve: normal zufällig bis LAUNCH_SPREAD; mit Wechselfeuer (lanes.alternate,
 -- User 2026-12-05) feuern die Geschütze einer Art nacheinander über fast die ganze Nachladezeit (fester Platz je Turm).
@@ -630,7 +691,50 @@ local function launch_delay(shooter, turret, ln)
   return math.floor(((turret.unit_number or 0) * 0.6180339887) % 1 * every * 0.9)
 end
 
+-- Geschütze drehen sich sichtbar zur Schussrichtung (User 2026-12-10: „sehr statisch“ – im Skript-Kampf zielte
+-- die Engine nie, die Türme standen still). Beim Einplanen eines Schusses bekommt der Turm ein Ziel (Richtung seiner
+-- Schusslinie + etwas Streuung je Salve), combat.on_tick dreht ihn mit TURN_STEP je Tick dorthin.
+local TURN_STEP, TURN_JITTER = 0.012, 0.035
+local function start_turn(f, shooter, turret)
+  if not (turret.valid and turret.unit_number) then return end
+  local v = turret_dir(f, shooter, turret)
+  local goal = (math.atan2(v.x, -v.y) / (2 * math.pi) + (math.random() * 2 - 1) * TURN_JITTER) % 1
+  storage.nh_turn = storage.nh_turn or {}
+  -- Artillerie dreht über relative_turret_orientation (orientation ist dort nicht schreibbar)
+  storage.nh_turn[turret.unit_number] = {e = turret, goal = goal, art = turret.type == "artillery-turret" or nil}
+end
+
+local function turn_tick()
+  local list = storage.nh_turn
+  if not list then return end
+  for k, r in pairs(list) do
+    local e = r.e
+    if not e.valid then
+      list[k] = nil
+    else
+      local key = r.art and "relative_turret_orientation" or "orientation"
+      local ok, cur = pcall(function() return e[key] end)
+      if not ok or not cur then
+        list[k] = nil
+      else
+        local d = (r.goal - cur + 0.5) % 1 - 0.5
+        if math.abs(d) <= TURN_STEP then
+          pcall(function() e[key] = r.goal end)
+          list[k] = nil
+        else
+          pcall(function() e[key] = (cur + (d > 0 and TURN_STEP or -TURN_STEP)) % 1 end)
+        end
+      end
+    end
+  end
+  if next(list) == nil then storage.nh_turn = nil end
+end
+
 local function later(delay, spec)
+  if (spec.trace or spec.rail) and spec.turret then
+    local f = fights()[spec.fight]
+    if f and spec.shooter and spec.shooter.valid then start_turn(f, spec.shooter, spec.turret) end
+  end
   storage.nh_launch = storage.nh_launch or {}
   local t = game.tick + math.max(1, delay)
   local list = storage.nh_launch[t]
@@ -739,13 +843,47 @@ local function tesla_chain(f, shooter, target, victim, miss, v_in)
   if not to then return end
   local from = incoming(f, target, to, v_in)  -- aus Richtung der Schusslinie (sonst Standardseite)
   local hit = not miss and victim and victim.valid
+  -- Schildblase auf dem Weg fängt den Strahl am Rand (zahlt den Schaden wie ein Geschoss)
+  local edge = shields.intercept(surface, shooter.force, from, {x = to.x, y = to.y}, "nh-tesla-orb", 1, 10)
+  if edge then
+    surface.create_entity{name = "nh-tesla-beam-start", position = from, source_position = from,
+      target_position = edge, duration = cfg.duration, max_length = config.START_DISTANCE * 3}
+    return
+  end
   surface.create_entity{name = "nh-tesla-beam-start", position = from, source_position = from,
     target = hit and victim or nil, target_position = not hit and to or nil, duration = cfg.duration,
-    max_length = config.START_DISTANCE * 2}
+    max_length = config.START_DISTANCE * 3}
   if not hit then return end
+  combat.tesla_bounce(victim, shooter.force, cfg.damage)
+end
+
+-- Tesla-Kugel hat ein Gebäude getroffen (prototypes/projectiles.lua nh-tesla-orb, control.lua): Kette von dort.
+function combat.on_trigger(event)
+  if event.effect_id ~= "nh-tesla-hit" then return end
+  local e = event.target_entity
+  if not (e and e.valid and e.surface.platform) then return end
+  local p, force = e.surface.platform, nil
+  for _, f in pairs(fights()) do
+    if f.a.valid and f.b.valid then
+      if f.a == p then force = f.b.force break end
+      if f.b == p then force = f.a.force break end
+    end
+  end
+  if force then
+    count("tesla-orb-hit")
+    combat.tesla_bounce(e, force, 0)
+  end
+end
+
+-- Kette ab `victim` (Tesla-Kugel getroffen: Skript-Effekt "nh-tesla-hit", Schaden des ersten Treffers macht dann das
+-- Geschoss selbst → first_damage 0): springt auf bis zu TESLA.bounces Gebäude in TESLA.jump Feldern, lähmt alle.
+function combat.tesla_bounce(victim, force, first_damage)
+  local cfg = config.TESLA
+  local surface = victim.surface
   local seen = {[victim.unit_number or 0] = true}
   local last = {x = victim.position.x, y = victim.position.y}
-  local chain = {{victim, cfg.damage}}
+  local chain = {{victim, first_damage}}
+  local target = {force = victim.force}
   for i = 1, cfg.bounces do
     local best, bd
     for _, e in pairs(surface.find_entities_filtered{position = last, radius = cfg.jump, force = target.force}) do
@@ -767,7 +905,7 @@ local function tesla_chain(f, shooter, target, victim, miss, v_in)
     local e = c[1]
     if e.valid then
       stun(e, cfg.stun)
-      shields.direct_damage(e, shields.absorb_at(e, c[2], "electric"), shooter.force, "electric")
+      if c[2] > 0 then shields.direct_damage(e, shields.absorb_at(e, c[2], "electric"), force, "electric") end
     end
   end
 end
@@ -924,7 +1062,12 @@ local function artillery_volley(f, shooter, target, list, decided, guns)
 end
 
 -- Jeden Tick (control.lua on_tick): fällige Spuren und Geschosse erzeugen.
+local volley_tick  -- unten nach volley gesetzt (verteilte Salven)
+
 function combat.on_tick(event)
+  turn_tick()
+  realfire.tick()
+  volley_tick(event.tick)
   local q = storage.nh_launch
   if not q then return end
   local list = q[event.tick]
@@ -1020,18 +1163,37 @@ end
 -- Auto-Feuer des Spielers bekommen je Geschützart ohne eigene Linie eine KI-Linie. Gatling/Schrot lieber Breitseite.
 local AI_TYPES = {"ammo-turret", "turret", "electric-turret", "artillery-turret", "fluid-turret"}
 local SPRAY_KIND = {bullet = true, ["shotgun-shell"] = true, flame = true}
+-- Verhalten der Rolle (config.ROLE_BEHAVIOR) eines Hive-Schiffs; Verband: Flaggschiff.
+local function role_behavior(p)
+  local e = ships.get(p)
+  local def = e and config.SHIPS[e.kind]
+  return def and def.role and config.ROLE_BEHAVIOR[def.role] or nil
+end
+combat.role_behavior = role_behavior
+
 local function ai_lanes(f, shooter, target, list, guns)
   if not lanes.enabled() then return end
   local hive = config.is_ai(shooter.force)
-  local want, seen = {}, {}
+  local beh = hive and role_behavior(shooter) or nil
+  local want, seen, aims, tactics = {}, {}, {}, false
   if hive or combat.auto_unlocked(shooter.force) then
     for _, t in pairs(guns) do
       local n = t.name
       if not seen[n] then
         seen[n] = true
         local g = combat.group(shooter, n)
-        if hive or (g.auto ~= false and g.auto_lanes ~= false and not lanes.has_manual(shooter, target, n)) then
-          want[n] = SPRAY_KIND[kind_of(t)] and "broadside" or "focus"
+        local base = SPRAY_KIND[kind_of(t)] and "broadside" or "focus"
+        if hive then
+          want[n] = base
+        elseif g.auto ~= false and not lanes.has_manual(shooter, target, n) then
+          -- Auto-Feuer des Spielers nach Einstellung (scripts/auto-fire.lua): Feuerart und Ziel je Kampflinie
+          local s = autofire.setting(shooter, n)
+          if s.mode ~= "off" then
+            if s.mode == "auto" then want[n] = base
+            elseif s.mode == "mixed" then want[n] = base tactics = true
+            else want[n] = s.mode .. "!" end
+            aims[n] = s.aim
+          end
         end
       end
     end
@@ -1050,7 +1212,24 @@ local function ai_lanes(f, shooter, target, list, guns)
     boxer = function() return b end
   end
   lanes.ai_refresh(shooter, target, boxer, want, hive and target.force.name or shooter.force.name, hive,
-    function()
+    function(name)
+      -- Rolle (Hive) bzw. Ziel-Vorrang des Auto-Feuers: bevorzugte Ziele (Schildgeneratoren, Stromanlagen, Hub …)
+      local want_aim = beh and beh.aim or (name and aims[name] ~= "any" and aims[name]) or nil
+      local share = beh and (beh.aim_share or 0.6) or config.AUTO_FIRE.aim_share
+      if want_aim and math.random() < share then
+        if want_aim == "hub" then
+          if target.hub and target.hub.valid then return target.hub end
+        else
+          local pool = want_aim == "turrets" and list.military or list[want_aim]
+          if want_aim == "shields" and pool and #pool == 0 then pool = list.walls end
+          if pool and #pool > 0 then
+            for _ = 1, 6 do
+              local e = pool[math.random(#pool)]
+              if e.valid then return e end
+            end
+          end
+        end
+      end
       local m = list.military
       if #m > 0 and math.random() < 0.7 then
         for _ = 1, 6 do
@@ -1067,7 +1246,7 @@ local function ai_lanes(f, shooter, target, list, guns)
         if #hubs > 0 then return hubs[math.random(#hubs)] end
       end
       return target.hub and target.hub.valid and target.hub or nil
-    end, alive)
+    end, alive, beh and beh.tactics, tactics)
 end
 
 -- Schwere Hive-Schüsse ankündigen (config.HEAVY_WARN): HEAVY_WARN s bevor die Art wieder feuert, blinkt ihre Linie
@@ -1211,6 +1390,7 @@ local function volley(f, shooter, target)
       local sweep_span = 0
       local fk = key(f.a, f.b)
       if count > 0 then later(delay, {trace = true, fight = fk, shooter = shooter, turret = turret, kind = kind_of(turret)}) end
+      local lane_samples = {}
       for j = 1, count do
         local sd = sweep_span > 0 and math.floor((j - 1) / count * sweep_span) or 0
         -- Moerser zielen auf eine Mauer (wenn es welche gibt). Markierte Ziele (Zielwerkzeug): Raketen/Kanonen
@@ -1220,9 +1400,17 @@ local function volley(f, shooter, target)
         if victim then
           -- angeklicktes Ziel
         elseif ln then
-          -- Schusslinie: was auf der Linie liegt, sonst der Punkt (trifft, was dort zufällig steht)
-          victim, lane_pt = on_line(target, ln, turret, game.tick + delay + sd,
-            sweep and sweep_frac(turret) or nil)
+          -- Schusslinie: was auf der Linie liegt, sonst der Punkt (trifft, was dort zufällig steht). Streufeuer sucht
+          -- höhstens SPRAY_SAMPLES Stellen je Turm und verteilt die Kugeln darauf (Streuung kommt ohnehin dazu) –
+          -- vorher eine Gebäude-Suche je Kugel, Stottern bei großen Verbänden (User 2026-12-10).
+          if shot.spray and #lane_samples >= SPRAY_SAMPLES then
+            local smp = lane_samples[math.random(#lane_samples)]
+            victim, lane_pt = smp[1], smp[2]
+          else
+            victim, lane_pt = on_line(target, ln, turret, game.tick + delay + sd,
+              sweep and sweep_frac(turret) or nil)
+            if shot.spray then lane_samples[#lane_samples + 1] = {victim, lane_pt} end
+          end
         elseif shot.mortar then
           victim = #list.walls > 0 and list.walls[math.random(1, #list.walls)] or random_target(list)
         elseif not shot.spray or math.random() < config.AIM_SPRAY then
@@ -1234,7 +1422,7 @@ local function volley(f, shooter, target)
           if not (victim and victim.valid) then victim = nil end
           if shot.mortar then
             -- Granate im Bogen ueber Mauern hinweg, ungenau.
-            local s = config.MORTAR_SPREAD
+            local s = config.MORTAR_SPREAD * (storage.nh_aim_mult or 1)
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
             local sx, sy = edge(f, target, tx, ty, config.START_DISTANCE, v_in)
             target.surface.create_entity{name = is_hive and "nh-mortar-shell-hive" or "nh-mortar-shell",
@@ -1242,7 +1430,7 @@ local function volley(f, shooter, target)
           elseif shot.spray then
             -- Spray and pray: waagerecht aus der Richtung des Feindschiffs auf einen Punkt mit Streuung,
             -- zeitversetzt; trifft das erste Gebaeude im Weg (Mauern!) oder fliegt ins Leere.
-            local s = config.SPREAD
+            local s = config.SPREAD * (storage.nh_aim_mult or 1)
             local tx, ty = p.x + (math.random() * 2 - 1) * s, p.y + (math.random() * 2 - 1) * s
             local start = config.START_DISTANCE + math.random() * config.STAGGER
             local sx, sy = edge(f, target, tx + math.random(-2, 2), ty + math.random(-2, 2), start + 1, v_in)
@@ -1255,7 +1443,7 @@ local function volley(f, shooter, target)
               sx, sy = from[1], from[2]
               shield_at = {tx, ty}
             end
-            later(delay + sd + math.random(0, 6), {surface = target.surface, name = shot.projectile, force = shooter.force,
+            later(delay + sd + math.random(0, 6), {surface = target.surface, name = bullet_style(shot.projectile, turret), force = shooter.force,
               position = {sx, sy}, pos = pos, shield_at = shield_at, direction_only = true,
               speed = config.SHOT_SPEED, max_range = dist})
           else
@@ -1417,7 +1605,9 @@ may_fire = function(platform, decided, name, every, surface)
     if rage < 1 then every = math.max(config.FIRE_TICKS, math.floor(every * rage / config.FIRE_TICKS + 0.5) * config.FIRE_TICKS) end
   end
   g.every = every
-  local auto = hive or (g.auto ~= false and combat.auto_unlocked(platform.force))
+  -- Auto-Feuer „Aus“ (scripts/auto-fire.lua) wie Rechtsklick: nur noch per Klick, außer eine gezogene Linie liegt an
+  local auto = hive or (g.auto ~= false and combat.auto_unlocked(platform.force)
+    and (autofire.setting(platform, name).mode ~= "off" or lanes.has_any_manual(platform, name)))
   d = (game.tick >= g.ready_at and (g.queued or auto)) and true or false
   if d then
     -- Angeklicktes Ziel gilt für diese eine Salve
@@ -1481,7 +1671,7 @@ laser_volley = function(f, shooter, target, list, decided, guns)
           -- Laser ist am genauesten (Präzision, LASER_HIT_CHANCE), die anderen Energiewaffen streuen mehr
           -- (nichts auf der Linie getroffen: Schuss auf den Punkt, wie ein Fehlschuss)
           local miss = (not victim and lane_pt) or miss_point(p, kind == "laser" and config.LASER_HIT_CHANCE or nil)
-          if not miss and kind ~= "beam" and kind ~= "tesla" then
+          if not miss and kind ~= "beam" then
             local q, still = wobble(p, victim, kind == "laser" and config.AIM_WOBBLE_LASER or nil)
             if ln then p = q elseif not still then miss = q end
           end
@@ -1496,14 +1686,16 @@ laser_volley = function(f, shooter, target, list, decided, guns)
               from = incoming(f, target, aim_at, v_in)})
             goto next_bolt
           end
+          -- Tesla (User 2026-12-10: „nicht so spektakulär, längerer Strahl des Original-Effekts, der durchs All
+          -- fliegt“): immer der echte Blitzstrahl statt der Kugel – vom Turm ins All (play_fx) und vom Rand ins Ziel.
           if kind == "tesla" and prototypes.entity["nh-tesla-beam-start"] then
-            later(delay, {tesla = true, fight = key(f.a, f.b), shooter = shooter, target = target, victim = victim,
-              miss = miss, v_in = v_in})
+            later(delay + config.TESLA.travel, {tesla = true, fight = key(f.a, f.b), shooter = shooter, target = target,
+              victim = victim, miss = miss or (not victim and aim_at) or nil, v_in = v_in})
             goto next_bolt
           end
           local bolt = {surface = target.surface, name = BOLT[kind] or "nh-laser-bolt", force = shooter.force,
             position = incoming(f, target, aim_at, v_in), entity = not miss and victim or nil, pos = {aim_at.x, aim_at.y},
-            speed = config.LASER_SPEED, max_range = config.START_DISTANCE * 3}
+            speed = kind == "tesla" and config.TESLA.speed or config.LASER_SPEED, max_range = config.START_DISTANCE * 3}
           if (ln or miss) and not (ln and ln.mode == "zone") then
             -- Schusslinie oder daneben: trifft das erste Gebäude im Weg, sonst weiter bis aus dem Bild
             bolt.position, bolt.max_range, bolt.pos = lane_shot(f, target, aim_at, v_in)
@@ -1802,10 +1994,12 @@ local function board(f, victim, def)
       if drone then attack(drone, victim.hub) end
     end
   end
-  -- Soldaten per Enterkapsel (Rand des Schiffs, Late Game überall)
-  local names = {}
-  for _ = 1, def.soldiers or 0 do names[#names + 1] = "nh-soldier" end
+  -- Soldaten per Enterkapsel (Rand des Schiffs, Late Game überall); je stehende Kaserne an Bord des Angreifers
+  -- config.BOARDING_PER_BARRACKS mehr (User 2026-12-10: Kasernen zerstören senkt das Entern)
   local from = f.a == victim and f.b or f.a
+  local barracks = from.valid and from.surface.count_entities_filtered{name = "nh-barracks", force = hive} or 0
+  local names = {}
+  for _ = 1, (def.soldiers or 0) + barracks * config.BOARDING_PER_BARRACKS do names[#names + 1] = "nh-soldier" end
   enemy_pods(f, from, victim, names, hive)
 end
 
@@ -1903,7 +2097,20 @@ end
 
 -- Schutz eines KI-Hubs durch die Schilde seines Schiffs (0..1, scripts/shields.lua hub_cover; dazu aktive und
 -- Höchstzahl). Verband/Station: nur die Generatoren des Schiffs bzw. der Kapsel, zu der der Hub gehört.
+local raw_hub_cover
+-- je Hub einmal je Tick (läuft bei jedem Treffer am Hub)
+local hc_tick, hc = -1, {}
 function combat.hub_cover(platform, hub)
+  if hc_tick ~= game.tick then hc_tick, hc = game.tick, {} end
+  local id = hub.unit_number
+  local c = hc[id]
+  if not c then
+    c = {raw_hub_cover(platform, hub)}
+    hc[id] = c
+  end
+  return c[1], c[2], c[3]
+end
+raw_hub_cover = function(platform, hub)
   local entry = ships.get(platform)
   for _, m in pairs(entry and entry.fleet and entry.fleet.members or {}) do
     -- Kern einer Station: alle Generatoren (Kern-Radius ist klein, die Schilde sitzen in den Armen)
@@ -2096,21 +2303,65 @@ local function engage_all()
   end
 end
 
+-- Verteilte Salven (combat.tick plant, on_tick feuert): storage.nh_vq[tick] = {{k, side}, …}
+local function queue_volley(k, side, delay)
+  storage.nh_vq = storage.nh_vq or {}
+  local t = game.tick + math.max(0, delay)
+  if delay <= 0 then
+    local f = fights()[k]
+    if f and f.a.valid and f.b.valid then
+      if side == "a" then prof.timed("c:volley", volley, f, f.a, f.b) else prof.timed("c:volley", volley, f, f.b, f.a) end
+    end
+    return
+  end
+  local list = storage.nh_vq[t] or {}
+  list[#list + 1] = {k = k, side = side}
+  storage.nh_vq[t] = list
+end
+
+volley_tick = function(tick)
+  local q = storage.nh_vq
+  local list = q and q[tick]
+  if not list then return end
+  q[tick] = nil
+  for _, v in pairs(list) do
+    local f = fights()[v.k]
+    if f and f.a.valid and f.b.valid and f.a.hub and f.b.hub then
+      if v.side == "a" then prof.timed("c:volley", volley, f, f.a, f.b) else prof.timed("c:volley", volley, f, f.b, f.a) end
+    end
+  end
+  if next(q) == nil then storage.nh_vq = nil end
+end
+
 function combat.tick()
   -- Angreifer greifen jedes feindliche Spielerschiff am selben Ort an.
+  prof.timed("c:pursuit", pursuit.tick)
   prof.timed("c:engage", engage_all)
 
-  -- Schilde aller Schiffe laden (immer, damit sie bereit sind), Kreise im Gefecht zeigen.
+  -- Schilde aller Schiffe laden (immer, damit sie bereit sind), Kreise im Gefecht zeigen. Im Kampf ist das Nachladen
+  -- der Spieler-Akkus begrenzt (shields.charge in_fight, config.SHIELD_FIGHT_CHARGE).
+  local fighting = {}
+  for _, f in pairs(fights()) do
+    if f.a.valid then fighting[f.a.index] = true end
+    if f.b.valid then fighting[f.b.index] = true end
+  end
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
-      for _, p in pairs(force.platforms) do prof.timed("c:charge", shields.charge, p) end
+      for _, p in pairs(force.platforms) do
+        prof.timed("c:charge", shields.charge, p, fighting[p.index])
+        if not fighting[p.index] then prof.timed("c:shield-bars", shields.bars, p) end
+      end
     end
   end
   for _, f in pairs(fights()) do
     for _, p in pairs{f.a, f.b} do
       if p.valid then
         -- Hive-Schilde laden nur im Kampf (eigener Takt, ohne Akkus), die Spieler-Schilde oben immer.
-        if config.is_ai(p.force) then prof.timed("c:charge-ai", shields.charge, p) end
+        if config.is_ai(p.force) then
+          local beh = role_behavior(p)
+          prof.timed("c:charge-ai", shields.charge, p, true, beh and beh.shield_charge)
+          prof.timed("c:zerg-heal", factions.zerg_heal, p)
+        end
         prof.timed("c:shield-draw", shields.draw, p)
       end
     end
@@ -2123,10 +2374,17 @@ function combat.tick()
       end_fight(k, f, nil)
     elseif location(a) ~= f.location or location(b) ~= f.location then
       end_fight(k, f, "nomad-hive.fight-left")
+      -- Verfolgung (scripts/pursuit.lua): die geflohene Seite bekommt evtl. den Angreifer hinterher
+      if location(a) == f.location then pursuit.on_left(a, b, f.location)
+      elseif location(b) == f.location then pursuit.on_left(b, a, f.location) end
     elseif game.tick >= f.starts_at then
       if not f.announced then announce(f) end
-      prof.timed("c:volley", volley, f, a, b)
-      prof.timed("c:volley", volley, f, b, a)
+      -- Salven verteilt (Stottern in großen Kämpfen, User 2026-12-10): beide Seiten im selben Tick kosteten bei
+      -- Dreadnought-Verbänden ~8 ms. Seite a feuert mit eigenem Versatz je Kampf, Seite b eine halbe Sekunde später.
+      f.vofs = f.vofs or math.random(1, math.floor(config.FIRE_TICKS / 2) - 1)  -- nie im Tick von combat.tick
+      local off = f.vofs
+      queue_volley(k, "a", off)
+      queue_volley(k, "b", off + math.floor(config.FIRE_TICKS / 2))
 
       for _, pair in pairs{{a, b}, {b, a}} do
         local hive_side, other = pair[1], pair[2]
@@ -2171,6 +2429,7 @@ function combat.tick()
               end
             end
             if player_won then lootfly.send(other.hub, loot, nil, f.side and f.side[other.index]) end
+            if player_won and entry.wanderer then (storage.nh_wanderer or {}).killed = true end
             -- Wrack nur, wenn noch mehr als WRECK.min_standing der Gebäude stehen (User 2026-12-05)
             local intact = standing(f, hive_side)
             end_fight(k, f, entry.trader and "nomad-hive.trader-fight-won"

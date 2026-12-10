@@ -100,7 +100,8 @@ function ships.faction_opts(def)
 end
 
 -- Aufbau auf eine Flaeche setzen (Hive-Plattform oder Boden einer Hive-Basis), verschoben um `offset`.
--- `opts` (optional): force (sonst die Hive), level (ERM-Stufe der Fraktions-Gebäude), tier (Qualitätswurf 0–8).
+-- `opts` (optional): force (sonst die Hive), level (ERM-Stufe der Fraktions-Gebäude), tier (Qualitätswurf 0–8),
+-- quality (alle Gebäude in dieser Qualität).
 function ships.build(surface, def, offset, opts)
   config.unpack(def)
   opts = opts or {}
@@ -156,7 +157,8 @@ function ships.build(surface, def, offset, opts)
           parts[#parts + 1] = {name = name, position = {(p.u or 0) + ox, (p.v or 0) + oy}, direction = p.direction,
             -- „or nil“: ship_tier ist bei Nicht-Hive-Schiffen false → quality = false ließ create_entity scheitern
             -- (Zivilschiffe, Wanderer, Kopfgeldjäger, Mauern/Masten der Fraktions-Schiffe waren nackt)
-            quality = p.quality or erm_quality(name, opts.tier) or (ship_tier and config.hive_ship_quality(ship_tier)) or nil,
+            quality = p.quality or opts.quality or erm_quality(name, opts.tier)
+              or (ship_tier and config.hive_ship_quality(ship_tier)) or nil,
             mod = p.mod and name == p.name}
         end
       end
@@ -266,6 +268,7 @@ function ships.spawn(kind, location, target_force, opts)
   platform.paused = true
   local bopts = ships.faction_opts(def)
   if opts.force then bopts = bopts or {} bopts.force = opts.force end
+  if opts.quality then bopts = bopts or {} bopts.quality = opts.quality end  -- alle Gebäude in dieser Qualität (Wanderer)
   ships.build(platform.surface, def, nil, bopts)
   ships.data()[platform.index] = {
     platform = platform, kind = kind, attacker = (def.attacker or opts.station) and not opts.invader, station = opts.station, loot = opts.loot,

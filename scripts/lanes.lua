@@ -507,9 +507,22 @@ local function tactic_store()
   return storage.nh_atactic
 end
 
-local function new_tactic(kind, aim)
+-- Taktik nach Gewichten (Rolle des Schiffs, config.ROLE_BEHAVIOR), sonst gleich verteilt.
+local function pick_tactic(weights)
+  if not weights then return TACTICS[math.random(#TACTICS)] end
+  local sum = 0
+  for _, w in pairs(weights) do sum = sum + w end
+  local r = math.random() * sum
+  for _, k in ipairs(TACTICS) do
+    r = r - (weights[k] or 0)
+    if r <= 0 and weights[k] then return k end
+  end
+  return TACTICS[1]
+end
+
+local function new_tactic(kind, aim, weights)
   local side = math.random() < 0.5 and -1 or 1
-  return {kind = kind or TACTICS[math.random(#TACTICS)], until_tick = game.tick + math.random(60, 120) * 60,
+  return {kind = kind or pick_tactic(weights), until_tick = game.tick + math.random(40, 80) * 60,
     base = side * (0.6 + math.random() * (SIDE_MAX - 0.6)), aim_ent = aim(), flip = 0}
 end
 
@@ -535,9 +548,17 @@ end
 
 -- Neue KI-Linie für die Art `name` von `own` gegen `enemy`. aim() = Ziel-Gebäude (oder nil), boxer(p) = Rahmen des
 -- Schiffs um den Punkt p und dessen Index im Verband (Einzelschiff: immer der ganze Rahmen, Index nil).
+-- Auto-Feuer des Spielers (scripts/auto-fire.lua): `prefer` mit "!" = fest gewählte Feuerart (focus/broadside/sweep/
+-- zone), sonst Vorliebe; Schwenk und Sperrfeuer werden wie Breitseite bzw. als Rechteck um das Ziel gezogen.
 local function make_ai(own, enemy, boxer, name, prefer, show, hostile, aim, tactic)
-  local mode, angle = shape(tactic, prefer)
-  local target = aim()
+  local fixed = prefer and prefer:sub(-1) == "!" and prefer:sub(1, -2) or nil
+  local mode, angle
+  if fixed then
+    mode, angle = fixed, lanes.clamp((math.random() * 2 - 1) * SIDE_MAX)
+  else
+    mode, angle = shape(tactic, prefer)
+  end
+  local target = aim(name)
   if tactic and tactic.kind == "focus" then
     -- Kreuzfeuer auf EIN Ziel; ist es gefallen, wird das neue Ziel das gemeinsame
     if not (tactic.aim_ent and tactic.aim_ent.valid) then tactic.aim_ent = target end
@@ -549,7 +570,13 @@ local function make_ai(own, enemy, boxer, name, prefer, show, hostile, aim, tact
   local cx, cy = (box.left + box.right) / 2, (box.top + box.bottom) / 2
   local hx, hy = (box.right - box.left) / 2, (box.bottom - box.top) / 2
   local from, to
-  if mode == "broadside" then
+  if mode == "zone" then
+    -- Sperrfeuer: Rechteck um das Ziel (bzw. die Mitte des Schiffs)
+    local p = tp or {x = cx, y = cy}
+    local w, h = 4 + math.random() * 4, 4 + math.random() * 4
+    from = {x = p.x - w, y = p.y - h}
+    to = {x = p.x + w, y = p.y + h}
+  elseif mode == "broadside" or mode == "sweep" then
     -- quer zur Herkunft, irgendwo in der Tiefe des Schiffs; Herkunft = links der Zeichenrichtung (origin_of)
     local d = {x = -o.y, y = o.x}
     local half = (hx * math.abs(d.x) + hy * math.abs(d.y)) * 0.75
@@ -566,8 +593,8 @@ local function make_ai(own, enemy, boxer, name, prefer, show, hostile, aim, tact
   end
   local l = {force = own.force.name, show = show, hostile = hostile or nil, own = own.index, enemy = enemy.index,
     surface = enemy.surface.index, from = from, to = to, origin = o, mode = mode, name = name, auto = true,
-    turrets = {}, until_tick = game.tick + math.random(25, 45) * 60,
-    aim_ent = mode ~= "broadside" and target or nil, mi = mi}
+    turrets = {}, until_tick = game.tick + math.random(15, 30) * 60,  -- öfter neu (User 2026-12-10: „sehr statisch“)
+    aim_ent = mode == "focus" and target or nil, mi = mi}
   local list = {}
   for _, t in pairs(own.surface.find_entities_filtered{name = name, force = own.force}) do
     if t.unit_number then
@@ -592,7 +619,20 @@ local function stale(l, alive)
   return l.mi ~= nil and alive ~= nil and not alive(l.mi)
 end
 
-function lanes.ai_refresh(own, enemy, box, want, show, hostile, aim, alive)
+-- Alle KI-Linien eines eigenen Schiffs verwerfen (Auto-Feuer-Einstellung geändert → sofort neu ziehen).
+function lanes.ai_reset(own_index)
+  local store = ai_store()
+  local prefix = own_index .. ">"
+  for k, set in pairs(store) do
+    if k:sub(1, #prefix) == prefix then
+      for name in pairs(set) do ai_drop(set, name) end
+      store[k] = nil
+      tactic_store()[k] = nil
+    end
+  end
+end
+
+function lanes.ai_refresh(own, enemy, box, want, show, hostile, aim, alive, weights, tactics)
   local boxer = box
   if type(box) == "table" then boxer = function() return box end end
   local store = ai_store()
@@ -600,17 +640,21 @@ function lanes.ai_refresh(own, enemy, box, want, show, hostile, aim, alive)
   local set = store[k] or {}
   store[k] = set
   local tactic
-  if hostile then
+  if hostile or tactics then
     local ts = tactic_store()
     tactic = ts[k]
     if not tactic or game.tick >= tactic.until_tick then
-      tactic = new_tactic(storage.nh_force_tactic, aim)
+      tactic = new_tactic(storage.nh_force_tactic, aim, weights)
       ts[k] = tactic
       for name in pairs(set) do ai_drop(set, name) end
     end
   end
   for name, l in pairs(set) do
-    if not want[name] or game.tick >= l.until_tick or stale(l, alive) then ai_drop(set, name) end
+    -- Feuerart geändert (Auto-Feuer-Fenster) zählt wie abgelaufen
+    local fixed = want[name] and want[name]:sub(-1) == "!" and want[name]:sub(1, -2)
+    if not want[name] or game.tick >= l.until_tick or stale(l, alive) or (fixed and l.mode ~= fixed) then
+      ai_drop(set, name)
+    end
   end
   for name, prefer in pairs(want) do
     if not set[name] then set[name] = make_ai(own, enemy, boxer, name, prefer, show, hostile, aim, tactic) end
@@ -630,6 +674,14 @@ function lanes.has_manual(own, enemy, name)
     if l.own == own.index and l.enemy == enemy.index and (l.name == name or (l.kinds and l.kinds[name])) then
       return true
     end
+  end
+  return false
+end
+
+-- Hat `own` für die Art `name` eine gezogene Linie (gegen irgendeinen Gegner)? (Auto-Feuer „Aus“ feuert dann trotzdem)
+function lanes.has_any_manual(own, name)
+  for _, l in pairs(storage.nh_plines or {}) do
+    if l.own == own.index and (l.name == name or (l.kinds and l.kinds[name])) then return true end
   end
   return false
 end

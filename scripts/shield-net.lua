@@ -328,6 +328,7 @@ local function update(player, f, platform, gens, bats)
   local peak = math.max(st.charge, use, 1)
   top.charge.value = ratio(st.charge, peak)
   top.charge.caption = "+" .. mw(st.charge)
+  if st.fight_cap then top.charge.tooltip = {"nomad-hive.net-charge-cap", mw(st.fight_cap), mw(st.fight_max)} end
   top.use.value = ratio(use, peak)
   top.use.caption = "−" .. mw(use)
 
@@ -336,6 +337,8 @@ local function update(player, f, platform, gens, bats)
   local status = inner.status_row.status
   if st.failed > 0 then
     status.caption, status.style.font_color = {"nomad-hive.net-status-down", st.failed, shields.down_time(player.force)}, C_DOWN
+  elseif st.eff and st.eff < 1 then
+    status.caption, status.style.font_color = {"nomad-hive.net-status-supply", math.floor(st.eff * 100), st.supply, st.need}, C_WARN
   elseif net_w < -1000 and st.battery > 0 then
     status.caption, status.style.font_color = {"nomad-hive.gui-shield-empty-in", tostring(math.ceil(st.battery / -net_w))}, C_DOWN
   elseif st.charge < 1000 and missing > 1e5 then
