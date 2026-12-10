@@ -12,6 +12,26 @@ require("prototypes.ammo-shots")
 require("prototypes.combat-sounds")  -- Schuss-Sounds im Schiffskampf
 require("prototypes.faction-gates")  -- Tore der Fraktions-Basen (nur mit ERM)
 
+-- ERM Terran: Todes-Auslöser der Asteroiden ("emtrn-asae", 20 %: bis zu 6 Einheiten im Umkreis nehmen halbe
+-- Asteroiden-Lebenskraft) entfernen (User 2026-12-10). Auf Plattformen stehen bei uns Enterer/Brut/Besatzung; der
+-- Handler prüft unit.valid nicht und stürzte im Flottenkampf ab (custom_attacks.lua:175).
+if mods["erm_terran"] then
+  local function is_erm(e) return type(e) == "table" and e.type == "script" and e.effect_id == "emtrn-asae" end
+  for _, asteroid in pairs(data.raw.asteroid or {}) do
+    local d = asteroid.dying_trigger_effect
+    if is_erm(d) then
+      asteroid.dying_trigger_effect = nil
+    elseif type(d) == "table" and d.type ~= nil then
+      -- ERM hat per table.insert in einen Einzel-Effekt geschrieben → Zahlen-Einträge wieder heraus
+      for i = #d, 1, -1 do if is_erm(d[i]) then table.remove(d, i) end end
+    elseif type(d) == "table" and d.type == nil then
+      local kept = {}
+      for _, e in pairs(d) do if not is_erm(e) then kept[#kept + 1] = e end end
+      asteroid.dying_trigger_effect = next(kept) and kept or nil
+    end
+  end
+end
+
 -- Hive-Wissenschaft (prototypes/hive-science.lua) in jedes Labor, das Weltraum-Wissenschaft annimmt (auch Mod-Labore).
 for _, lab in pairs(data.raw.lab or {}) do
   local inputs = lab.inputs or {}
