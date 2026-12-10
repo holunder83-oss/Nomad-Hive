@@ -1100,7 +1100,8 @@ local function warn_heavy(f, shooter, target, turret, ln, decided)
     time_to_live = ttl, blink_interval = 10}
   local at = {ln.from.x + o.x * 3, ln.from.y + o.y * 3}
   rendering.draw_text{text = {"", "[img=utility/warning_icon] ", turret.localised_name}, target = at,
-    surface = surface, forces = forces, color = red, scale = 1.8, alignment = "center", time_to_live = ttl}
+    surface = surface, forces = forces, color = red, scale = 1.8, alignment = "center", time_to_live = ttl,
+    use_rich_text = true}
   for _, p in pairs(target.force.connected_players) do
     if p.surface == surface then p.play_sound{path = "utility/alert_destroyed", volume_modifier = 0.6} end
   end

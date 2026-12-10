@@ -68,7 +68,7 @@ function tab.drop(force, surface, position, items)
         local q = it.quality and it.quality ~= "normal" and (",quality=" .. it.quality) or ""
         rendering.draw_text{text = "[item=" .. it.name .. q .. "] +" .. it.count, surface = surface,
           target = {position.x, position.y - 1 - i * 0.7}, color = {r = 1, g = 0.85, b = 0.4}, scale = 1.2,
-          forces = {force}, time_to_live = 150, alignment = "center"}
+          forces = {force}, time_to_live = 150, alignment = "center", use_rich_text = true}
         i = i + 1
       end
     end

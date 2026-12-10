@@ -628,6 +628,9 @@ local function build(player, list, data)
       st.style.maximal_width = STATE_WIDTH
       local gb = texts.add{type = "progressbar", name = "nh_gate"}
       gb.style.width = STATE_WIDTH
+      -- Beschriftung steht im Balken: Standard-Balken ist zu dünn, Text ragte über den Rand
+      gb.style.bar_width = 20
+      gb.style.top_margin = 2
       gate_fill(gb, d.infos[j])
       local fill = row.add{type = "empty-widget"}
       fill.style.horizontally_stretchable = true
