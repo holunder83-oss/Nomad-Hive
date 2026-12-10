@@ -208,6 +208,9 @@ local config = {
   },
   -- Tempo des Schiffskampfs: alle Abklingzeiten × COMBAT_PACE bei gleicher Salvengröße (2 = Kämpfe doppelt so lang).
   COMBAT_PACE = 2,
+  -- Munitionskosten im Schiffskampf (User 2026-12-10: „extreme Munitionskosten, halbieren“): Magazine, Granaten,
+  -- Raketen und Flammenwerfer-Flüssigkeit der Spieler × COMBAT_AMMO_COST (Bruchteile per Zufall gerundet).
+  COMBAT_AMMO_COST = 0.5,
   -- Richtung, aus der jedes Schiff im Schiffskampf beschossen wird ("north" = von vorne; nil = zufällig je Kampf).
   FIGHT_SIDE = "north",
   -- Lasertuerme: alle LASER_EVERY Ticks eine Salve aus LASER_SHOTS Blitzen, kostet LASER_ENERGY Joule

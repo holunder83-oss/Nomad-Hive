@@ -757,6 +757,15 @@ local function count(what)
 end
 function combat.weapon_stats() return storage.nh_wstats or {} end
 
+-- Munition verbrauchen: n Schuss × config.COMBAT_AMMO_COST, Bruchteil per Zufall (im Mittel genau der Faktor).
+local function spend(stack, n)
+  local want = n * (config.COMBAT_AMMO_COST or 1)
+  local take = math.floor(want)
+  if math.random() < want - take then take = take + 1 end
+  if take <= 0 then return end
+  if stack.count > take then stack.count = stack.count - take else stack.clear() end
+end
+
 -- Gelähmte Türme (Tesla) feuern nicht: storage.nh_stun[unit_number] = bis Tick.
 local function stunned(turret)
   local s = storage.nh_stun
@@ -1025,7 +1034,7 @@ local function artillery_volley(f, shooter, target, list, decided, guns)
     if not (is_hive or (stack and stack.valid_for_read and not stack.name:find("robot"))) then goto next_gun end
     if not may_fire(shooter, decided, turret.name, combat.cooldown(turret), target.surface) then goto next_gun end
     if not is_hive then
-      if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
+      spend(stack, 1)
     end
     do
       local ln = line_of(turret, target)
@@ -1337,7 +1346,7 @@ local function volley(f, shooter, target)
     if shot and kind_of(turret) == "sniper" then
       -- Scharfschütze: ein Schuss auf ein Geschütz, trifft immer, Schaden nach Stufe (Ziffer im Namen)
       if not free then
-        if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
+        spend(stack, 1)
       end
       local victim = forced(decided, turret.name, target.surface) or (ln and on_line(target, ln, turret)) or aimed(f, target)
         or (#list.military > 0 and list.military[math.random(#list.military)]) or random_target(list)
@@ -1353,7 +1362,7 @@ local function volley(f, shooter, target)
     end
     if shot and shot.rail and (rate >= 1 or math.random() < rate) then
       if not free then
-        if stack.count > 1 then stack.count = stack.count - 1 else stack.clear() end
+        spend(stack, 1)
       end
       for _ = 1, math.max(1, scaled(1, quality_of(turret))) do
         later(launch_delay(shooter, turret, ln), {rail = true, fight = key(f.a, f.b), shooter = shooter, target = target,
@@ -1365,7 +1374,7 @@ local function volley(f, shooter, target)
       local used = salvo
       if not free then
         used = math.min(salvo, stack.count)
-        if stack.count > used then stack.count = stack.count - used else stack.clear() end
+        spend(stack, used)
       end
       -- Streufeuer: Kugeln der ganzen Salve; Einzelgeschoss-Waffen: eines je Turm (trägt den Salvenschaden).
       local single = not shot.spray and not shot.mortar
@@ -1726,7 +1735,7 @@ flame_volley = function(f, shooter, target, list, decided, guns)
       local name, have = nil, 0
       for n, a in pairs(ok and fluids or {}) do if a > have then name, have = n, a end end
       if not name or have < W.flame_fluid then goto next_turret end
-      pcall(turret.remove_fluid, {name = name, amount = W.flame_fluid})
+      pcall(turret.remove_fluid, {name = name, amount = W.flame_fluid * (config.COMBAT_AMMO_COST or 1)})
     end
     do
       local ln = line_of(turret, target)
