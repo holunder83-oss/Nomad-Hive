@@ -306,7 +306,10 @@ script.on_event(defines.events.on_entity_died, function(event)
   if e.type == "lab" then hivelabs.on_died(event) return end
   if power_names[e.name] then power.on_died(event) end
 end, died_events)
-script.on_event(defines.events.on_surface_deleted, function(event) salvage.forget(event.surface_index) end)
+script.on_event(defines.events.on_surface_deleted, function(event)
+  salvage.forget(event.surface_index)
+  power.forget(event.surface_index)
+end)
 -- Hive-Labore: kein leerer Wiederaufbau durch Hive-Drohnen
 script.on_event(defines.events.on_post_entity_died, hivelabs.on_post_died, {{filter = "type", type = "lab"}})
 -- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden

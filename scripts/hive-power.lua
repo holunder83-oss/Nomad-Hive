@@ -11,8 +11,12 @@ local power = {}
 local OUTPUT = {["steam-turbine"] = 5.8e6, ["fusion-generator"] = 50e6, ["steam-engine"] = 0.9e6}
 local SOURCES = {["steam-turbine"] = {"nuclear-reactor", "heat-exchanger"}, ["fusion-generator"] = {"fusion-reactor"},
   ["steam-engine"] = {"boiler"}}
+-- Entwürfe ohne Kraftwerk (Hive-Stationen aus stationgen, 2026-12-10: 3 ganz ohne Strom, reine Solar-Stationen im fernen
+-- Orbit fast ohne – ihre Schilde waren nie aktiv): je Umspannwerk
+-- ein Kern mit FALLBACK_OUTPUT, fällt mit dem Umspannwerk.
+local FALLBACK_POLE, FALLBACK_OUTPUT = "substation", 5.8e6
 power.DIED_NAMES = {"steam-turbine", "fusion-generator", "steam-engine", "nuclear-reactor", "heat-exchanger",
-  "fusion-reactor", "boiler"}
+  "fusion-reactor", "boiler", FALLBACK_POLE}
 
 local function list()
   storage.nh_power = storage.nh_power or {}
@@ -70,6 +74,35 @@ function power.setup(surface, force)
       end
     end
   end
+  -- Ohne Kraftwerk (Solar reicht im fernen Orbit nicht), aber mit Schildgeneratoren: Strom über die Umspannwerke (siehe FALLBACK_POLE).
+  -- Einmal je Fläche beim ersten Aufbau entschieden (sonst bekäme ein Schiff, dessen Kraftwerk zerstört ist, beim
+  -- Wiederaufbau eines Umspannwerks Ersatzstrom).
+  storage.nh_power_fallback = storage.nh_power_fallback or {}
+  local fb = storage.nh_power_fallback
+  if fb[surface.index] == nil then
+    fb[surface.index] = config.is_ai(force)
+      and surface.count_entities_filtered{type = {"generator", "fusion-generator"}, force = force, limit = 1} == 0
+      and surface.count_entities_filtered{name = "nh-shield-generator", force = force, limit = 1} > 0
+  end
+  if fb[surface.index] then
+    for _, pole in pairs(surface.find_entities_filtered{name = FALLBACK_POLE, force = force}) do
+      if not have[pole.unit_number] then
+        local core = surface.create_entity{name = "nh-hive-power-core", position = pole.position, force = force}
+        if core then
+          local per_tick = FALLBACK_OUTPUT / 60
+          core.electric_buffer_size = per_tick * 2
+          core.power_production = per_tick
+          core.destructible = false
+          list()[#list() + 1] = {core = core, gen = pole, sources = {}, surface = surface.index}
+        end
+      end
+    end
+  end
+end
+
+-- Fläche gelöscht: Fallback-Entscheidung vergessen (Index kann wieder vergeben werden).
+function power.forget(index)
+  if storage.nh_power_fallback then storage.nh_power_fallback[index] = nil end
 end
 
 local function notify(surface)
