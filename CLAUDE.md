@@ -168,7 +168,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Hub-Leiste (User 2026-12-06): kein ausklappbares Kampf-Fenster mehr; schmale Knopfleiste, Kern-Knopf klappt das
   Menü „Schiffe am Ort“ daneben auf (Ansehen/Angreifen/Handeln, Hive-Fertigungen). Lage im Kampf nur in der
   Gefechtsleiste, dort blauer Balken fürs eigene Schiff (Hub-Leben, Schilde, Speicher; own_row/own_update).
-- Hive-Fenster (User 2026-12-06 „Missionen und Aufträge sind dasselbe“): Reiter Einsätze | Plätze | Hive | Verlauf.
+- Hive-Fenster (User 2026-12-06 „Missionen und Aufträge sind dasselbe“; 2026-12-10 „verklumpt“ → aufgeteilt): Reiter
+  Einsätze (Angebote) | Außenposten | Laufende Einsätze (Spurenbuch nur offene Spuren + Erklärung + „Satellit schicken“
+  = sats.send aus einem Silo der Force, darunter Missionskarten) | Plätze (ohne Test-Knöpfe) | Hive | Verlauf. Früher:
   Einsätze: Angebote (erster Auftrag, Aufträge der Zivilschiffe, Außenposten anfordern) + laufende Einsätze mit
   Herkunfts-Schild (sites.status origin: job/outpost/signal; site.origin = "job" in open_job_at). Außenposten beliebig
   viele (nur freie Plätze), MISSION.max_open gilt nur für Hive-Signale. Plätze: erledigte Plätze + Test-Knöpfe.
