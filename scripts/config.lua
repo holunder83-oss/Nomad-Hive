@@ -313,6 +313,13 @@ local config = {
   HUB_TOUGHNESS = {},
   -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
   HIVE_SHIELD_REGEN = 1000000,
+  -- Hive-Schiffe mit Schild-Akkus (User 2026-12-09: „Treffer leeren den Schildstromspeicher, bis er verbraucht ist“):
+  -- Generatoren zahlen aus den Akkus (wie beim Spieler), Akkus starten voll und laden je Sekunde nur so viel nach
+  -- (× Hive-Entwicklung Schildregeneration). HIVE_SHIELD_REGEN gilt nur noch für Schiffe ohne Akkus.
+  -- Nutzbar nur HIVE_SHIELD_STORE der Akku-Größe (volle 50/500 MJ hielten bei 2500 J je Schadenspunkt ~500 000 Schaden
+  -- je Kreuzer; gemessen zog ein Dreadnought ~500 Schaden/s ab). Im Kampf kein Nachladen der Akkus, danach Stromnetz.
+  HIVE_SHIELD_STORE = 0.1,
+  HIVE_SHIELD_CHARGE = {["nh-shield-battery"] = 0, ["nh-shield-capacitor"] = 0},
   -- Schilde überladen (User, 2026-12-05: „Knopf Schilde überladen, eigene Schilde anklicken, ein paar Sekunden
   -- überladen“): time Sekunden lang kostet jeder abgefangene Schadenspunkt nur cost × Energie und es gibt keine
   -- Überlast; startet einen überlasteten Schild sofort neu. Danach cooldown Sekunden Pause je Generator.

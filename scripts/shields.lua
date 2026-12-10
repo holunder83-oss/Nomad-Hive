@@ -211,15 +211,46 @@ local function feed_from_interfaces(surface, batteries)
   end
 end
 
+-- Nutzbarer Speicher eines Schild-Akkus: Hive nur HIVE_SHIELD_STORE der Größe (sonst hielt ein Kreuzer ~500 000 Schaden).
+local function bat_max(b)
+  local m = b.electric_buffer_size
+  if config.is_ai(b.force) then m = m * config.HIVE_SHIELD_STORE end
+  return m
+end
+
+-- Schild-Akkus der Hive (nur im Kampf aufgerufen): beim ersten Mal / nach einer Pause voll (zwischen Kämpfen lädt sie
+-- das Stromnetz), im Kampf höchstens HIVE_SHIELD_CHARGE[name] × Schildregeneration je Sekunde mehr als nach der letzten
+-- Verteilung (st.bat) – das Laden aus dem Stromnetz wird so gedeckelt.
+local function hive_batteries(surface, batteries)
+  local st = stats(surface)
+  st.bat = st.bat or {}
+  local fresh = game.tick - (st.bat_tick or -1e9) > 5 * 60
+  st.bat_tick = game.tick
+  local secs = config.FIRE_TICKS / 60
+  local mult = skills.shield_regen_mult()
+  for _, b in pairs(batteries) do
+    local cap = bat_max(b)
+    local last = not fresh and st.bat[b.unit_number]
+    if not last then
+      b.energy = cap
+    else
+      local allowed = math.min(cap, last + (config.HIVE_SHIELD_CHARGE[b.name] or 0) * mult * secs)
+      if b.energy > allowed then b.energy = allowed end
+    end
+  end
+end
+
 -- Jede Sekunde: Schiffsakku gleichmaessig auf die Generatoren verteilen.
 function shields.charge(platform)
   if not (platform.valid and platform.surface) then return end
   local surface = platform.surface
   local gens = generators(surface)
   if #gens == 0 then return end
-  if config.is_ai(platform.force) then
-    -- Hive-Schilde (auch Zivilschiffe; vorher nur Deko): laden ohne Akkus, solange der Generator Strom hat – fällt das Kraftwerk,
-    -- fallen auch die Schilde.
+  local ai = config.is_ai(platform.force)
+  local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
+  if ai and #batteries == 0 then
+    -- Hive-Schiffe ohne Schild-Akkus (Zivilschiffe, kleine Entwürfe): laden ohne Akkus, solange der Generator Strom hat –
+    -- fällt das Kraftwerk, fallen auch die Schilde.
     for _, g in pairs(gens) do
       local cap = shields.gen_capacity(g)
       if powered(g) then g.buf = math.min(cap, g.buf + config.HIVE_SHIELD_REGEN * skills.shield_regen_mult() * config.FIRE_TICKS / 60) end
@@ -234,8 +265,10 @@ function shields.charge(platform)
       g.buf = math.min(shields.gen_capacity(g), g.buf + CORE_REGEN * config.FIRE_TICKS / 60)
     end
   end
-  local batteries = surface.find_entities_filtered{name = BATTERIES, force = platform.force}
-  feed_from_interfaces(surface, batteries)
+  -- Hive mit Schild-Akkus (User 2026-12-09: „Schildtreffer leeren den Schildstromspeicher, bis er verbraucht ist“):
+  -- wie beim Spieler zahlen die Generatoren aus den Akkus; die Akkus starten voll und laden nur config.HIVE_SHIELD_CHARGE
+  -- je Sekunde nach (das Stromnetz der Hive lud sie vorher mit ~25 MW, und die Generatoren luden ganz ohne Akku).
+  if ai then hive_batteries(surface, batteries) else feed_from_interfaces(surface, batteries) end
   local available = 0
   for _, b in pairs(batteries) do available = available + b.energy end
   -- Messen (je Aufruf = 1 s): was seit dem letzten Mal in die Akkus kam, was Treffer verbraucht haben.
@@ -270,6 +303,10 @@ function shields.charge(platform)
   end
   st.feed = smooth(st.feed, given / dt)
   st.last = available - given
+  if ai then
+    st.bat = st.bat or {}
+    for _, b in pairs(batteries) do st.bat[b.unit_number] = b.energy end
+  end
   -- Verlauf für die Schild-Netz-Übersicht (1 Wert je Sekunde, höchstens 1 h).
   st.hist = st.hist or {}
   st.hist[#st.hist + 1] = {c = st.charge, u = st.feed + st.hits, s = available - given}
@@ -510,8 +547,9 @@ function shields.status(platform)
   if #gens == 0 then return end
   local stored, cap_total = 0, 0
   for _, b in pairs(surface.find_entities_filtered{name = BATTERIES, force = platform.force}) do
-    stored = stored + b.energy
-    cap_total = cap_total + b.electric_buffer_size
+    local m = bat_max(b)
+    stored = stored + math.min(b.energy, m)
+    cap_total = cap_total + m
   end
   local active, failed, buf, buf_max = 0, 0, 0, 0
   for _, g in pairs(gens) do
