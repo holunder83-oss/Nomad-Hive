@@ -981,6 +981,15 @@ function civil.tick()
     reputation.tick()
     bounty_tick()
   end
+  -- Kopfgeld-Fenster schließen, sobald der Jäger besiegt, abgezogen oder weg ist
+  for _, player in pairs(game.connected_players) do
+    local w = player.gui.screen[BWIN]
+    if w then
+      local bp = w.tags and w.tags.platform and platform_by_index(w.tags.platform)
+      local entry = bp and bp.valid and ships.get(bp)
+      if not (entry and entry.bounty) then w.destroy() end
+    end
+  end
   for index, s in pairs(st.ships) do
     local p = s.platform
     if not (p and p.valid) then
