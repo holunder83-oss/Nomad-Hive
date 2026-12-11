@@ -384,12 +384,21 @@ local function check_destroyed(parent, site)
     end
   end
   if sites.is_mother(parent) then
-    local all = true
+    local left
     for _, m in pairs(config.MOTHERS) do
       local s = data()[m]
-      if not (s and s.destroyed) then all = false end
+      if not (s and s.destroyed) then left = m end
     end
-    if all then sites.victory() end
+    if not left then sites.victory()
+    else
+      -- Sieg-Text sagte früher immer „Haupt-Hive zerstört“, auch wenn Gleba zuletzt fiel: jetzt nennt die erste
+      -- gefallene Mutter die zweite, der Sieg beide.
+      for _, force in pairs(game.forces) do
+        if ships.is_target_force(force) then
+          config.tell(force, {"nomad-hive.mother-one-left", config.loc_name(sites.location(left))})
+        end
+      end
+    end
   elseif site.mission then
     -- Mehrstufige Mission (scripts/missions.lua): Beute und Sperre erst, wenn alle Phasen erledigt sind.
     site.lock_pending = nil
@@ -407,7 +416,7 @@ local function check_destroyed(parent, site)
   lootfly.deliver(surface, site.base_at, location, config.HOME[parent] or sites.planet_of(parent), loot, ships.is_target_force)
 end
 
--- Haupt-Hive zerstört: Sieg (weiterspielen geht).
+-- Beide Mütter zerstört: Sieg (weiterspielen geht).
 function sites.victory()
   if storage.nh_victory then return end
   storage.nh_victory = true

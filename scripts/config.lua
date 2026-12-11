@@ -424,8 +424,8 @@ local config = {
   -- Landesperrzone um eine Hive-Basis: weitestes Gebäude + NO_LAND_MARGIN Felder (nur weiche Landungen).
   NO_LAND_MARGIN = 30,
 
-  -- Hive-Orte (nh-hive-<planet>): Art der Wachstation im Orbit und der Basis am Boden. Zum Test: SW-Gunship.
-  -- Je Art eine Liste: die erste vorhandene zählt (Space-Warfare-Schiffe nur lokal, sonst Platzhalter).
+  -- Hive-Orte (nh-hive-<planet>): Art der Wachstation im Orbit und der Basis am Boden.
+  -- Je Art eine Liste: die erste vorhandene zählt (Generator-Klasse, sonst Platzhalter).
   SITES = {
     nauvis   = {station = {"class:corvette", "scout"}, base = {"raider"}, tier_bonus = 0},
     vulcanus = {station = {"class:frigate", "raider"}, base = {"warship"}, tier_bonus = 1},
@@ -1100,27 +1100,6 @@ local ok_bases, bases = pcall(require, "scripts.base-designs")
 if ok_bases and type(bases) == "table" then
   for name, def in pairs(bases) do config.SHIPS[name] = def end
 end
-
--- Nur lokal zum Testen: Schiffe aus Space Warfare (ohne Lizenz, nie veroeffentlichen).
--- Fehlt der Ordner test-ships, gibt es diese Arten einfach nicht.
-local ok, sw = pcall(require, "test-ships.sw-ships")
-if ok and type(sw) == "table" then
-  for name, ship in pairs(sw) do
-    if ship.bp_string and ship.bp_string ~= "" then
-      config.SHIPS["sw-" .. string.lower(name)] = {
-        attacker = true,
-        duration = 10 * 60 * 60,
-        blueprint = ship.bp_string,
-        hangars = {{name = "nh-hangar"}},
-        boarding = {every = 20 * 60, drones = 3, soldiers = 2},
-        loot = {{name = "nh-hive-core", count = 4}, {name = "nh-ship-salvage", count = 3}}
-      }
-    end
-  end
-end
-
--- Space-Warfare-Schiffe (nur lokal) verlaengern die Stufenleiter der Angriffe nach oben.
--- (Space-Warfare-Schiffe werden nicht mehr automatisch benutzt; mit /nh-ship sw-<name> weiter testbar.)
 
 -- Generator-Entwürfe speichern ihre Gebäude gepackt (`ents`, Liste von Text-Stücken, spart bei 400 Entwürfen viel
 -- Speicher und Ladezeit): "name,u,v,richtung[,alt[,m]]" je Gebäude, ';' dazwischen. Erst bei Bedarf entpackt

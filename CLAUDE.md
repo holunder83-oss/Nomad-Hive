@@ -10,7 +10,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (braucht migratus-orchestrus), Aircraft-space-age, Enemy Race Manager (ERM).
 - API-Doku lokal: `Factorio\doc-html\runtime-api.json`.
 - `test-ships/` = Space-Warfare-Blaupausen (studla_2, **ohne Lizenz**): nur lokal, nie veröffentlichen/zippen/pushen
-  (`.gitignore`). Arten `sw-<name>`. config.resolve nimmt SW-Namen zuerst, sonst Generator-Klassen, sonst Platzhalter.
+  (`.gitignore`). Seit 2026-12-11 (User, vor 1.0) lädt die Mod sie nicht mehr (Block in config.lua entfernt);
+  config.resolve nimmt Generator-Klassen, sonst Platzhalter.
 - Grafiken: CMA Graphics 0.3.0 (CC0, graphics/cma/, Herkunft README.txt) → Namensnennung beim Veröffentlichen.
   Eigene Grafiken per Python/Pillow in tools/gfx/ (Schildblase, cma_square.py für quadratische CMA-Bilder,
   cma_rod.py: Schildgenerator als hoher Tesla-Turm, cma.machine{rod = true}).
@@ -553,4 +554,4 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (control.lua START_TECHS).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
 - **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,
-  Namensnennung CMA Graphics. Mit SW-Schiffen nicht veröffentlichbar (Release-Test ohne test-ships war fehlerfrei).
+  Namensnennung CMA Graphics. Space Warfare ist seit 2026-12-11 aus der Mod entfernt.
