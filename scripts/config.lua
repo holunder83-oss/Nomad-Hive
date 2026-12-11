@@ -109,6 +109,15 @@ local config = {
     ["railgun"] = {tier = 4, prep = 30},
     ["promethium-science-pack"] = {tier = 4, prep = 30}
   },
+  -- Boss-Abwehr der Mütter (User 2026-12-11: „haben die Hives genug Truppen?“ – Gleba schickte ~9 Einheiten je Minute,
+  -- gegen 50 Panzer nie mehr als 16 zugleich): Wellen alle `every` Ticks, × wave_mult, höchstens max_units lebend,
+  -- Kasernen im Ring und Fahrzeug-Wachen je Mutter. Stärke-Stufe mit Bedrohung (sites.bonus).
+  MOTHER_DEFENCE = {every = 30 * 60, wave_mult = 3, max_units = {gleba = 100, prime = 250},
+    barracks = {gleba = 6, prime = 12}, garrison = {gleba = 8, prime = 16},
+    -- Qualität aller Gebäude der Mutter-Basis (Liste = je Gebäude gewürfelt)
+    quality = {gleba = {"normal", "uncommon"}, prime = {"legendary"}},
+    -- Ausfall: ab `min` feindlichen Truppen/Fahrzeugen im Umkreis Wellen × mult, `often`-mal so oft, Obergrenze × cap
+    siege = {min = 12, mult = 2, often = 2, cap = 1.5}},
 
   -- Schiffskampf: alle FIRE_TICKS feuert jedes Geschuetz eine Salve (verbraucht 1 Munition beim Spieler,
   -- die Hive hat unbegrenzt). Geschosse kommen von oben, START_DISTANCE Felder ueber dem Ziel-Schiff.
@@ -1242,7 +1251,7 @@ end
 local MSG_ALARM = {"fight-warning", "threat-minute", "invasion-pods", "invasion-landing",
   "invasion-crash", "early-raid", "ship-arrived", "hive-defends", "mothership-lost", "trader-attacked",
   "counter-strike", "sat-in-danger", "shield-failed", "civil-under-attack", "bounty-arrived-", "wanderer-arrived", "wanderer-attacked", "find-village-siege",
-  "swarm-warn", "swarm-arrived", "swarm-called", "emergency-", "pursuit-start", "pursuit-arrive"}
+  "swarm-warn", "swarm-arrived", "swarm-called", "emergency-", "pursuit-start", "pursuit-arrive", "hive-sortie"}
 local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-launched-bomb", "sat-arrived", "jump-started",
   "jump-done", "trader-bought", "trader-crystal-done", "trader-organ-sold", "vault-sent-", "ally-landed", "ally-reboarded", "ally-evacuated", "ally-adopted-droids",
   "hive-skill-learned", "slot-wipe-later", "mission-briefing", "mission-chain-info", "trader-leaving", "trader-called",

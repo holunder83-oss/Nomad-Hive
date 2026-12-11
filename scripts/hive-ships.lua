@@ -154,10 +154,16 @@ function ships.build(surface, def, offset, opts)
           local name = p.name
           if opts.level then name = erm_level(name, opts.level) end
           if not prototypes.entity[name] and p.alt then name = p.alt end
+          -- Hive-Basen am Boden: Kegel-Geschütze als Rundum-Fassung (prototypes/hive-360.lua)
+          if not surface.platform and force.name == config.FORCE and prototypes.entity["nh-360-" .. name] then
+            name = "nh-360-" .. name
+          end
           parts[#parts + 1] = {name = name, position = {(p.u or 0) + ox, (p.v or 0) + oy}, direction = p.direction,
             -- „or nil“: ship_tier ist bei Nicht-Hive-Schiffen false → quality = false ließ create_entity scheitern
             -- (Zivilschiffe, Wanderer, Kopfgeldjäger, Mauern/Masten der Fraktions-Schiffe waren nackt)
-            quality = p.quality or opts.quality or erm_quality(name, opts.tier)
+            quality = p.quality
+              or (type(opts.quality) == "table" and opts.quality[math.random(#opts.quality)] or opts.quality)
+              or erm_quality(name, opts.tier)
               or (ship_tier and config.hive_ship_quality(ship_tier)) or nil,
             mod = p.mod and name == p.name}
         end

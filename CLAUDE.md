@@ -226,6 +226,20 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   zerstörter Gebäude erst nach 2 min, eines je 20 s (User: „repariert zu schnell“): Todes-Geister
   räumt growth.tick ab und setzt sie aus g.queue einzeln neu (sonst bauten Drohnen sie mit Bauteil-Material sofort).
   Grenze (Stufe 0 Bauplan): insgesamt höchstens GROWTH.rebuild.cap 0,5 × Gebäude (g.peak), dann aufgegeben + Meldung.
+- **Bosskämpfe der Mütter** (überarbeitet 2026-12-11, User: „Hives noch viel zu schwach“, „groß, Gleba nicht riesig,
+  Aquilo schon“): je Mutter EIN fester Entwurf (basegen MOTHER_FIXED, eigener Zufall; `python tools/shipgen/mothergen.py
+  vorschlag [n]` bzw. `eintragen gleba=<i> prime=<i>` ohne vollen Generator-Lauf). Gleba „Biowerk“ (Stern, Deko
+  Biokammern/Landwirtschaftstürme/Labore, MOTHER_DECO), Haupt-Hive „Bollwerk“ (Kuppel). Fusion statt Kernkraft (Atom-
+  Kettenreaktion sprengte die Basis). Zwei Ringe: innere Basis mit Wall, Todeszone (gap 14/16, Fundament im Wasser),
+  Außenring (OUTER_RING: Band 10, innen 1, außen 2 Lagen Mauer über 8er-Nachbarn, Geschütze 24/65 Paare, Anteil
+  Strom-Geschütze mit Umspannwerk-Kette + Speichen über die Todeszone), Schildring am inneren Wall (Shield-Generators-
+  Mod), Fernkampf-Reihe am inneren Wall (MOTHER_INNER_LONG). Mod: config.MOTHER_DEFENCE (Wellen 30 s × 3, Kasernen
+  6/12, Fahrzeug-Wachen 8/16, max_units 100/250, Qualität Gleba normal/ungewöhnlich, Haupt-Hive legendär, Ausfall
+  ab 12 Feinden: Wellen ×2, doppelt so oft, Meldung hive-sortie). Kegel-Geschütze (Railgun 72°, Scattergun-Mod,
+  Bobs Plasma) in Hive-Basen am Boden als Rundum-Fassung `nh-360-<name>` (prototypes/hive-360.lua, Bergung = Original,
+  Missions-Kill-Ziele zählen sie mit). Kampftest Gleba gegen 100 Bob-Panzer 2 + 100 Soldaten + Flugzeuge auf einem
+  Haufen (Einheiten greifen je 5 s das nächste Geschütz an): Gleba gewinnt knapp mit 14 von 128 Geschützen. Haupt-Hive
+  noch nicht gegen eine Armee getestet. Remote sat_place(force, ort) = unzerstörbarer Satellit (Tests/Vorführung).
 - **Bedrohung** (scripts/menace.lua, User 2026-12-06: „je mehr Hive-Wissenschaft erforscht, desto schwerer“, Hive und
   Fraktionen gemeinsam): Punkte je Force aus Trigger-Forschungen (je 1/3, 18 Stück = 6 Stufen, auch Nauvis-Trigger
   Erweiterte Ölverarbeitung/Raketensilo) und verbrauchten Hive-Paketen über wachsende Schwellen MENACE.pack_steps

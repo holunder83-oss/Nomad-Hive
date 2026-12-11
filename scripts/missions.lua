@@ -488,7 +488,10 @@ local function count_in_base(site, names)
   local r = (site.no_land or 60)
   local present = {}
   if site.foe then names = erm.expand(names) end  -- ERM-Gebäude gibt es je Stufe (…--1 bis …--5)
-  for _, n in pairs(names) do if prototypes.entity[n] then present[#present + 1] = n end end
+  for _, n in pairs(names) do
+    if prototypes.entity[n] then present[#present + 1] = n end
+    if prototypes.entity["nh-360-" .. n] then present[#present + 1] = "nh-360-" .. n end  -- Hive-Rundum-Fassung
+  end
   if #present == 0 then return 0 end
   return s.count_entities_filtered{name = present, force = foe(site),
     area = {{site.base_at.x - r, site.base_at.y - r}, {site.base_at.x + r, site.base_at.y + r}}}

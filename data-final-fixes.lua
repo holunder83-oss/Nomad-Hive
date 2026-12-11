@@ -11,6 +11,7 @@ require("prototypes.fire-tools")
 require("prototypes.ammo-shots")
 require("prototypes.combat-sounds")  -- Schuss-Sounds im Schiffskampf
 require("prototypes.faction-gates")  -- Tore der Fraktions-Basen (nur mit ERM)
+require("prototypes.hive-360")  -- Hive-Fassungen der Kegel-Geschütze (rundum)
 
 -- ERM Terran: Todes-Auslöser der Asteroiden ("emtrn-asae", 20 %: bis zu 6 Einheiten im Umkreis nehmen halbe
 -- Asteroiden-Lebenskraft) entfernen (User 2026-12-10). Auf Plattformen stehen bei uns Enterer/Brut/Besatzung; der

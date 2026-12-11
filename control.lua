@@ -810,6 +810,8 @@ remote.add_interface("nomad-hive", {
   sat_status = function(force) return sats.status(game.forces[force]) end,
   sat_launch = function(force, target, bomb) return sats.launch_from(game.forces[force], target, bomb) end,
   sat_bomb = function(force, location, x, y) return sats.drop_at(game.forces[force], location, x, y) end,
+  -- Test: Satellit sofort über `location` (unzerstörbar, wird nicht abgeschossen)
+  sat_place = function(force, location) return sats.place(game.forces[force], location) ~= nil end,
   set_time_scale = function(value) settings.global["nh-time-scale"] = {value = value} end,
   -- Spielweise-Einstellung setzen (Tests; andere Mods dürfen nh-* nicht selbst schreiben): set_option("raids", false)
   -- Test: Überfall sofort (race = zerg/toss/redarmy/"hive", nil = würfeln)

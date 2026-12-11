@@ -230,10 +230,13 @@ local function build_base(parent, site)
     return
   end
   local clear = ships.extent(def) + 10
-  sites.lay_base(surface, def, at)
+  -- Mütter: alle Gebäude in hoher Qualität (User 2026-12-11), config.MOTHER_DEFENCE.quality
+  local mq = sites.is_mother(parent) and config.MOTHER_DEFENCE.quality[parent]
+  sites.lay_base(surface, def, at, mq and {quality = mq} or nil)
   -- Kasernen im Ring um die Basis (Soldaten und Drohnen gegen Landungen): 2 + tier_bonus.
   local bonus = def_of(parent).tier_bonus or 0
-  local count = 2 + bonus
+  local md = sites.is_mother(parent) and config.MOTHER_DEFENCE
+  local count = md and md.barracks[parent] or (2 + bonus)
   local ring = clear - 6
   for i = 1, count do
     local a = (i - 0.5) / count * 2 * math.pi
@@ -274,8 +277,9 @@ local function build_base(parent, site)
   -- Fahrzeug-Wachen: Einheiten stehen um die Basis (gehen mit den Wellen mit), Spinnen an der Leine.
   local vcfg = config.VEHICLES
   site.vehicles = def.vehicles  -- Fahrzeug-Stil der Basis (Generator: leicht, panzer, flammen, droiden, spinnen)
-  for k = 1, vcfg.garrison + bonus do
-    local a = (k + 0.25) / (vcfg.garrison + bonus) * 2 * math.pi
+  local guards = md and md.garrison[parent] or (vcfg.garrison + bonus)
+  for k = 1, guards do
+    local a = (k + 0.25) / guards * 2 * math.pi
     veh.spawn(surface, {x = at.x + math.cos(a) * (ring + 8), y = at.y + math.sin(a) * (ring + 8)},
       veh.pick(bonus, site.vehicles),
       at, site.no_land + config.DEFENCE.watch)
@@ -472,6 +476,7 @@ local function defend(parent, site)
   local area = {{at.x - watch, at.y - watch}, {at.x + watch, at.y + watch}}
   -- Truppen zuerst (User, 2026-11-30): gelandete Einheiten, Figuren, besetzte Fahrzeuge vor Gebäuden.
   local target, best, troop, tbest
+  local troops_seen = 0  -- Mütter: Belagerung erkennen (Ausfall)
   local TROOP = {unit = true, character = true, car = true, ["spider-vehicle"] = true}
   for _, force in pairs(game.forces) do
     if ships.is_target_force(force) then
@@ -480,6 +485,7 @@ local function defend(parent, site)
           local dx, dy = e.position.x - at.x, e.position.y - at.y
           local d = dx * dx + dy * dy
           if TROOP[e.type] and ((e.type ~= "car" and e.type ~= "spider-vehicle") or e.get_driver() or e.get_passenger()) then
+            troops_seen = troops_seen + 1
             if not tbest or d < tbest then troop, tbest = e, d end
           elseif not best or d < best then
             target, best = e, d
@@ -497,14 +503,25 @@ local function defend(parent, site)
     target.force.play_sound{path = "utility/alert_destroyed"}
   end
   if site.next_wave and game.tick < site.next_wave then return end
-  local bonus = def_of(parent).tier_bonus or 0
-  site.next_wave = game.tick + math.floor(cfg.every * (1 - 0.1 * bonus) * skills.wave_every_mult())
+  -- Mütter: Boss-Abwehr (config.MOTHER_DEFENCE), Stärke mit Bedrohung
+  local md = sites.is_mother(parent) and config.MOTHER_DEFENCE
+  local bonus = md and sites.bonus(parent) or (def_of(parent).tier_bonus or 0)
+  -- Ausfall (User 2026-12-11): steht ein großer Haufen vor der Mutter, alle Wellen doppelt so groß und doppelt so oft,
+  -- dazu jede Hive-Einheit der Oberfläche (Fahrzeug-Wachen, Nachzügler) gegen ihn
+  local siege = md and troops_seen >= md.siege.min
+  if siege and not site.siege then
+    site.siege = true
+    config.tell(target.force, {"nomad-hive.hive-sortie", config.loc_name(sites.location(parent))})
+  elseif not siege then site.siege = nil end
+  site.next_wave = game.tick + math.floor((md and md.every or cfg.every) * math.max(0.4, 1 - 0.1 * bonus)
+    * skills.wave_every_mult() / (siege and md.siege.often or 1))
   -- Neue Einheiten aus den Kasernen.
   local close = math.sqrt(best) < (site.no_land or 60) + cfg.close
-  local extra = math.floor((cfg.wave + cfg.per_tier * bonus + skills.wave_add()) * (close and 1.5 or 1))
+  local extra = math.floor((cfg.wave + cfg.per_tier * bonus + skills.wave_add()) * (close and 1.5 or 1)
+    * (md and md.wave_mult or 1) * (siege and md.siege.mult or 1))
   local barracks = surface.find_entities_filtered{name = "nh-barracks", force = config.FORCE}
   local alive = surface.count_entities_filtered{type = "unit", force = config.FORCE}
-  extra = math.max(0, math.min(extra, cfg.max_units - alive))
+  extra = math.max(0, math.min(extra, (md and md.max_units[parent] * (siege and md.siege.cap or 1) or cfg.max_units) - alive))
   local units = {}
   if #barracks > 0 then
     for i = 1, extra do
@@ -516,7 +533,7 @@ local function defend(parent, site)
     end
   end
   -- Einheiten, die schon um die Basis stehen (aus den Kasernen von selbst), gehen mit.
-  local home = (site.no_land or 60)
+  local home = (site.no_land or 60) + (siege and cfg.watch or 0)
   for _, u in pairs(surface.find_entities_filtered{type = "unit", force = config.FORCE,
     area = {{at.x - home, at.y - home}, {at.x + home, at.y + home}}}) do
     -- Zerstörtrupps (scripts/counter-strike.lua) laufen schon allein zum Schützen – nicht in die langsame Gruppe holen

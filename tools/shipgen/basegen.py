@@ -17,7 +17,7 @@ import math
 import random
 
 import shipgen as sg
-from shipgen import ENT, NORTH, Ship, POLES
+from shipgen import ENT, NORTH, EAST, Ship, POLES
 
 PLANET_DE = {"nauvis": "Nauvis", "vulcanus": "Vulkanus", "gleba": "Gleba", "fulgora": "Fulgora", "aquilo": "Aquilo"}
 PLANET_EN = {"nauvis": "Nauvis", "vulcanus": "Vulcanus", "gleba": "Gleba", "fulgora": "Fulgora", "aquilo": "Aquilo"}
@@ -28,10 +28,12 @@ SPEC = {
                     tesla=0, shields=0, hangars=1, walls=1, deco=0.15, tier=1, pole="medium-electric-pole"),
     "mission": dict(depots=(1, 1), repair=4, R=(17, 20), lobes=(1, 2), gun=(8, 12), rocket=(2, 4), laser=(2, 4), mortar=(2, 4), rail=0,
                     tesla=0, shields=1, hangars=4, walls=1, deco=0.18, tier=3, pole="medium-electric-pole"),
-    "gleba":   dict(depots=(2, 3), repair=8, R=(28, 31), lobes=(2, 3), gun=(16, 22), rocket=(6, 8), laser=(6, 10), mortar=(4, 8), rail=2,
-                    tesla=2, shields=2, hangars=4, walls=2, deco=0.2, tier=4, pole="substation"),
-    "prime":   dict(depots=(4, 4), repair=12, R=(38, 42), lobes=(3, 4), gun=(24, 30), rocket=(10, 14), laser=(12, 16), mortar=(8, 10), rail=4,
-                    tesla=4, shields=4, hangars=6, walls=2, deco=0.22, tier=5, pole="substation"),
+    # Mütter (User 2026-12-11: „Basen sollen groß sein, Gleba nicht riesig, Aquilo schon“; Panzer mit Reichweite 32
+    # räumten die alten Mütter aus sicherer Entfernung ab): Bewaffnung über MOTHER_GUNS statt gun/rocket/laser
+    "gleba":   dict(depots=(3, 4), repair=12, R=(40, 44), lobes=(2, 3), gun=(0, 0), rocket=(0, 0), laser=(0, 0), mortar=(6, 8), rail=4,
+                    tesla=4, shields=4, hangars=8, walls=2, deco=0.2, tier=4, pole="substation"),
+    "prime":   dict(depots=(6, 6), repair=20, R=(62, 68), lobes=(3, 5), gun=(0, 0), rocket=(0, 0), laser=(0, 0), mortar=(12, 14), rail=10,
+                    tesla=8, shields=8, hangars=12, walls=3, deco=0.22, tier=5, pole="substation"),
     # Außenposten (User 2026-12-07: „alles bauen“): eigene Basen je Schwierigkeit statt geliehener Kolonie-/Missions-Basen
     "op-leicht": dict(depots=(1, 1), repair=2, R=(11, 13), lobes=(0, 1), gun=(5, 7), rocket=(0, 2), laser=(0, 0), mortar=(0, 2),
                       rail=0, tesla=0, shields=0, hangars=1, walls=1, deco=0.15, tier=1, pole="medium-electric-pole"),
@@ -49,7 +51,9 @@ POWER = {
     ("colony", "aquilo"): [("kern", 1)], ("colony", "gleba"): [("dampf", 1)],
     ("mission", "nauvis"): [("dampf", 1)], ("mission", "vulcanus"): [("kern", 1)], ("mission", "gleba"): [("dampf", 1)],
     ("mission", "fulgora"): [("kern", 1)], ("mission", "aquilo"): [("fusion", 1)],
-    ("gleba", "gleba"): [("kern", 2)], ("prime", "vulcanus"): [("kern", 2), ("fusion", 1)],
+    # Mütter mit Fusion (User 2026-12-11): heiße Kernreaktoren explodierten beim Zerstören als Atombombe und rissen per
+    # Kettenreaktion die ganze Basis weg (headless gemessen: 400–600 Gebäude in 3 s)
+    ("gleba", "gleba"): [("fusion", 1)], ("prime", "vulcanus"): [("fusion", 2)],
 }
 # Ziele „zerstören“ je Missions-Art (wie missions.TYPES in der Mod): jede Liste braucht mindestens ein Gebäude in der
 # Basis, sonst wäre die Phase sofort erledigt (2026-12-07, nach dem Nexus-Fehler der kleinen Protoss-Basen).
@@ -86,9 +90,242 @@ for _p in ("nauvis", "vulcanus", "gleba", "fulgora", "aquilo"):
 
 PLANETS = ("nauvis", "vulcanus", "gleba", "fulgora", "aquilo")
 
-# Was gebaut wird (ohne Missionen): (Art, Rolle fuer die Mod, Planet, Anzahl Entwuerfe)
-PLAN = ([("colony", "colony", p, 24) for p in PLANETS] +
-        [("gleba", "mother", "gleba", 16), ("prime", "mother", "vulcanus", 14)])
+# Was gebaut wird (ohne Missionen und Mütter): (Art, Rolle fuer die Mod, Planet, Anzahl Entwuerfe)
+PLAN = [("colony", "colony", p, 24) for p in PLANETS]
+
+# Mütter (User 2026-12-11): je genau ein fester Entwurf, eigener Zufall (unabhängig vom Haupt-Zufall), gewählt aus
+# Vorschlägen (mothergen.py). Eintrag: Grundriss, Charakter, Seed; None = noch nicht gewählt (dann Vorschlag 1).
+MOTHER_PLANET = {"gleba": "gleba", "prime": "vulcanus"}
+MOTHER_FIXED = {"gleba": {"layout": "stern", "char": "schmiede", "seed": 862404537}, "prime": {"layout": "blob", "char": "bollwerk", "seed": 696807089}}
+# Bewaffnung der Mütter: (Anzahl lo, hi, Namen). „fern“ reicht weiter als Panzer (Bob-Panzer 32/34), Nahabwehr gegen
+# Truppen an der Mauer. Fehlt eine Mod, setzt die Mod den Ersatz (ALT, bei Kanonen/Raketen rocket-turret, Reichweite 36).
+MOTHER_GUNS = {
+    "gleba": [((36, 42), ["rocket-turret", "w93-lcannon-turret2", "w93-hcannon-turret", "w93-rocket-turret",
+                          "w93-plaser-turret2", "w93-tlaser-turret", "bob-sniper-turret-2", "bob-sniper-turret-3",
+                          "bob-plasma-turret-2", "w93-gatling-turret2"]),
+              ((12, 16), ["nh-hive-gatling", "bob-gun-turret-4", "w93-scattergun-turret", "heavy-gun-turret"])],
+    "prime": [((84, 96), ["railgun-turret", "w93-hcannon-turret2", "w93-dcannon-turret2", "w93-rocket-turret2",
+                          "w93-tlaser-turret2", "w93-beam-turret2", "bob-plasma-turret-3", "bob-plasma-turret-4",
+                          "bob-sniper-turret-3", "w93-gatling-turret2"]),
+              ((24, 30), ["nh-hive-gatling", "bob-gun-turret-5", "w93-scattergun-turret", "heavy-gun-turret"])],
+}
+# Geschütze der Mütter dürfen in zwei Reihen hinter der Mauer stehen (sonst passt die Zahl nicht an den Rand)
+MOTHER_RING_EXTRA = 5
+# Reihe weitreichender Geschütze direkt am inneren Wall (Reichweite 60–95, Außenring endet 24/26 Felder davor)
+MOTHER_INNER_LONG = {"gleba": [("w93-hcannon-turret2", 4), ("w93-dcannon-turret2", 4)],
+                     "prime": [("w93-hcannon-turret2", 16), ("w93-rocket-turret2", 12), ("w93-dcannon-turret2", 12),
+                               ("bob-plasma-turret-4", 8)]}
+
+
+# Zweiter Verteidigungsring (User 2026-12-11: „können wir ihnen 2 Ringe geben?“): freie Todeszone `gap` Felder breit
+# um die Basis, dann ein Gürtel `band` breit: Außenmauer doppelt, Innenmauer einfach, dazwischen Munitionsgeschütze
+# (kein Strom nötig, die Mod füllt Munition nach). Anzahl = Paare.
+OUTER_RING = {
+    # User 2026-12-11 („Hives noch viel zu schwach“ → dichter Außenring): 2,5 × Geschütze, dazu Strom-Geschütze
+    # (Railgun, Plasma, Tesla-Laser) mit eigenen Umspannwerken (Kette im Ring + Speichen über die Todeszone).
+    "gleba": dict(gap=14, band=10, pairs=24, spokes=3,
+                  guns=["rocket-turret", "w93-lcannon-turret2", "w93-lcannon-turret", "w93-rocket-turret",
+                        "bob-sniper-turret-3", "nh-breaker-mortar"],
+                  power=["railgun-turret", "bob-plasma-turret-3", "w93-tlaser-turret2"], power_share=0.3),
+    "prime": dict(gap=16, band=10, pairs=65, spokes=5,
+                  guns=["w93-hcannon-turret2", "w93-dcannon-turret2", "w93-rocket-turret2", "bob-sniper-turret-3",
+                        "rocket-turret", "nh-breaker-mortar"],
+                  power=["railgun-turret", "bob-plasma-turret-4", "w93-tlaser-turret2"], power_share=0.5),
+}
+RING_POLE = "substation"
+
+
+def ring_distance(tiles, limit):
+    """Abstand (Achtel-Näherung eines Kreises) jedes Felds außerhalb von `tiles` bis `limit`."""
+    import heapq
+    dist = {}
+    heap = []
+    for (u, v) in tiles:
+        for du, dv in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            c = (u + du, v + dv)
+            if c not in tiles:
+                heap.append((0.5, c))
+    heapq.heapify(heap)
+    steps = [(1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0), (1, 1, 1.414), (1, -1, 1.414), (-1, 1, 1.414),
+             (-1, -1, 1.414)]
+    while heap:
+        d, c = heapq.heappop(heap)
+        if c in dist or d > limit:
+            continue
+        dist[c] = d
+        for du, dv, w in steps:
+            n = (c[0] + du, c[1] + dv)
+            if n not in dist and n not in tiles:
+                heapq.heappush(heap, (d + w, n))
+    return dist
+
+
+
+
+def _ring_angle(u, v):
+    """Winkel auf der linken Hälfte von oben (−π/2) nach unten (π/2), stetig."""
+    return math.atan2(v, -u)
+
+
+def add_outer_ring(ship, rng, kind):
+    cfg = OUTER_RING[kind]
+    gap, band = cfg["gap"], cfg["band"]
+    base_tiles = set(ship.tiles)
+    dist = ring_distance(base_tiles, gap + band)
+    belt = {c for c, d in dist.items() if d > gap}
+    # Todeszone gehört zum Boden der Basis (Fundament im Wasser, sonst kommt im Sumpf niemand an den inneren Wall)
+    ship.tiles = base_tiles | set(dist)
+    # Wälle über 8er-Nachbarn (über den Abstand allein blieben schräge Stücke löchrig): innen eine Lage an der
+    # Todeszone, außen zwei Lagen am freien Feld
+    n8 = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+    inner_wall = {c for c in belt if any((c[0] + a, c[1] + b) not in belt and (c[0] + a, c[1] + b) in dist
+                                         or (c[0] + a, c[1] + b) in base_tiles for a, b in n8)}
+    outer1 = {c for c in belt if any((c[0] + a, c[1] + b) not in belt and (c[0] + a, c[1] + b) not in dist
+                                     and (c[0] + a, c[1] + b) not in base_tiles for a, b in n8)}
+    outer2 = {c for c in belt - outer1 if any((c[0] + a, c[1] + b) in outer1 for a, b in n8)}
+    walls = inner_wall | outer1 | outer2
+    inner = {c for c in belt if c not in walls}
+    pw, ph, _ = ENT[RING_POLE]
+    reach = POLES[RING_POLE][1]
+
+    def fits(u, v, w, h):
+        return all((u + i, v + j) in inner for i in range(w) for j in range(h)) and ship.free(u, v, w, h)
+
+    # 1) Umspannwerke als Kette auf der Mittellinie des Bands (oben/unten mittig, dazwischen alle ≤ reach−2)
+    mid = gap + band // 2
+    line = sorted(((_ring_angle(u + 1, v + 1), u, v) for (u, v) in inner
+                   if u <= -1 and abs(dist[(u, v)] - mid) < 0.75 and fits(u, v, pw, ph)))
+    ring_poles = []
+    for want in (-math.pi / 2, math.pi / 2):  # mittig oben und unten
+        cands = [(u, v) for (u, v) in inner if u == -1 and fits(-1, v, pw, ph)]
+        cands = [c for c in cands if (c[1] < 0) == (want < 0)]
+        if cands:
+            u, v = min(cands, key=lambda c: abs(dist[c] - mid))
+            if ship.put(RING_POLE, -1, v):
+                ring_poles.append((-1, v))
+    last = min(ring_poles, key=lambda c: c[1]) if ring_poles else None
+    for a, u, v in line:
+        if last is None or math.hypot(u - last[0], v - last[1]) >= reach - 3:
+            if ship.put(RING_POLE, u, v):
+                ring_poles.append((u, v))
+                last = (u, v)
+    # 2) Speichen über die Todeszone zur Basis (gleichmäßig nach Winkel, gespiegelt)
+    base_poles = [(e["u"], e["v"]) for e in ship.ents if e["name"] == RING_POLE and (e["u"], e["v"]) in base_tiles]
+    left = sorted((p for p in ring_poles if p[0] < -1), key=lambda p: _ring_angle(p[0] + 1, p[1] + 1))
+    spokes = 0
+    for k in range(cfg["spokes"]):
+        if not left or not base_poles:
+            break
+        want = -math.pi / 2 + math.pi * (k + 0.5) / cfg["spokes"]
+        start = min(left, key=lambda p: abs(_ring_angle(p[0] + 1, p[1] + 1) - want))
+        target = min(base_poles, key=lambda p: math.hypot(p[0] - start[0], p[1] - start[1]))
+        cur = start
+        for _ in range(8):
+            d = math.hypot(target[0] - cur[0], target[1] - cur[1])
+            if d <= reach - 1:
+                spokes += 1
+                break
+            step = reach - 3
+            nu = cur[0] + (target[0] - cur[0]) * step / d
+            nv = cur[1] + (target[1] - cur[1]) * step / d
+            best = None
+            for du in range(-3, 4):
+                for dv in range(-3, 4):
+                    u, v = int(round(nu)) + du, int(round(nv)) + dv
+                    if u + pw > -1 or math.hypot(u - cur[0], v - cur[1]) > reach - 1:
+                        continue
+                    if any((u + i, v + j) in walls or (u + i, v + j) in ship.occ for i in range(pw) for j in range(ph)):
+                        continue
+                    sc = math.hypot(u - target[0], v - target[1])
+                    if best is None or sc < best[0]:
+                        best = (sc, u, v)
+            if not best:
+                break
+            u, v = best[1], best[2]
+            cells = {(u + i, v + j) for i in range(pw) for j in range(ph)}
+            ship.tiles |= cells | {(-x - 1, y) for (x, y) in cells}
+            if not ship.put(RING_POLE, u, v):
+                break
+            cur = (u, v)
+
+    # 3) Geschütze: je Zielwinkel das freie Feld mit dem kleinsten Winkelabstand, Strom-Geschütze nur unter
+    #    einem Ring-Umspannwerk
+    def powered(u, v, w, h):
+        e = {"u": u, "v": v, "w": w, "h": h}
+        return any(sg.covers({"name": RING_POLE, "u": pu, "v": pv, "w": pw, "h": ph}, e) for pu, pv in ring_poles)
+
+    cells = sorted((_ring_angle(u + 1.5, v + 1.5), u, v) for (u, v) in inner if u <= -4)
+    pairs = cfg["pairs"]
+    placed = 0
+    for k in range(pairs):
+        want = -math.pi / 2 + math.pi * (k + 0.5) / pairs
+        name = rng.choice(cfg["power"]) if rng.random() < cfg["power_share"] else rng.choice(cfg["guns"])
+        best = None
+        for a, u, v in cells:
+            if abs(a - want) > math.pi / pairs:
+                continue
+            for direction in (NORTH, EAST):
+                w, h = ship.size(name, direction)
+                if u + w > -1 or not fits(u, v, w, h):
+                    continue
+                if ENT[name][2] and not powered(u, v, w, h):
+                    continue
+                sc = abs(a - want) + rng.random() * 0.02
+                if best is None or sc < best[0]:
+                    best = (sc, u, v, direction)
+        if best and ship.put(name, best[1], best[2], best[3]):
+            placed += 1
+    for c in sorted(walls):
+        if c not in ship.occ:
+            ship._place("stone-wall", c[0], c[1], 1, 1, NORTH)
+    ship.u0, ship.v0, ship.u1, ship.v1 = sg.bounds(ship.tiles)
+    print(f"  Außenring {kind}: {placed} Geschütz-Paare, {len(ring_poles)} Umspannwerke, {spokes} Speichen")
+    return placed
+
+
+# Schildring der Mütter (User 2026-12-11: „Schilde installieren in den inneren Ringen“): Generatoren der Mod Shield
+# Generators (wirken am Boden; unsere nh-Schilde nur auf Plattformen) gleichmäßig innen am inneren Wall, Paare.
+MOTHER_SHIELD_RING = {"gleba": 4, "prime": 8}
+
+
+def place_shield_ring(ship, rng, kind, depth):
+    name = sg.SHIELD_BY_TIER[SPEC[kind]["tier"]]
+    w, h, _ = ENT[name]
+    lo, hi = depth + 1, depth + MOTHER_RING_EXTRA + 6
+    cands = []
+    for u in range(ship.u0, -w + 1):
+        for v in range(ship.v0, ship.v1 + 1):
+            if not ship.free(u, v, w, h):
+                continue
+            md = ship.min_dist(u, v, w, h)
+            if lo <= md <= hi:
+                cands.append((math.atan2(v + h / 2, u + w / 2), md, u, v))
+    cands.sort()
+    pairs = MOTHER_SHIELD_RING[kind]
+    step = math.pi / pairs
+    placed = 0
+    for k in range(pairs):
+        want = math.atan2(math.sin(-math.pi / 2 - step * (k + 0.5)), math.cos(-math.pi / 2 - step * (k + 0.5)))
+        best = None
+        for a, md, u, v in cands:
+            da = abs(math.atan2(math.sin(a - want), math.cos(a - want)))
+            if da < step / 2 and ship.free(u, v, w, h):
+                score = da + md * 0.02 + rng.random() * 0.05
+                if best is None or score < best[0]:
+                    best = (score, u, v)
+        if best and ship.put(name, best[1], best[2]):
+            placed += 1
+    return placed
+
+
+def mother_loadout(kind, rng):
+    want = {}
+    for (lo, hi), names in MOTHER_GUNS[kind]:
+        picks = rng.sample(names, min(len(names), rng.randint(4, 6)))
+        for _ in range(rng.randint(lo, hi)):
+            n = rng.choice(picks)
+            want[n] = want.get(n, 0) + 1
+    return want
 
 # ---------------------------------------------------------------------------------------------------------------
 # Charakter je Basis: veraendert Bewaffnung, Mauern, Hangars, Depots, Deko und die Fahrzeug-Truppe.
@@ -505,12 +742,22 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla", char=None)
         depth = s["walls"] + 3
         want = {"railgun-turret": s["rail"], "tesla-turret": s["tesla"], "rocket-turret": r(*s["rocket"]),
                 "nh-breaker-mortar": r(*s["mortar"]), "laser-turret": r(*s["laser"]), "gun-turret": r(*s["gun"])}
-        want = sg.archetype_loadout(want, s["tier"], rng, theme, "festung")
+        mother = kind in MOTHER_GUNS
+        if mother:
+            want.update(mother_loadout(kind, rng))
+        else:
+            want = sg.archetype_loadout(want, s["tier"], rng, theme, "festung")
+        if mother:
+            # Fernkampf am inneren Wall (User 2026-12-11): schießt über Todeszone und Außenring hinaus
+            for name, n in MOTHER_INNER_LONG[kind]:
+                place_ring_turrets(ship, rng, name, n, depth)
         for name in sg.TURRETS:
             if want.get(name):
-                place_ring_turrets(ship, rng, name, want[name], depth)
+                place_ring_turrets(ship, rng, name, want[name], depth + (MOTHER_RING_EXTRA if mother else 0))
         if min(weapon_sectors(ship)) == 0:
             continue  # eine Himmelsrichtung ohne Geschuetz: neuer Grundriss
+        if mother:
+            place_shield_ring(ship, rng, kind, depth)
         # Reparaturtuerme (Repair Turret) zwischen den Geschuetzen an der Mauer
         sg.place_turrets(ship, rng, "repair-turret", s["repair"], "festung", front_bias=0.0, max_md=depth + 2)
         R0 = max(abs(ship.v0), abs(ship.v1))
@@ -558,6 +805,8 @@ def generate_base(kind, planet, seed, layout="blob", theme="vanilla", char=None)
             continue
         if kind == "mission" and char and not kill_ok(ship, char.get("key")):
             continue  # Missions-Ziel ohne Gebäude: neuer Grundriss
+        if kind in OUTER_RING:
+            add_outer_ring(ship, rng, kind)
         return ship, attempt
     return None, None
 
@@ -669,6 +918,41 @@ def base_entry(key, kind, role, planet, ship, seed, layout, theme, ch, de, en):
             "_blueprint": sg.blueprint_string(key, ship)}
 
 
+def mother_candidates(kind, n, base_seed=0):
+    """n Vorschläge (Grundriss, Charakter, Seed) aus eigenem Zufall je Mutter."""
+    rng = random.Random(f"mother-{kind}-{base_seed}")
+    out = []
+    for i in range(n):
+        out.append({"layout": LAYOUTS[i % len(LAYOUTS)], "char": list(CHARS)[rng.randrange(len(CHARS))],
+                    "seed": rng.randrange(1 << 30)})
+    return out
+
+
+# Deko der Mütter statt der des Charakters (User 2026-12-11: „warum überall Elektroöfen?“ → Gleba-Biotechnik)
+MOTHER_DECO = {"gleba": dict(de="Biowerk", en="Bioworks",
+                             deco=["biochamber", "biochamber", "agricultural-tower", "chemical-plant", "lab"])}
+
+
+def mother_design(kind, pick):
+    """Entwurf einer Mutter aus einem Vorschlag; (Schlüssel, Eintrag oder None, Bericht-Zeile)."""
+    planet = MOTHER_PLANET[kind]
+    ch = dict(CHARS[pick["char"]], key=pick["char"])
+    ch.update(MOTHER_DECO.get(kind, {}))
+    ship, attempts = generate_base(kind, planet, pick["seed"], pick["layout"], "gemischt", ch)
+    if kind == "prime":
+        key, de, en = "base-prime-01", "Haupt-Hive", "Prime Hive"
+    else:
+        key, de, en = "base-gleba-mother-01", "Gleba-Hive", "Gleba Hive"
+    if not ship:
+        return key, None, f"FEHLER Mutter {kind} seed={pick['seed']}"
+    de = f"{de}: {ch['de']} ({LAYOUTS_DE[pick['layout']]}, {sg.ARCHE_DE['gemischt']})"
+    en = f"{en}: {ch['en']} ({LAYOUTS_EN[pick['layout']]}, {sg.ARCHE_EN['gemischt']})"
+    e = base_entry(key, kind, "mother", planet, ship, pick["seed"], pick["layout"], "gemischt", ch, de, en)
+    u0, v0, u1, v1 = sg.bounds(ship.tiles)
+    return key, e, (f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
+                    f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1} {pick['char']}")
+
+
 def build(master, ship_keys=()):
     designs, report = {}, []
     idx = 0
@@ -696,6 +980,12 @@ def build(master, ship_keys=()):
             u0, v0, u1, v1 = sg.bounds(ship.tiles)
             report.append(f"ok {key:36s} {u1 - u0 + 1:3d}x{v1 - v0 + 1:<3d} Kacheln={len(ship.tiles):5d} "
                           f"Gebaeude={len(ship.ents):4d} Versuche={attempts + 1} {ck}")
+    # Mütter: je ein fester Entwurf mit eigenem Zufall (MOTHER_FIXED, gewählt per mothergen.py)
+    for kind in MOTHER_PLANET:
+        key, e, line = mother_design(kind, MOTHER_FIXED[kind] or mother_candidates(kind, 1)[0])
+        if e:
+            designs[key] = e
+        report.append(line)
     # Missionen: 10 Arten x 5 Gelaende, je mit eigener Wachstation und Beute
     for i, m in enumerate(mission_plan()):
         t = MISSION_TYPES[m["type"]]
