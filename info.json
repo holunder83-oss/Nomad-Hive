@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "title": "Nomad Hive",
   "author": "holunder",
+  "homepage": "https://discord.gg/GsABjQCaWK",
   "factorio_version": "2.1",
   "description": "Hostile factory stations build enemy ships, drones and soldiers that hunt your platforms and invade your planets. Works with Nomad, also playable on its own.",
   "dependencies": [

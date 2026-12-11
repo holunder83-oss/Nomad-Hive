@@ -40,6 +40,10 @@ and finally destroy its two mothers.
 - With **Enemy Race Manager**: Zerg, Protoss and Red Army with their own ships, bases and space fortresses.
 - Lots of settings – play it the way you like. Tips and tricks for every system. English and German.
 
+### Community
+- Discord: https://discord.gg/GsABjQCaWK – bug reports, ideas and questions welcome.
+- Source: https://github.com/holunder83-oss/Nomad-Hive
+
 ### Requirements
 - Factorio 2.1 with Space Age, **T.H.U.D.** (required).
 - Optional: Nomad, AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Scattergun Turret, Aircraft (Space Age),
