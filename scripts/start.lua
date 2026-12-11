@@ -90,6 +90,23 @@ local function build_fleet(force)
     end
     return st.fleets[force.index]
   end
+  if st.mode == "colonizer" then
+    -- (User 2026-12-11: „einfach 3 Hive-Zerstörer, in Arbeit lassen“) bis die echten Kolonisator-Entwürfe fertig sind:
+    -- 3 voll ausgestattete Hive-Zerstörer wie beim Zerstörer-Start; der erste ist das Mutterschiff.
+    for i = 1, 3 do
+      st.fleets[force.index] = nil
+      st.mode = "destroyer"
+      local ok, f = pcall(build_fleet, force)
+      st.mode = "colonizer"
+      local p = ok and f and f[1]
+      if p and p.valid then
+        p.name = "Hive Destroyer " .. i
+        fleet[#fleet + 1] = p
+      end
+    end
+    st.fleets[force.index] = fleet
+    return fleet
+  end
   for i, entry in ipairs(config.START_FLEET) do
     local p
     if entry.mother and has_nomad() then
@@ -119,7 +136,8 @@ function start.on_init()
     if freeplay then remote.call("freeplay", "set_disable_crashsite", true) end
     build_fleet(game.forces.player)
   elseif m == "colonizer" then
-    -- Spieler kommen auf die Flotte; ohne Nomad selbst (mit Nomad setzt Nomad sie aufs Mutterschiff)
+    -- Spieler kommen auf die Flotte (3 Hive-Zerstörer); Nomads eigener Schiffs-Start ist aus
+    if has_nomad() then remote.call("nomad", "disable_auto_player_setup") end
     if freeplay then remote.call("freeplay", "set_disable_crashsite", true) end
     build_fleet(game.forces.player)  -- gleich zu Beginn (weitere Forces beim ersten Spieler)
   elseif m == "nomad" and not has_nomad() then
@@ -155,11 +173,9 @@ function start.tick()
       elseif st.mode == "colonizer" then
         local fleet = build_fleet(player.force)
         player.print({"nomad-hive.start-colonizer-wip"})
-        -- ohne Nomad: aufs erste Schiff (Mutterschiff); mit Nomad macht das Nomad selbst
-        if not has_nomad() then
-          local mother = fleet[1]
-          if mother and mother.valid and player.character then pcall(player.enter_space_platform, mother) end
-        end
+        -- aufs erste Schiff (Mutterschiff); Nomads Schiffs-Start ist abgeschaltet
+        local mother = fleet[1]
+        if mother and mother.valid and player.character then pcall(player.enter_space_platform, mother) end
       elseif st.no_nomad then
         player.print({"nomad-hive.start-no-nomad"})
       end
