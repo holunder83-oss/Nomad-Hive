@@ -11,6 +11,14 @@ Space is no longer empty. **The Hive** – a hostile machine civilisation – bu
 own factories and hunts your platforms across the solar system. Track it down, fight it in orbit and on the ground,
 and finally destroy its two mothers.
 
+### A note from me
+I worked hard on this mod, but I need your feedback. There will be things I did not foresee, so please excuse me
+and tell me about them on Discord or in the discussion tab.
+
+**Want to help?** All ships, bases and towns in Nomad Hive are generated right now. I would love to replace them with
+real, hand-built designs, but I can't do that alone. If you enjoy building ships, Hive bases, space stations or
+towns, send me your blueprints – every contribution is welcome and will be credited.
+
 ### Space battles
 - Hive ships arrive as real platforms at your location, with a 10 second warning.
 - Pick a weapon and click targets, or draw **fire lanes** (focus, broadside, barrage, sweep, alternating fire) and
