@@ -581,5 +581,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Hub-Leiste: Knöpfe 44 px (gui.lua BUTTON_SIZE). Nomads Raumanzug (ncs-spacesuit) immer ab Start erforscht
   (control.lua START_TECHS).
 - Später (nur 2.0): jungle-raiders, robot-enemies als Gegner.
-- **Veröffentlichung:** Build-Skript (Zip ohne test-ships/, tools/, .git), Beschreibung, Bild, Portal-Seite,
-  Namensnennung CMA Graphics. Space Warfare ist seit 2026-12-11 aus der Mod entfernt.
+- **Veröffentlichung:** `python tools/build.py` baut dist/nomad-hive_<version>.zip aus dem committeten Stand (git archive
+  HEAD, ohne tools/, docs/, CLAUDE.md, test-ships/; bricht ab bei Verweisen auf test-ships). Release-Test 2026-12-11
+  mit dem Zip: nur Thud sowie Nomad + Bob/Heavy Gun/Scattergun/Aircraft fehlerfrei. Changelog 1.0.0 neu geschrieben,
+  Portal-Text docs/portal-description.md (Namensnennung CMA Graphics). Noch offen: Hochladen, Bilder.
+  Space Warfare ist seit 2026-12-11 aus der Mod entfernt.

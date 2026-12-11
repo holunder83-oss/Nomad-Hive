@@ -1,49 +1,45 @@
 ---------------------------------------------------------------------------------------------------
 Version: 1.0.0
-Date: 2026-11-29
+Date: 2026-12-11
+  Major Features:
+    - The Hive: a hostile machine civilisation with two mothers - the Gleba Hive (mini boss) and the Prime Hive far
+      beyond Aquilo. Both are huge fortified ground bases with an inner base, a kill zone and a walled outer ring of
+      turrets, shields, barracks and vehicle guards, and a space station in orbit. Destroy both to win (you can keep
+      playing).
+    - Space battles: Hive ships appear as real platforms at your location after a 10 second warning. Pick a weapon in
+      the battle bar and click targets, or draw fire lanes (focus, broadside, barrage, sweep, alternating fire) and
+      save them as templates. Shields with bubbles, overload and overcharge, hubs that can be shot down, boarding
+      drones and soldiers in drop pods, emergency protocols (ransom, escape, self-destruct, surrender ...), wrecks to
+      salvage and ships that explode when defeated.
+    - Hive ships are generated designs in 7 classes from scout to dreadnought, plus fleets (a flagship with escorts)
+      and space stations with pods that fall one by one. With Enemy Race Manager, Zerg, Protoss and Red Army build
+      their own ships, bases and space fortresses.
+    - Missions: multi-phase operations on Hive locations (orbit target, kill targets, camps, hold, take the vault,
+      destroy the base) with incidents, short/long variants, chains, towns to liberate or defend, and outposts you
+      can request yourself (light, medium, heavy, boss).
+    - Progress and menace: what you research decides how strong the Hive and the factions become. Hive science and
+      research triggers raise the menace level; the Hive develops its own skill tree that you can decode.
+    - Invasions and raids: drop pods, crashing ships and landing ships that become outposts on your planets, plus
+      raids with themed loot.
   Features:
-    - Hive locations: every planet gets its own Hive (Nauvis Hive, Vulcanus Hive, ...) next to it on the star map.
-      A guard station in orbit attacks anyone arriving; the Hive base on the ground is where the Hive builds ships.
-    - Land on a Hive with T.H.U.D. Soft landings are kept out of an exclusion zone around the base (red circle),
-      emergency landings may go anywhere.
-    - Destroyed is destroyed: a Hive base without turrets and spawners is destroyed, drops a big loot pile and
-      vanishes from the star map once nobody is there any more.
-    - The Nauvis Hive is revealed after your first won space battle.
-    - Recon satellite and satellite launcher: deployed over a planet, the satellite gives a permanent live view of
-      a large area, locates that planet's Hive and lists Hive ships in the system. It fails after about 15 hours.
-      Over a Hive location the station shoots it down while it stands.
-    - Hive stations drop 30 Hive cores.
-    - Hives build the ships: every attack is produced by a specific Hive (the one of the planet your largest ship
-      is at, otherwise the weakest Hive left). Stronger Hives build stronger ships. Destroying a Hive cancels
-      everything it was building; with no Hive left, no more attacks come.
-    - Hives also build ships on their own once they know you: one at a time per Hive, with build time and a pause
-      in between, getting stronger the longer the Hive lives. Only destroying it stops this.
-    - The main Hive ("Hive"), far beyond Aquilo, is revealed when you discover Aquilo. Destroying it wins the game
-      (you can keep playing).
-    - Invasions of your planets, with long warning: drop pods with soldiers and drones, Hive ships that crash on
-      purpose, and Hive ships that land with T.H.U.D and become outposts sending waves until you destroy them.
-    - Hive vehicles: cars and tanks of every installed mod (and vanilla) become Hive units with the vehicle's
-      look, health and weapon; spidertrons of every mod become real Hive spiders on autopilot. Robot Army droids
-      join too. Weaker Hives get light vehicles, stronger ones tanks and spidertrons. They arrive in drop pods,
-      are unloaded by outposts and guard Hive bases.
-    - Biters and the Hive fight each other; biters near a nest charge Hive squads that come close.
-    - Recommended (optional) mods: AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Modular Turrets.
-    - Two mother Hives only: the Gleba Hive and the main Hive. They send colony ships that found hidden colonies on
-      the other Hive locations (Nauvis too). Intercept the ship in orbit, or find and destroy the colony before
-      it grows. Radars on a planet raise the chance to discover colonies there, a satellite finds them for sure.
-      Destroy both mothers to win.
-    - Missions: while a mother Hive lives, Hive signals (Alpha … Zeta) appear next to planets with a growing
-      outpost. Destroy it for loot (Hive data) and the location disappears again.
-    - Satellites scan the whole planet slowly like a radar and can be steered by hand to explore quickly
-      ("Steer" in the combat window). Research optics, drive, wide-angle scan and signal analysis.
-    - Turrets of other mods fire in ship combat too (ammo handled by its category).
-    - Hive bases grow: red construction drones slowly build new turret nests, mortars, rockets, barracks and
-      roboports at the edge, foundation over water first, and rebuild what you destroy. Take out the roboports.
-    - Hive bases defend themselves: barracks around the base send waves of soldiers and drones at anything of
-      yours nearby, bigger for stronger Hives and when you come close.
----------------------------------------------------------------------------------------------------
-Version: 0.1.0
-Date: 2026-11-28
-  Features:
-    - Hive units, ship-to-ship combat, boarding, wall breaker mortar, railgun, shields, research-triggered attacks,
-      Hive cores and Hive data.
+    - Own troops: barracks train soldiers, combat drones, vehicle troops from every installed vehicle mod and Robot
+      Army droids; an airport trains aircraft troops. Troop bar with attack, patrol, hold, guard, follow, board and
+      deploy; barracks upgrades for speed, modules, productivity, quality and capacity. Amphibious vehicles research
+      lets vehicle troops cross water, later lava and the ammonia ocean.
+    - Boarding pods and pod stations to board enemy ships; ground drops from orbit onto any planet and recall.
+    - Civil ships, traders, bounty hunters and the Wanderer: contracts with deadlines, special deals, a black market,
+      reputation that changes prices and how often bounty hunters come.
+    - Recon satellites with live view, sector scan, cluster bomb and upgrades; an intel log of leads to Hive
+      locations; finds such as villages, crash sites, smugglers and brood nests.
+    - Loot storage for all loot, Hive cores, Hive data and Hive science, Hive weapons as rare finds, salvage from
+      wrecks and destroyed Hive buildings, a loot pool of real buildings and items.
+    - Shields work on platforms and on the ground; Hive bases defend themselves with waves, sorties and strike teams
+      against long-range fire.
+    - Start options: Nomad, vanilla, or the Hive Destroyer starting ship.
+    - Many settings so everyone can play the way they like: attacks, invasions, raids, missions, traders, boarding,
+      growth, click-to-fire, victory, frequency, strength, grace period, loot factor, troop limit and more.
+    - Tips and tricks entries for every system, German and English texts.
+  Info:
+    - Requires T.H.U.D. Nomad is optional. Optional support for AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun
+      Turret, Scattergun Turret, Aircraft (Space Age), Repair Turret, Shield Generators and Enemy Race Manager.
+    - Graphics partly from CMA Graphics 0.3.0 by trentmkelly (CC0).
