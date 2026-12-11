@@ -43,3 +43,4 @@ Date: 2026-12-11
     - Requires T.H.U.D. Nomad is optional. Optional support for AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun
       Turret, Scattergun Turret, Aircraft (Space Age), Repair Turret, Shield Generators and Enemy Race Manager.
     - Graphics partly from CMA Graphics 0.3.0 by trentmkelly (CC0).
+    - Blue jet icons recoloured from Aircraft by Stifling_Bossness and Nicholas Gower (MIT, license in graphics/icons).

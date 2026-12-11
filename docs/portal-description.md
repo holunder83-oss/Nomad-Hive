@@ -46,5 +46,15 @@ and finally destroy its two mothers.
   Repair Turret, Shield Generators, Enemy Race Manager (Zerg, Protoss, Red Army).
 
 ### Credits
-- Part of the graphics: **CMA Graphics 0.3.0** by trentmkelly (CC0, https://mods.factorio.com/mod/cma-graphics) – thank you!
-- Blue jet icons for own aircraft troops are recoloured from the **Aircraft** mod by Nicholas Gower (MIT license).
+- **CMA Graphics 0.3.0** by trentmkelly (CC0, https://mods.factorio.com/mod/cma-graphics): shield generator, shield
+  battery and capacitor, satellite launcher, barracks and airport graphics (some of them modified). Thank you!
+- **Aircraft** by Stifling_Bossness and Nicholas Gower / MeteorSwarm (MIT license): the blue jet icons of your own
+  aircraft troops are recoloured from it. License text included in the mod (graphics/icons/LICENSE-Aircraft.txt).
+- **Factorio / Space Age** graphics and sounds by Wube Software, partly recoloured (Hive and troop units, drop pods,
+  icons).
+- Built for and with **T.H.U.D. – Total Hull Unscheduled Descent** by Klaudia (required).
+- Optional support, thanks to their authors: **Nomad** (holunder), **Enemy Race Manager** with Zerg, Protoss and
+  Red Army (heyqule, HD assets SHlNZ0U), **Bob's Warfare** (Bobingabout), **Robot Army** (Kyranzor),
+  **AAI Vehicles** (Earendel), **Heavy Gun Turret** (Talandar), **Modular Turrets / Scattergun** (wodzu93),
+  **Repair Turret** (Klonan), **Shield Generators** (DBotThePony), **Aircraft** (MeteorSwarm).
+- Everything else (code, ship designs, Hive graphics like houses, cocoons and shield bubbles) made for this mod.
