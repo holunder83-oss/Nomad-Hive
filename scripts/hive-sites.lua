@@ -237,7 +237,23 @@ local function build_base(parent, site)
   local ring = clear - 6
   for i = 1, count do
     local a = (i - 0.5) / count * 2 * math.pi
-    local pos = surface.find_non_colliding_position("nh-barracks", {at.x + math.cos(a) * ring, at.y + math.sin(a) * ring}, 12, 1)
+    -- Im Wasser (Gleba-Sumpf, Basis auf Fundament) fand sich kein Platz → keine Kasernen, keine Wellen: weiter
+    -- außen nach Land suchen, sonst Fundament unter die Kaserne legen.
+    local pos
+    for out = 0, 40, 8 do
+      pos = surface.find_non_colliding_position("nh-barracks",
+        {at.x + math.cos(a) * (ring + out), at.y + math.sin(a) * (ring + out)}, 6, 1)
+      if pos then break end
+    end
+    if not pos and prototypes.tile["foundation"] then
+      pos = {x = math.floor(at.x + math.cos(a) * ring) + 0.5, y = math.floor(at.y + math.sin(a) * ring) + 0.5}
+      local pad = {}
+      for dx = -5, 5 do
+        for dy = -5, 5 do pad[#pad + 1] = {name = "foundation", position = {pos.x + dx, pos.y + dy}} end
+      end
+      surface.set_tiles(pad, true, false, true, false)
+      pos = surface.find_non_colliding_position("nh-barracks", pos, 6, 1)
+    end
     if pos then surface.create_entity{name = "nh-barracks", position = pos, force = config.FORCE} end
   end
   -- Hive-Labore mit Wissenschaftspaketen (Außenposten: Schwierigkeit aus open_outpost)
