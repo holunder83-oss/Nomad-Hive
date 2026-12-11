@@ -353,7 +353,7 @@ local function pod_buttons(prow, ps, own, enemy)
 end
 
 local function lane_buttons(head, ps, groups)
-  if not head.nh_lane_focus then return end
+  if not head.nh_lane_broadside then return end
   if ps.lane_mode == true then ps.lane_mode = "focus" end  -- Stand mit einem Schalter (Version 7)
   local active = ""
   for _, d in pairs(LANE_BTN) do
@@ -587,13 +587,16 @@ local function build(player, list, data)
       -- Schusslinien (User: „mit den zwei Knöpfen war es ok, nur nicht klar, was gewählt ist“): Fokus/Breitseite
       -- als Schalter, der aktive mit Haken und eingedrückt, daneben der Hinweis (lane_caption)
       -- Leiste zu lang (User, 2026-12-05): Linienarten als Symbol-Knöpfe, die aktive eingedrückt + Name daneben
+      -- nur freigeschaltete Arten (Forschungen nh-lanes-*, Breitseite immer; User 2026-12-10)
       for _, d in pairs(LANE_BTN) do
-        head.add{type = "sprite-button", name = d.name, style = "tool_button", sprite = "item/" .. d.tool,
-          tooltip = {"nomad-hive." .. d.key .. "-tooltip"}, tags = {nh = "bb_lanes", platform = ship.own.index, mode = d.mode}}
+        if lanes.unlocked(player.force, d.mode) then head.add{type = "sprite-button", name = d.name, style = "tool_button", sprite = "item/" .. d.tool,
+          tooltip = {"nomad-hive." .. d.key .. "-tooltip"}, tags = {nh = "bb_lanes", platform = ship.own.index, mode = d.mode}} end
       end
       head.add{type = "label", name = "nh_lane_active"}.style.minimal_width = 0
-      head.add{type = "sprite-button", name = "nh_lane_alt", style = "tool_button", sprite = "virtual-signal/signal-shuffle",
-        tooltip = {"nomad-hive.bar-alternate-tooltip"}, tags = {nh = "bb_alt", platform = ship.own.index}}
+      if lanes.unlocked(player.force, "alternate") then
+        head.add{type = "sprite-button", name = "nh_lane_alt", style = "tool_button", sprite = "virtual-signal/signal-shuffle",
+          tooltip = {"nomad-hive.bar-alternate-tooltip"}, tags = {nh = "bb_alt", platform = ship.own.index}}
+      end
       head.add{type = "sprite-button", style = "tool_button_red", sprite = "utility/trash",
         tooltip = {"nomad-hive.bar-lanes-clear-tooltip"}, tags = {nh = "bb_clear", platform = ship.own.index}}
       lane_buttons(head, ps)
@@ -811,6 +814,7 @@ function bar.on_click(event, player)
     if fight.own == own then enemies[#enemies + 1] = fight.enemy end
   end
   if tags.nh == "bb_alt" then
+    if not lanes.unlocked(player.force, "alternate") then return end
     local names = alt_names(ps, own)
     local on = not alt_on(ps, own)
     lanes.set_alternate(own.index, names, on)
@@ -889,6 +893,7 @@ function bar.on_click(event, player)
   end
   if tags.nh == "bb_lanes" then
     -- Fokus/Breitseite an (nochmal = aus); das Werkzeug in der Hand wechselt gleich mit. Ohne Waffe: alle Waffen.
+    if not lanes.unlocked(player.force, tags.mode) then return end
     ps.lane_mode = ps.lane_mode ~= tags.mode and tags.mode or nil
     lanes.visibility_tick()
     local name = ps.sel and ps.sel.platform == own.index and ps.sel.name
@@ -928,7 +933,7 @@ function bar.on_click(event, player)
   if tags.nh == "bb_grp" then
     name = lanes.GROUP .. tags.group
     -- Kampflinie gibt es nur mit Linie: ohne gewählte Linienart Fokus
-    if not ps.lane_mode then ps.lane_mode = "focus" end
+    if not ps.lane_mode then ps.lane_mode = lanes.unlocked(player.force, "focus") and "focus" or "broadside" end
   end
   if ps.sel and ps.sel.platform == own.index and ps.sel.name == name then
     -- abwählen

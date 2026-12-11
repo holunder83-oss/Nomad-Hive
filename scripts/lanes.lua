@@ -50,10 +50,36 @@ local function mode_for(item, kind)
   if kind == "alt" then return OTHER[m] end
   return m
 end
+-- Linienarten per Forschung (User 2026-12-10: „Linien in einzelne Forschungen, Breitseite von Anfang an“).
+-- Ohne Eintrag (Breitseite) oder ohne Forschungs-Prototyp: frei.
+lanes.TECH = {focus = "nh-lanes-focus", zone = "nh-lanes-zone", sweep = "nh-lanes-sweep", alternate = "nh-lanes-alternate"}
+function lanes.unlocked(force, mode)
+  local name = lanes.TECH[mode]
+  local tech = name and force and force.technologies[name]
+  return not tech or tech.researched
+end
+-- Umschalt+ziehen wechselt nur zu einer freigeschalteten Art, sonst bleibt es bei der des Werkzeugs
+local function alt_mode(event)
+  local m = mode_for(event.item, "alt")
+  local player = game.get_player(event.player_index)
+  if player and not lanes.unlocked(player.force, m) then return MODE_OF[event.item] end
+  return m
+end
+-- Breitseite/Schwenk mindestens BROADSIDE_MIN Felder lang (User 2026-12-10): kürzere Linien wachsen um die Mitte
+local BROADSIDE_MIN = 16
+local function stretch(mode, from, to)
+  if mode ~= "broadside" and mode ~= "sweep" then return from, to end
+  local dx, dy = to.x - from.x, to.y - from.y
+  local len = math.sqrt(dx * dx + dy * dy)
+  if len >= BROADSIDE_MIN or len < 0.01 then return from, to end
+  local k = BROADSIDE_MIN / len / 2
+  local mx, my = (from.x + to.x) / 2, (from.y + to.y) / 2
+  return {x = mx - dx * k, y = my - dy * k}, {x = mx + dx * k, y = my + dy * k}
+end
 local function kind_of(event)
   local m = event.selection_mode
   local sm = defines.selection_mode
-  if m == sm.alt_select then return mode_for(event.item, "alt") end
+  if m == sm.alt_select then return alt_mode(event) end
   if m == sm.reverse_select or m == sm.alt_reverse_select then return "delete" end
   return mode_for(event.item, "select")
 end
@@ -829,6 +855,7 @@ end
 -- alle sieht). Gibt Anzahl Geschütze und „eingerastet“ zurück.
 function lanes.add(force, own, enemy, from, to, turrets, mode, auto, group)
   mode = mode or "focus"
+  from, to = stretch(mode, from, to)
   local origin, clamped, to2 = origin_of(mode, from, to)
   local groups, order = {}, {}
   -- Kampflinie: alle ihre Geschütze auf EINER Linie (Name "grp:<id>", Beschriftung = Name der Kampflinie)
@@ -1006,6 +1033,7 @@ function lanes.on_preview(event)
   if mode == "delete" or not (event.position and event.cursor_position) then return end
   local from, to = ends(event)
   if (to.x - from.x) ^ 2 + (to.y - from.y) ^ 2 < 1 then return end
+  from, to = stretch(mode, from, to)
   local o, clamped, to2 = origin_of(mode, from, to)
   local color = clamped and {r = 1, g = 0.6, b = 0.3, a = 0.9} or {r = 1, g = 1, b = 1, a = 0.9}
   local list = {}
@@ -1059,7 +1087,7 @@ end
 -- `kind`: "select" (ziehen), "alt" (Umschalt+ziehen), "delete" (rechts ziehen)
 function lanes.on_selected(event, kind)
   if not MODE_OF[event.item] then return false end
-  local mode = mode_for(event.item, kind)
+  local mode = kind == "alt" and alt_mode(event) or mode_for(event.item, kind)
   local player = game.get_player(event.player_index)
   if not player then return true end
   local st, own, enemy = state(player, event)
