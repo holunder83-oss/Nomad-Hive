@@ -276,7 +276,11 @@ local config = {
   -- Hive-Angriffe +1 Schiffsklasse, Hive-Orte +1 Stärke, ERM-Stufe +1, Einheiten-Band +1, Brut je Nest +1,
   -- Festung eine Missions-Stufe früher; Entwicklung skill_speed schneller je Stufe, Welle +wave_per, ERM-Geschütze
   -- +gun_power Feuerkraft je Stufe.
-  MENACE = {trigger = 0.5, packs = 500, max = 12, hive_tier_every = 3, skill_speed = 0.04, site_every = 4,
+  -- Bedrohung (User 2026-12-11: „anpassen, wie viel es braucht, dass der Hive auflevelt, passend zu den Packs, am Anfang
+  -- weniger pro Stufe als am Schluss“): 18 Trigger-Forschungen × trigger = 6 Stufen, Hive-Pakete 6 Stufen über
+  -- pack_steps (verbrauchte Pakete insgesamt; alle Forschungen zusammen ≈ 121 000, Abstände 10k → 33k wachsend,
+  -- Anfang ruhiger: Fortschritt 3 ≈ Stufe 3, Fortschritt 4 ≈ 6).
+  MENACE = {trigger = 1 / 3, pack_steps = {10000, 24000, 40000, 58000, 82000, 115000}, max = 12, hive_tier_every = 3, skill_speed = 0.04, site_every = 4,
     erm_level_every = 3, band_every = 4, brood_every = 4, wave_per = 1, gun_power = 0.06, fortress_every = 4},
   -- Qualität bei Fraktions-Gebäuden (hive-ships.build): Chance je Geschütz/Nest = base + per_tier × Stufe (0–8),
   -- Qualität dann wie bei Hive-Waffen (config.hive_weapon_quality) – auf Stufe 8 etwa jedes dritte.

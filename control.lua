@@ -933,7 +933,7 @@ remote.add_interface("nomad-hive", {
     local f = game.forces[force or "player"]
     if points then menace.set(f, points) end
     return {level = menace.level(f), points = menace.points(f), max = menace.max(), hive_tiers = menace.hive_tiers(f),
-      erm_levels = menace.erm_levels(), brood = menace.brood_extra(), gun = menace.gun_mult()}
+      erm_levels = menace.erm_levels(), brood = menace.brood_extra(), gun = menace.gun_mult(), packs = menace.packs(f)}
   end,
   -- Notprotokoll (scripts/emergency.lua): emergency(art) erzwingt die nächste Variante (nil = Zufall), emergency_status
   -- listet je Kampf die Varianten an den Hubs; test_player_ship(art, ort) baut ein Schiff der Spieler-Force (Test)

@@ -226,8 +226,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   räumt growth.tick ab und setzt sie aus g.queue einzeln neu (sonst bauten Drohnen sie mit Bauteil-Material sofort).
   Grenze (Stufe 0 Bauplan): insgesamt höchstens GROWTH.rebuild.cap 0,5 × Gebäude (g.peak), dann aufgegeben + Meldung.
 - **Bedrohung** (scripts/menace.lua, User 2026-12-06: „je mehr Hive-Wissenschaft erforscht, desto schwerer“, Hive und
-  Fraktionen gemeinsam): Punkte je Force aus Trigger-Forschungen (je 0,5, auch neue Nauvis-Trigger Erweiterte
-  Ölverarbeitung/Raketensilo) und verbrauchten Hive-Paketen (500 = 1), Stufe 0–12 (config.MENACE). Wirkt: Hive-Angriffe
+  Fraktionen gemeinsam): Punkte je Force aus Trigger-Forschungen (je 1/3, 18 Stück = 6 Stufen, auch Nauvis-Trigger
+  Erweiterte Ölverarbeitung/Raketensilo) und verbrauchten Hive-Paketen über wachsende Schwellen MENACE.pack_steps
+  10k/24k/40k/58k/82k/115k = 6 Stufen (User 2026-12-11: „passend zu den Packs“, dann „Anfang ruhiger“; alle
+  Forschungen ≈ 121 000 Pakete), Stufe 0–12 (config.MENACE). Wirkt: Hive-Angriffe
   +1 Klasse je 3 (threat prod_bonus), Skilltree schneller, sites.bonus, ERM-Stufe (erm.level, faction-ships
   brood_unit, hive-ships bopts.level), Brut/Welle (combat brood), ERM-Feuerkraft (quality_of), Festungen früher
   (missions.fortress_size). Anzeige Hive-Fenster Reiter Hive, Remote menace(points). Kapseln je Rasse (drop-pods
@@ -332,6 +334,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - **Feuern per Klick**: Waffe in der Gefechtsleiste wählen, Ziele anklicken/einrahmen; Abklingzeit je Waffenart für
   beide Seiten (COMBAT_PACE 2). Auto-Zielen per Forschung (braucht die 3 Space-Age-Planetenpakete) oder Einstellung.
   Gezogene Linie feuert immer, auch ohne Auto-Zielen (User 2026-12-10); Auto-Zielen = Linien werden automatisch gezogen.
+  Linienarten als Forschungen (User 2026-12-10/11): Breitseite von Anfang an, nh-lanes-focus/-alternate (Militär 2 + Weltraum) und
+  -zone/-sweep (+ Chemie, + Weltraum), je 50 Hive-Pakete (+ Hive-Analyse), parallel, keine Kette (lanes.TECH/lanes.unlocked); Breitseite/Schwenk mind. 16 Felder lang.
 - Ein Geschoss je Turm (Raketen, Kanonen, Laser …), Gatling/Schrot Streufeuer; Stärke je Turm (power_of) und Qualität
   wirken. Animationen wichtig (Spuren, sichtbare Geschosse). Flammenwerfer nur gegen Enterer. Spezialmunition echt.
 - Gebäude-Qualität auf Hive-Schiffen (User 2026-12-07): jedes Gebäude mit 10 % in Qualität (ships.build, nur Hive-Force

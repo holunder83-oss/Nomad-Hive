@@ -627,7 +627,8 @@ local function fill_missions(body, player)
       colored(sb, {"nomad-hive.win-menace", l, config.MENACE.max,
         cap and "" or {"nomad-hive.win-menace-next", math.floor((p - math.floor(p)) * 100)},
         menace.hive_tiers(force), math.floor(100 * (1 - menace.skill_mult()) + 0.5)},
-        l >= 6 and C_BAD or nil, "default-bold").tooltip = {"nomad-hive.win-menace-tooltip", config.MENACE.packs}
+        l >= 6 and C_BAD or nil, "default-bold").tooltip = {"nomad-hive.win-menace-tooltip", config.MENACE.pack_steps[1],
+          config.MENACE.pack_steps[#config.MENACE.pack_steps], math.floor(menace.packs(force))}
     end
     colored(sb, {"nomad-hive.win-skills-hint", config.HIVE_SKILLS.decode}, C_DIM)
     local grid = sb.add{type = "table", column_count = 4}
