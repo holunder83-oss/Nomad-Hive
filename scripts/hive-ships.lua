@@ -176,12 +176,29 @@ function ships.build(surface, def, offset, opts)
   end
   local poles, modded = {}, {}
   local erm_quality = remote.interfaces["enemyracemanager"] and remote.interfaces["enemyracemanager"].skip_roll_quality
+  -- Geschütze mit Feuerkegel (Scattergun-Mod: 20°–180°, Bobs Plasma 120°) am Boden nach außen drehen (User 2026-12-11:
+  -- „Geschütze sollen dorthin schießen, wo sie sollen“): der Generator stellt alle nach Norden, an Süd-/Ost-/Westmauer
+  -- zielten sie in die Basis. Richtung weg von der Mitte der Basis, 8 Richtungen (sonst 4).
+  local ground = not surface.platform
   for _, p in pairs(parts) do
     -- ERM-Gebäude (Fraktions-Schiffe): ERM würfelt sonst die Qualität neu und ersetzt das Gebäude
     local erm_part = p.name:find("^enemy_erm_")
     if erm_part and erm_quality then pcall(remote.call, "enemyracemanager", "skip_roll_quality") end
-    local ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = p.direction,
+    local dir = p.direction
+    local proto = ground and prototypes.entity[p.name]
+    local aim = proto and proto.turret_base_has_direction and (p.position[1] ~= ox or p.position[2] ~= oy)
+    if aim then
+      -- Winkel im Uhrzeigersinn ab Norden (Factorio: y nach unten)
+      local a = math.atan2(p.position[1] - ox, -(p.position[2] - oy))
+      dir = (math.floor(a / (2 * math.pi) * 8 + 0.5) % 8) * 2
+    end
+    local ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = dir,
       quality = p.quality, force = force, raise_built = false})
+    if aim and not (ok and e) then
+      dir = (math.floor(math.atan2(p.position[1] - ox, -(p.position[2] - oy)) / (2 * math.pi) * 4 + 0.5) % 4) * 4
+      ok, e = pcall(surface.create_entity, {name = p.name, position = p.position, direction = dir,
+        quality = p.quality, force = force, raise_built = false})
+    end
     local recipe = ok and e and recipes[tostring(p.position[1]) .. "," .. tostring(p.position[2])]
     if recipe then pcall(e.set_recipe, recipe) end
     if ok and e and e.type == "electric-pole" then poles[#poles + 1] = e end
