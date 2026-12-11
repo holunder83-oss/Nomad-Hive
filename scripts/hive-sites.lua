@@ -33,7 +33,7 @@ local function delete_site_surface(parent, surface)
   if not (surface and surface.valid) then return true end
   -- Hive-Schwarm (scripts/swarm.lua): Bodenbeute bleibt liegen, außer Einstellung nh-swarm-salvage
   local st = storage.nh_sites and storage.nh_sites[parent]
-  if not (st and st.swarm_no_salvage) then lootfly.salvage(surface, "nh-hive-" .. parent, parent:match("^(.+)%-%d+$") or parent, ships.is_target_force) end
+  if not (st and st.swarm_no_salvage) then lootfly.salvage(surface, "nh-hive-" .. parent, config.HOME[parent] or parent:match("^(.+)%-%d+$") or parent, ships.is_target_force) end
   allies.evacuate(surface)
   return pcall(game.delete_surface, surface)
 end
@@ -388,7 +388,7 @@ local function check_destroyed(parent, site)
     site.free_at = game.tick + config.ticks(config.COLONY.cooldown)
   end
   if sites.is_mission(parent) then loot = missions.scaled_loot(site, loot) end
-  lootfly.deliver(surface, site.base_at, location, sites.planet_of(parent), loot, ships.is_target_force)
+  lootfly.deliver(surface, site.base_at, location, config.HOME[parent] or sites.planet_of(parent), loot, ships.is_target_force)
 end
 
 -- Haupt-Hive zerstört: Sieg (weiterspielen geht).

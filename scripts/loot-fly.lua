@@ -292,6 +292,8 @@ function fly.wait(location, planet, items)
   items = fly.normalize(items)
   if #items == 0 then return end
   local w = waiting()
+  -- nur echte Orte (Haupt-Hive: Elternname „prime“ ist kein Ort → Absturz in pending_tick)
+  if planet and not prototypes.space_location[planet] then planet = nil end
   w[#w + 1] = {location = location, planet = planet, items = items, since = game.tick}
 end
 
@@ -316,7 +318,7 @@ function fly.pending_tick(is_target_force)
     for _, force in pairs(game.forces) do
       if is_target_force(force) then
         for _, loc in pairs{entry.location, entry.planet} do
-          for _, p in pairs(loc and force.get_space_platforms(loc) or {}) do
+          for _, p in pairs(loc and prototypes.space_location[loc] and force.get_space_platforms(loc) or {}) do
             if p.valid and p.hub and p.hub.valid then
               hub = p.hub
               break
