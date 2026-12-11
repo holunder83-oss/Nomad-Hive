@@ -24,6 +24,7 @@ local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
 local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
+local shields = require("scripts.shields")
 skills.ships = ships
 
 local sites = {}
@@ -189,6 +190,7 @@ function sites.lay_base(surface, def, at, opts)
   else
     ships.build(surface, def, at, opts)
   end
+  shields.watch_area(surface, area)  -- Schildgeneratoren der Basis wirken am Boden
 end
 
 local function target_forces_now()
@@ -589,6 +591,16 @@ local function migrate()
     end
   end
   rebuild_old()
+  -- Schilde am Boden (2026-12-11): schon gebaute Basen einmal anmelden
+  if not storage.nh_gshield_migrated then
+    storage.nh_gshield_migrated = true
+    for _, site in pairs(data()) do
+      local s, at = site.surface, site.base_at
+      if site.base_built and s and s.valid and at then
+        shields.watch_area(s, {{at.x - 200, at.y - 200}, {at.x + 200, at.y + 200}})
+      end
+    end
+  end
   local version = script.active_mods["nomad-hive"]
   if storage.nh_migrated == version then return end
   storage.nh_migrated = version

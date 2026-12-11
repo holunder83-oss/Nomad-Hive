@@ -51,9 +51,22 @@ end
 -- Kerne fuer alle Turbinen/Generatoren der Force auf der Flaeche setzen (bereits versorgte werden uebersprungen).
 function power.setup(surface, force)
   heat_up(surface, force)
+  -- Am Boden (Hive-/Fraktions-Basen, User 2026-12-11: „Schilde funktionieren am Boden nicht“) reichte die Leistung
+  -- nicht: der Haupt-Hive mit 115 Strom-Geschützen hatte mit 8 Fusionsgeneratoren (400 MW) dauerhaft 0 Energie,
+  -- Schildgeneratoren und Plasma-Geschütze liefen nie. Dort × config.HIVE_GROUND_POWER.
+  local mult = surface.platform and 1 or config.HIVE_GROUND_POWER
   local have = {}
   for _, p in pairs(list()) do
-    if p.gen.valid then have[p.gen.unit_number] = true end
+    if p.gen.valid then
+      have[p.gen.unit_number] = true
+      -- alte Spielstände: Kerne dieser Fläche auf die neue Leistung
+      if p.surface == surface.index and p.core.valid and not p.mult_set then
+        p.mult_set = true
+        local per_tick = (OUTPUT[p.gen.name] or FALLBACK_OUTPUT) * mult / 60
+        p.core.electric_buffer_size = per_tick * 2
+        p.core.power_production = per_tick
+      end
+    end
   end
   for _, gen in pairs(surface.find_entities_filtered{name = {"steam-turbine", "fusion-generator", "steam-engine"}, force = force}) do
     if not have[gen.unit_number] then
@@ -66,11 +79,11 @@ function power.setup(surface, force)
       local core = #sources == #SOURCES[gen.name] and
         surface.create_entity{name = "nh-hive-power-core", position = gen.position, force = force}
       if core then
-        local per_tick = OUTPUT[gen.name] / 60
+        local per_tick = OUTPUT[gen.name] * mult / 60
         core.electric_buffer_size = per_tick * 2
         core.power_production = per_tick
         core.destructible = false
-        list()[#list() + 1] = {core = core, gen = gen, sources = sources, surface = surface.index}
+        list()[#list() + 1] = {core = core, gen = gen, sources = sources, surface = surface.index, mult_set = true}
       end
     end
   end
@@ -89,11 +102,11 @@ function power.setup(surface, force)
       if not have[pole.unit_number] then
         local core = surface.create_entity{name = "nh-hive-power-core", position = pole.position, force = force}
         if core then
-          local per_tick = FALLBACK_OUTPUT / 60
+          local per_tick = FALLBACK_OUTPUT * mult / 60
           core.electric_buffer_size = per_tick * 2
           core.power_production = per_tick
           core.destructible = false
-          list()[#list() + 1] = {core = core, gen = pole, sources = {}, surface = surface.index}
+          list()[#list() + 1] = {core = core, gen = pole, sources = {}, surface = surface.index, mult_set = true}
         end
       end
     end

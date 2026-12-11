@@ -363,11 +363,16 @@ end
 for _, f in pairs(died_filter) do robot_filter[#robot_filter + 1] = f end
 robot_filter[#robot_filter + 1] = {filter = "name", name = "nh-ship-status"}
 built_filter[#built_filter + 1] = {filter = "name", name = podst.NAME}
+for _, n in pairs{"nh-shield-generator", "nh-hive-shield"} do  -- Schilde am Boden (scripts/shields.lua note_built)
+  built_filter[#built_filter + 1] = {filter = "name", name = n}
+  robot_filter[#robot_filter + 1] = {filter = "name", name = n}
+end
 robot_filter[#robot_filter + 1] = {filter = "name", name = podst.NAME}
 local function on_built(event)
   podst.on_built(event, function(force) return (allies.pod_limits(force)) end)
   if not (event.entity and event.entity.valid) then return end
   shipstatus.on_built(event)
+  shields.note_built(event.entity)
   allies.on_built(event)
   hiveweapons.on_built(event)
 end
@@ -1005,6 +1010,17 @@ remote.add_interface("nomad-hive", {
   -- Schildzustand einer Plattform (fuer Tests).
   shield_status = function(platform) return shields.status(platform) end,
   shield_gens = function(platform) return shields.generator_list(platform) end,  -- Test: Generatoren einzeln
+  -- Test: Schilde am Boden (angemeldete Oberflächen, Generatoren mit Speicher/Strom)
+  shield_ground = function(surface)
+    local r = storage.nh_gshield and storage.nh_gshield[game.surfaces[surface].index]
+    local out = {registered = r ~= nil, areas = r and #r.areas or 0, gens = {}}
+    for _, g in pairs(storage.shield_gens or {}) do
+      if g.entity.valid and g.entity.surface.name == surface then
+        out.gens[#out.gens + 1] = {name = g.entity.name, buf = g.buf, failed = g.failed, pw = g.pw, energy = g.entity.energy}
+      end
+    end
+    return out
+  end,
   -- Test: Reparaturknopf (scripts/ship-repair.lua): run = false → Plan und Kosten, sonst reparieren
   ship_repair = function(platform, run)
     if run then return sr.run(platform) end

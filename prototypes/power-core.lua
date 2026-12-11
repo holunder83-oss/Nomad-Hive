@@ -17,7 +17,7 @@ data:extend{
     collision_mask = {layers = {}},
     selection_box = {{-1.3, -2.3}, {1.3, 2.3}},
     energy_source = {type = "electric", buffer_capacity = "1MJ", usage_priority = "primary-output",
-      input_flow_limit = "0W", output_flow_limit = "100MW"},
+      input_flow_limit = "0W", output_flow_limit = "100GW"},  -- Leistung setzt das Skript (power_production); 100 MW deckelten Basen am Boden
     energy_production = "0W",
     energy_usage = "0W",
     gui_mode = "none"

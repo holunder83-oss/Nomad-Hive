@@ -172,7 +172,30 @@ local function generators(surface)
   if not cache or game.tick >= cache.until_tick then
     cache = {until_tick = game.tick + 600, ids = {}}
     emitters()  -- ergänzt GEN_NAMES um die Protoss-Emitter
-    for _, e in pairs(surface.find_entities_filtered{name = shields.GEN_NAMES}) do
+    local found = {}
+    if surface.platform then
+      found = surface.find_entities_filtered{name = shields.GEN_NAMES}
+    else
+      -- Boden: nur angemeldete Basis-Bereiche und einzeln gebaute Generatoren (ganze Planeten abzusuchen kostet
+      -- 10–25 ms), shields.watch_area/note_built
+      local r = storage.nh_gshield and storage.nh_gshield[surface.index]
+      if r then
+        local seen = {}
+        for _, area in pairs(r.areas) do
+          for _, e in pairs(surface.find_entities_filtered{area = area, name = shields.GEN_NAMES}) do
+            if not seen[e.unit_number] then seen[e.unit_number] = true found[#found + 1] = e end
+          end
+        end
+        for id, e in pairs(r.ids) do
+          if e.valid then
+            if not seen[id] then seen[id] = true found[#found + 1] = e end
+          else
+            r.ids[id] = nil
+          end
+        end
+      end
+    end
+    for _, e in pairs(found) do
       local id = e.unit_number
       -- Hive-Schilde starten voll (sie haben keine Akkus, die vorher laden).
       gens[id] = gens[id] or {entity = e, failed = false,
@@ -711,17 +734,33 @@ function shields.direct_damage(entity, amount, force, kind)
 end
 
 -- Treffer der Geschosse abfangen (ohne Verursacher, von feindlicher Force, Schiff im Kampf).
+local absorb
 function shields.on_damaged(event, in_fight)
   if event.cause or storage.nh_direct then return end
   local entity = event.entity
   if not (entity and entity.valid and event.force and event.force ~= entity.force) then return end
   local platform = entity.surface.platform
   if not (platform and in_fight(platform)) then return end
+  absorb(event, true)
+end
+
+-- Schilde am Boden (User 2026-12-11: „die Schilde funktionieren am Boden noch nicht“): jeder Schaden von einer
+-- feindlichen Force (auch Einheiten und Geschütze mit Verursacher) an einem Gebäude unter einer aktiven Blase.
+-- Factorio rechnet die Schadens-Forschung hier selbst ein (kein Bonus-Faktor).
+function shields.on_ground_damaged(event)
+  if storage.nh_direct then return end
+  local entity = event.entity
+  if not (entity and entity.valid and event.force and event.force ~= entity.force) then return end
+  absorb(event, false)
+end
+
+absorb = function(event, bonus)
+  local entity = event.entity
   local kind = event.damage_type and event.damage_type.name
   -- Schadens-Forschung der angreifenden Force (Skript-Geschosse bekommen sie von Factorio nicht): Treffer × Faktor,
   -- der Mehrschaden geht unten mit durch den Schild (scripts/combat-bonus.lua)
   local base = event.final_damage_amount
-  local amount = base * cbonus.mult(event.force, kind)
+  local amount = bonus and base * cbonus.mult(event.force, kind) or base
   local mult = shields.break_mult(kind)
   if event.final_health <= 0 then
     -- Tödlicher Treffer (vorher ging er ganz am Schild vorbei): Die Lebenspunkte vor dem Treffer kennt man nicht
@@ -1002,16 +1041,22 @@ function shields.bars(platform)
   end
 end
 
+local draw_gens
 function shields.draw(platform)
   if not (platform.valid and platform.surface) then return end
+  draw_gens(platform.surface, generators(platform.surface))
+end
+
+draw_gens = function(surface, gens)
   storage.nh_bubbles = storage.nh_bubbles or {}
-  local hive = config.is_ai(platform.force)
   local ttl = config.FIRE_TICKS + 2
-  for _, g in pairs(generators(platform.surface)) do
+  for _, g in pairs(gens) do
+    local gforce = g.entity.force
+    local hive = config.is_ai(gforce)
     local size = shields.gen_radius(g) / BUBBLE_IMAGE_RADIUS
     local ok = not g.failed and powered(g) and g.buf > 0
     set_status(g)
-    draw_bar(g, hive, platform.force)
+    draw_bar(g, hive, gforce)
     local key = g.entity.unit_number
     local obj = storage.nh_bubbles[key]
     if obj and obj.valid then
@@ -1027,9 +1072,9 @@ function shields.draw(platform)
       if g.bub_b ~= blink then g.bub_b = blink obj.blink_interval = blink end
       obj.time_to_live = ttl
     else
-      obj = rendering.draw_animation{animation = "nh-shield-bubble", surface = platform.surface, target = g.entity,
+      obj = rendering.draw_animation{animation = "nh-shield-bubble", surface = surface, target = g.entity,
         animation_speed = 0.12, sprite_width = size, sprite_height = size, render_layer = "air-object",
-        tint = bubble_tint(ok, fill(g)), forces = not hive and {platform.force} or nil, time_to_live = ttl}
+        tint = bubble_tint(ok, fill(g)), forces = not hive and {gforce} or nil, time_to_live = ttl}
       storage.nh_bubbles[key] = obj
       g.bub_t, g.bub_b, g.bub_s = nil, nil, size
     end
@@ -1045,6 +1090,57 @@ function shields.draw(platform)
   end
   for key, bar in pairs(storage.nh_shield_bars or {}) do
     if not bar.bg.valid then storage.nh_shield_bars[key] = nil end
+  end
+end
+
+-- Boden: Bereich einer Hive-/Fraktions-Basis anmelden (hive-sites lay_base). Dort sucht generators() alle 10 s.
+function shields.watch_area(surface, area)
+  if not (surface and surface.valid) or surface.platform then return end
+  storage.nh_gshield = storage.nh_gshield or {}
+  local r = storage.nh_gshield[surface.index] or {areas = {}, ids = {}}
+  r.areas[#r.areas + 1] = area
+  storage.nh_gshield[surface.index] = r
+  data()
+  storage.shield_surfaces[surface.index] = nil
+end
+
+-- Boden: vom Spieler/Roboter gebauter Generator (control.lua on_built)
+function shields.note_built(e)
+  if not (e and e.valid) or e.surface.platform then return end
+  emitters()
+  local is_gen = false
+  for _, n in pairs(shields.GEN_NAMES) do if n == e.name then is_gen = true break end end
+  if not is_gen then return end
+  storage.nh_gshield = storage.nh_gshield or {}
+  local r = storage.nh_gshield[e.surface.index] or {areas = {}, ids = {}}
+  r.ids[e.unit_number] = e
+  storage.nh_gshield[e.surface.index] = r
+  data()
+  storage.shield_surfaces[e.surface.index] = nil
+end
+
+-- Jede Sekunde (combat.tick): Generatoren am Boden laden aus dem eigenen Strom (ohne Schild-Akkus), Blasen zeigen.
+function shields.ground_tick()
+  local all = storage.nh_gshield
+  if not all then return end
+  for idx, r in pairs(all) do
+    local surface = game.surfaces[idx]
+    if not (surface and surface.valid) then
+      all[idx] = nil
+    else
+      local gens = generators(surface)
+      if #gens == 0 and not next(r.ids) and #r.areas == 0 then all[idx] = nil end
+      for _, g in pairs(gens) do
+        local cap = shields.gen_capacity(g)
+        local rate = self_regen(g) or (config.is_ai(g.entity.force)
+          and config.HIVE_SHIELD_REGEN * skills.shield_regen_mult() or config.SHIELD_GROUND_REGEN)
+        if powered(g) then g.buf = math.min(cap, g.buf + rate * config.FIRE_TICKS / 60) end
+        cool(g, cap)
+        try_restart(g, cap)
+        if g.entity.name == "nh-shield-generator" then show_charge(g, cap) end
+      end
+      if #gens > 0 then draw_gens(surface, gens) end
+    end
   end
 end
 

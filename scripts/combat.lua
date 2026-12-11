@@ -2166,6 +2166,12 @@ end
 -- fangen Treffer am Hub ab wie an jedem Gebäude. Fällt der Hub, ist das Schiff verloren.
 -- Hive-Hubs nehmen Schaden: fällt der Hub, ist das Hive-Schiff besiegt (Wunsch des Users).
 function combat.on_damaged(event)
+  -- Schilde am Boden (scripts/shields.lua on_ground_damaged): nur auf angemeldeten Oberflächen
+  local gs = storage.nh_gshield
+  if gs then
+    local e = event.entity
+    if e and e.valid and gs[e.surface_index] then return shields.on_ground_damaged(event) end
+  end
   -- Läuft bei jedem Schaden im ganzen Spiel: ohne laufenden Kampf gibt es hier nichts zu tun.
   local all = storage.fights
   if not all or next(all) == nil then return end
@@ -2369,6 +2375,7 @@ function combat.tick()
       end
     end
   end
+  prof.timed("c:ground-shields", shields.ground_tick)
   for _, f in pairs(fights()) do
     for _, p in pairs{f.a, f.b} do
       if p.valid then

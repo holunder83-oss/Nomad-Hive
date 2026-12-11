@@ -240,6 +240,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Missions-Kill-Ziele zählen sie mit). Kampftest Gleba gegen 100 Bob-Panzer 2 + 100 Soldaten + Flugzeuge auf einem
   Haufen (Einheiten greifen je 5 s das nächste Geschütz an): Gleba gewinnt knapp mit 14 von 128 Geschützen. Haupt-Hive
   noch nicht gegen eine Armee getestet. Remote sat_place(force, ort) = unzerstörbarer Satellit (Tests/Vorführung).
+- Schilde am Boden (User 2026-12-11: „funktionieren am Boden noch nicht“): shields.lua wirkte nur auf Plattformen.
+  Jetzt: Basis-Bereich angemeldet (hive-sites lay_base → shields.watch_area, alte Basen per Migration), gebaute
+  Generatoren einzeln (on_built → note_built), storage.nh_gshield; ground_tick (combat.tick) lädt aus eigenem Strom
+  (Hive HIVE_SHIELD_REGEN, Spieler SHIELD_GROUND_REGEN) und zeichnet Blasen; combat.on_damaged → on_ground_damaged
+  fängt jeden Feind-Schaden (auch mit Verursacher) unter einer Blase. Strom am Boden: Kerne gaben höchstens 100 MW ab
+  (power-core output_flow_limit) → Haupt-Hive-Netz dauerhaft leer, Schilde und Plasma-Geschütze liefen nie; jetzt
+  100 GW Grenze und Bodenleistung × HIVE_GROUND_POWER 10. Bisherige Boss-Kampftests liefen mit diesem Fehler.
 - **Bedrohung** (scripts/menace.lua, User 2026-12-06: „je mehr Hive-Wissenschaft erforscht, desto schwerer“, Hive und
   Fraktionen gemeinsam): Punkte je Force aus Trigger-Forschungen (je 1/3, 18 Stück = 6 Stufen, auch Nauvis-Trigger
   Erweiterte Ölverarbeitung/Raketensilo) und verbrauchten Hive-Paketen über wachsende Schwellen MENACE.pack_steps

@@ -357,6 +357,10 @@ local config = {
   HUB_TOUGHNESS = {},
   -- Hive-Schilde: Generatoren der Hive laden ohne Akkus HIVE_SHIELD_REGEN J/s, solange sie Strom haben.
   HIVE_SHIELD_REGEN = 1000000,
+  -- Schilde am Boden (Spieler-Generatoren, ohne Schild-Akkus): J/s je Generator, solange er Strom hat
+  SHIELD_GROUND_REGEN = 1000000,
+  -- Hive-Kraftwerke am Boden: Leistung je Kern × HIVE_GROUND_POWER (Basen haben viel mehr Strom-Geschütze als Schiffe)
+  HIVE_GROUND_POWER = 10,
   -- Hive-Schiffe mit Schild-Akkus (User 2026-12-09: „Treffer leeren den Schildstromspeicher, bis er verbraucht ist“):
   -- Generatoren zahlen aus den Akkus (wie beim Spieler), Akkus starten voll und laden je Sekunde nur so viel nach
   -- (× Hive-Entwicklung Schildregeneration). HIVE_SHIELD_REGEN gilt nur noch für Schiffe ohne Akkus.
