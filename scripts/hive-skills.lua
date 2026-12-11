@@ -62,14 +62,14 @@ function skills.known(force, id)
   return k and k[force.index] and k[force.index][id] or false
 end
 
--- Hive-Daten (jede Qualität) aus Inventar des Spielers, dem Hub, auf dem er steht, und dem Beute-Lager.
+-- Hive-Daten (jede Qualität) aus Inventar des Spielers, Hub und Kisten des Schiffs, auf dem er steht, und dem Beute-Lager.
 local function take_data(player, count)
   local invs = {}
   local main = player.get_main_inventory()
   if main then invs[#invs + 1] = main end
   local p = player.surface.platform
   if p and p.hub and p.hub.valid and p.force == player.force then
-    invs[#invs + 1] = p.hub.get_inventory(defines.inventory.hub_main)
+    for _, inv in pairs(config.ship_inventories(p)) do invs[#invs + 1] = inv end
   end
   local have = 0
   for _, inv in pairs(invs) do

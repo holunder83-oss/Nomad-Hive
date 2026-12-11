@@ -253,11 +253,11 @@ function wanderer.open(player)
   row.add{type = "button", caption = {"nomad-hive.bounty-close"}, tags = {nh = "wanderer_close"}}
 end
 
--- Hive-Daten aus Hub/Beute-Lager (trader.api)
+-- Hive-Daten aus Hub, Kisten und Beute-Lager (trader.api)
 local function pay_data(force, own, n)
   if n <= 0 then return true end
   local api = require("scripts.trader").api
-  local hinv = own and own.valid and own.hub and own.hub.get_inventory(defines.inventory.hub_main)
+  local hinv = own and own.valid and own.hub and api.store(own)
   if not hinv or api.have(hinv, "nh-hive-data", force) < n then return false end
   api.pay_costs(hinv, force, {{name = "nh-hive-data", count = n}})
   return true

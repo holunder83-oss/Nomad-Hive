@@ -65,6 +65,19 @@ local function build_fleet(force)
           log("[nh-start] Startkiste " .. c.name .. " bei " .. c.at[1] .. "," .. c.at[2] .. " nicht gefunden")
         end
       end
+      -- Roboter in die Robohangars (config.START_ROBOTS), gleichmäßig verteilt; Rest in den Hub
+      local ports = p.surface.find_entities_filtered{type = "roboport", force = force}
+      for _, it in ipairs(config.START_ROBOTS.destroyer or {}) do
+        if prototypes.item[it[1]] then
+          local left = it[2]
+          for i, port in ipairs(ports) do
+            local inv = port.get_inventory(defines.inventory.roboport_robot)
+            local want = math.ceil(left / (#ports - i + 1))
+            if inv and want > 0 then left = left - inv.insert{name = it[1], count = want} end
+          end
+          if left > 0 and p.hub and p.hub.valid then p.hub.insert{name = it[1], count = left} end
+        end
+      end
       -- Geschütze geladen (config.START_TURRET_AMMO)
       local ammo = config.START_TURRET_AMMO.destroyer
       if ammo and prototypes.item[ammo.name] then
@@ -142,6 +155,20 @@ function start.on_init()
     build_fleet(game.forces.player)  -- gleich zu Beginn (weitere Forces beim ersten Spieler)
   elseif m == "nomad" and not has_nomad() then
     st.no_nomad = true
+  end
+  -- Starttext (User 2026-12-11: „Starternachricht für Hive anpassen“): Hive-Zerstörer eigener Text, sonst der Text von
+  -- Nomad bzw. Freeplay mit Hive-Absatz dahinter. Nomad setzt seinen in on_init vorher (Abhängigkeit „? nomad“).
+  if freeplay and remote.interfaces["freeplay"].set_custom_intro_message then
+    local hive = {"nomad-hive.intro-hive"}
+    local msg
+    if m == "destroyer" then
+      msg = {"nomad-hive.intro-destroyer", hive}
+    else
+      local base = remote.call("freeplay", "get_custom_intro_message")
+        or (script.active_mods["space-age"] and {"msg-intro-space-age"} or {"msg-intro"})
+      msg = {"", base, "\n\n", hive}
+    end
+    remote.call("freeplay", "set_custom_intro_message", msg)
   end
 end
 

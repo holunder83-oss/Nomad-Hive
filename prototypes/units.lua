@@ -72,7 +72,8 @@ data:extend{
   {
     type = "unit",
     name = "nh-soldier",
-    icon = character.icon,
+    -- rot wie alle Hive-Feinde (QoL 2026-12-11: sah in Alarmen/Statistik aus wie die Spielerfigur)
+    icons = {{icon = character.icon, icon_size = character.icon_size or 64, tint = HIVE_TINT}},
     flags = {"placeable-player", "placeable-enemy", "placeable-off-grid", "not-repairable", "breaths-air"},
     subgroup = "enemies",
     order = "z[nomad-hive]-a[soldier]",

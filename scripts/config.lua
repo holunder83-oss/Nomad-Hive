@@ -84,40 +84,7 @@ local config = {
   CLASSES = {"scout", "corvette", "frigate", "destroyer", "cruiser", "battleship", "dreadnought"},
   CLASS_INDEX = {scout = 1, corvette = 2, frigate = 3, destroyer = 4, cruiser = 5, battleship = 6, dreadnought = 7},
   TIER_STEP_EVERY = 4,
-  TRIGGERS = {
-    -- klein, 5 min
-    ["metallurgic-science-pack"] = {tier = 1, prep = 5},
-    ["electromagnetic-science-pack"] = {tier = 1, prep = 5},
-    ["agricultural-science-pack"] = {tier = 1, prep = 5},
-    ["asteroid-reprocessing"] = {tier = 1, prep = 5},
-    ["artillery"] = {tier = 1, prep = 5},
-    ["planet-discovery-vulcanus"] = {tier = 1, prep = 5},
-    ["planet-discovery-fulgora"] = {tier = 1, prep = 5},
-    ["planet-discovery-gleba"] = {tier = 1, prep = 5},
-    -- Nauvis (User 2026-12-06: „sonst ist man von Anfang an quasi in Stufe 4“): sanfter Einstieg vor dem All
-    ["advanced-oil-processing"] = {tier = 1, prep = 5},
-    ["rocket-silo"] = {tier = 2, prep = 20},
-    -- Giesserei: einfacher Kampf (User), bleibt leicht
-    ["foundry"] = {tier = 1, prep = 10, fixed = true},
-    -- mittel, 20 min
-    ["mech-armor"] = {tier = 2, prep = 20},
-    ["nuclear-power"] = {tier = 2, prep = 20, invasion = "pods"},
-    ["biolab"] = {tier = 3, prep = 20, invasion = "crash"},
-    ["cryogenic-science-pack"] = {tier = 3, prep = 20},
-    -- schwer, 30 min
-    ["fusion-reactor"] = {tier = 4, prep = 30, invasion = "landing"},
-    ["railgun"] = {tier = 4, prep = 30},
-    ["promethium-science-pack"] = {tier = 4, prep = 30}
-  },
-  -- Boss-Abwehr der Mütter (User 2026-12-11: „haben die Hives genug Truppen?“ – Gleba schickte ~9 Einheiten je Minute,
-  -- gegen 50 Panzer nie mehr als 16 zugleich): Wellen alle `every` Ticks, × wave_mult, höchstens max_units lebend,
-  -- Kasernen im Ring und Fahrzeug-Wachen je Mutter. Stärke-Stufe mit Bedrohung (sites.bonus).
-  MOTHER_DEFENCE = {every = 30 * 60, wave_mult = 3, max_units = {gleba = 150, prime = 375},  -- 2026-12-11: 100/250
-    barracks = {gleba = 6, prime = 12}, garrison = {gleba = 8, prime = 16},
-    -- Qualität aller Gebäude der Mutter-Basis (Liste = je Gebäude gewürfelt)
-    quality = {gleba = {"normal", "uncommon"}, prime = {"rare", "epic"}},
-    -- Ausfall: ab `min` feindlichen Truppen/Fahrzeugen im Umkreis Wellen × mult, `often`-mal so oft, Obergrenze × cap
-    siege = {min = 12, mult = 2, often = 2, cap = 1.5}},
+  TRIGGERS = require("scripts.triggers"),
 
   -- Schiffskampf: alle FIRE_TICKS feuert jedes Geschuetz eine Salve (verbraucht 1 Munition beim Spieler,
   -- die Hive hat unbegrenzt). Geschosse kommen von oben, START_DISTANCE Felder ueber dem Ziel-Schiff.
@@ -483,6 +450,15 @@ local config = {
   -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
   -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
   DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 120},  -- 2026-12-11: 80 → 120 (User: Truppenmax für alle Seiten höher)
+  -- Boss-Abwehr der Mütter (User 2026-12-11: „haben die Hives genug Truppen?“ – Gleba schickte ~9 Einheiten je Minute,
+  -- gegen 50 Panzer nie mehr als 16 zugleich): Wellen alle `every` Ticks, × wave_mult, höchstens max_units lebend,
+  -- Kasernen im Ring und Fahrzeug-Wachen je Mutter. Stärke-Stufe mit Bedrohung (sites.bonus).
+  MOTHER_DEFENCE = {every = 30 * 60, wave_mult = 3, max_units = {gleba = 150, prime = 375},  -- 2026-12-11: 100/250
+    barracks = {gleba = 6, prime = 12}, garrison = {gleba = 8, prime = 16},
+    -- Qualität aller Gebäude der Mutter-Basis (Liste = je Gebäude gewürfelt)
+    quality = {gleba = {"normal", "uncommon"}, prime = {"rare", "epic"}},
+    -- Ausfall: ab `min` feindlichen Truppen/Fahrzeugen im Umkreis Wellen × mult, `often`-mal so oft, Obergrenze × cap
+    siege = {min = 12, mult = 2, often = 2, cap = 1.5}},
   -- Invasionen (scripts/invasions.lua): Vorlauf x prep_factor; jede `every_nth` eigene Fertigung eines Hives wird
   -- eine Invasion seines Planeten (ab `min_buildings` Gebaeuden der Force dort). Arten je tier_bonus des Hives.
   INVASION = {
@@ -604,7 +580,7 @@ local config = {
     -- Basen: eigene Außenposten-Basen des Generators (role "outpost", Feld outpost = Schwierigkeit); fehlen sie,
     -- diese Rollen als Rückfall
     base_role = {leicht = "colony", mittel = "colony", schwer = "mission", boss = "mission"},
-    reward = {leicht = 0.5, mittel = 0.8, schwer = 1.2, boss = 2.5},
+    reward = {leicht = 0.65, mittel = 0.8, schwer = 1.4, boss = 2.5},  -- 2026-12-11 Balance: leicht 0,5, schwer 1,2
     keep = {leicht = 0.6, mittel = 0.85, schwer = 1, boss = 1}},  -- Anteil Geschütze (× Stufen-Wert)
 
   -- Siedlungen (scripts/towns.lua, docs/plan-siedlungen.md): Anteil der Missionen, die eine besetzte Stadt sind
@@ -777,6 +753,8 @@ local config = {
   -- Geschütze geladen beim Hive-Zerstörer-Start (User 2026-12-10: „mein Schiff schießt nicht“ – die 39 Geschütze
   -- starteten leer, die Greifarme füllten sie nur langsam aus der Kiste): je Munitions-Geschütz diese Munition.
   START_TURRET_AMMO = {destroyer = {name = "piercing-rounds-magazine", count = 10}},
+  -- Roboter direkt in den Robohangars des Schiffs statt im Hub (User 2026-12-11), auf alle Hangars verteilt
+  START_ROBOTS = {destroyer = {{"logistic-robot", 50}}},
   START_ITEMS = {
     destroyer = {
       {"fast-transport-belt", 1000}, {"fast-underground-belt", 100}, {"fast-splitter", 100},
@@ -786,7 +764,7 @@ local config = {
       {"assembling-machine-3", 20}, {"assembling-machine-2", 50}, {"chemical-plant", 20}, {"oil-refinery", 3},
       {"pumpjack", 10}, {"electric-mining-drill", 50}, {"steel-furnace", 100}, {"burner-mining-drill", 10},
       {"storage-chest", 5}, {"requester-chest", 5}, {"passive-provider-chest", 5},
-      {"roboport", 2}, {"construction-robot", 50}, {"logistic-robot", 50}, {"radar", 2},
+      {"roboport", 2}, {"construction-robot", 50}, {"radar", 2},
       {"repair-pack", 200}, {"stone-wall", 10},
     },
   },
@@ -1236,6 +1214,22 @@ end
 function config.troop_limit()
   local s = settings.global["nh-troop-limit"]
   return s and s.value or config.ALLIES.per_force
+end
+
+-- Inventare eines Schiffs zum Bezahlen (User 2026-12-11: „alles auch aus den Kisten möglich“): Hub zuerst, dann alle
+-- Kisten (auch Logistik-Kisten) der Force auf der Plattform, außer eigenen nh-Gebäuden (Satelliten-Silo …).
+function config.ship_inventories(platform)
+  local invs = {}
+  if not (platform and platform.valid and platform.hub and platform.hub.valid) then return invs end
+  invs[1] = platform.hub.get_inventory(defines.inventory.hub_main)
+  for _, e in pairs(platform.surface.find_entities_filtered{type = {"container", "logistic-container"},
+      force = platform.force}) do
+    if e.name:sub(1, 3) ~= "nh-" then
+      local inv = e.get_inventory(defines.inventory.chest)
+      if inv and inv.valid then invs[#invs + 1] = inv end
+    end
+  end
+  return invs
 end
 
 -- Beute-Menge (Einstellung nh-loot): Hive-Kerne und Hive-Daten × Faktor, zufällig gerundet (loot-fly normalize).

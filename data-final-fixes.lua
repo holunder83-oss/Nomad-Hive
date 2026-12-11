@@ -111,3 +111,19 @@ do
     end
   end
 end
+
+-- Warnung im Tooltip der Forschungen, die einen Hive-Angriff auslösen (QoL 2026-12-11): Art, Vorlauf, Bedrohung.
+-- Originaltext bleibt vorn („?“ = leer, falls die Forschung keine Beschreibung hat).
+do
+  local SIZE = {"small", "medium", "heavy", "heavy"}
+  for name, trig in pairs(require("scripts.triggers")) do
+    local tech = data.raw.technology[name]
+    if tech then
+      local warn = trig.invasion
+        and {"nomad-hive.tech-warn-invasion", tostring(trig.prep), {"nomad-hive.tech-warn-inv-" .. trig.invasion}}
+        or {"nomad-hive.tech-warn-ship", tostring(trig.prep), {"nomad-hive.tech-warn-" .. (SIZE[trig.tier] or "heavy")}}
+      local orig = tech.localised_description or {"?", {"technology-description." .. name}, ""}
+      tech.localised_description = {"", orig, "\n\n", warn, "\n", {"nomad-hive.tech-warn-menace"}}
+    end
+  end
+end

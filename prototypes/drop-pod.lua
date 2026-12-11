@@ -31,8 +31,10 @@ data:extend{
 data:extend{{
   type = "simple-entity-with-force",
   name = "nh-ground-pod",
-  icon = "__base__/graphics/icons/cargo-pod.png",
-  icon_size = 64,
+  -- blau + Soldat (QoL 2026-12-11: sah aus wie die normale Frachtkapsel)
+  icons = {{icon = "__base__/graphics/icons/cargo-pod.png", icon_size = 64, tint = {r = 0.5, g = 0.75, b = 1}},
+    {icon = "__core__/graphics/icons/entity/character.png", icon_size = 64, scale = 0.25, shift = {8, 8},
+      tint = {r = 0.35, g = 0.6, b = 1}, floating = true}},
   flags = {"placeable-neutral", "player-creation", "not-blueprintable", "not-deconstructable", "not-on-map"},
   max_health = 1500,
   resistances = {{type = "physical", percent = 30}, {type = "explosion", percent = 20}, {type = "fire", percent = 50}},

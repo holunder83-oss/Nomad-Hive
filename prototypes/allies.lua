@@ -40,6 +40,7 @@ local function ally_unit(source, name, order)
 end
 
 local soldier = ally_unit("nh-soldier", "nh-ally-soldier", "a")
+soldier.icon, soldier.icons = nil, {{icon = "__core__/graphics/icons/entity/character.png", icon_size = 64, tint = BLUE}}
 local drone = ally_unit("nh-drone", "nh-ally-drone", "b")
 drone.icon, drone.icons = nil, {{icon = DRONE_ICON, icon_size = 64}}
 drone.flags = {"placeable-player", "placeable-off-grid", "not-repairable"}

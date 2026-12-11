@@ -573,6 +573,27 @@ local function offers_for(st, force)
   return list
 end
 
+-- Bestand des ganzen Schiffs (User 2026-12-11: „Händler nimmt auch aus allen Kisten auf dem Schiff“): Hub, dann alle
+-- Kisten (config.ship_inventories). Gleiche Aufrufe wie ein LuaInventory: get_item_count(item), remove{name, count, quality}.
+local function ship_store(own)
+  local invs = config.ship_inventories(own)
+  local store = {}
+  function store.get_item_count(item)
+    local n = 0
+    for _, inv in pairs(invs) do if inv.valid then n = n + inv.get_item_count(item) end end
+    return n
+  end
+  function store.remove(spec)
+    local got = 0
+    for _, inv in pairs(invs) do
+      if got >= spec.count then break end
+      if inv.valid then got = got + inv.remove{name = spec.name, count = spec.count - got, quality = spec.quality} end
+    end
+    return got
+  end
+  return store
+end
+
 -- Mit `force`: auch das Beute-Lager zählt (Hive-Daten liegen dort, scripts/loot-tab.lua).
 local function have(inv, name, force)
   local n = inv and inv.get_item_count({name = name, quality = "normal"}) or 0
@@ -580,7 +601,7 @@ local function have(inv, name, force)
   return n
 end
 
--- Bezahlen: erst aus dem Hub, Rest aus dem Beute-Lager.
+-- Bezahlen: erst aus dem Schiff (Hub, Kisten), Rest aus dem Beute-Lager.
 local function pay_costs(inv, force, costs)
   for _, c in pairs(costs) do
     local got = inv.remove{name = c.name, count = c.count, quality = "normal"}
@@ -643,12 +664,15 @@ end
 function trader.build(player)
   local old = player.gui.screen[WIN]
   local loc = old and old.location
+  -- E/Esc schließt das Fenster (QoL 2026-12-11): beim Öffnen und beim sekündlichen Neubau wieder player.opened
+  local focus = not old or player.opened == old
   if old then old.destroy() end
   local st = state()
   local p = trader.platform()
   if not p then return end
   local frame = player.gui.screen.add{type = "frame", name = WIN, direction = "vertical"}
   if loc then frame.location = loc else frame.auto_center = true end
+  if focus then player.opened = frame end
   local title = frame.add{type = "flow", direction = "horizontal"}
   title.drag_target = frame
   title.add{type = "label", caption = p.name, style = "frame_title"}.drag_target = frame
@@ -680,7 +704,7 @@ function trader.build(player)
     return
   end
   local own = own_ship(player, st)
-  local inv = own and own.hub.get_inventory(defines.inventory.hub_main)
+  local inv = own and ship_store(own)
   if not own then
     body.add{type = "label", caption = {"nomad-hive.trader-no-ship"}, style = "bold_red_label"}.style.single_line = false
   else
@@ -793,7 +817,7 @@ function trader.buy(player, i)
   local o = offers_for(st, player.force)[i]
   local own = own_ship(player, st)
   if not (o and own and not o.sold) then return end
-  local inv = own.hub.get_inventory(defines.inventory.hub_main)
+  local inv = ship_store(own)
   for _, c in pairs(o.costs) do
     if have(inv, c.name, player.force) < c.count then
       player.create_local_flying_text{text = {"nomad-hive.trader-cant-afford"}, create_at_cursor = true}
@@ -811,7 +835,7 @@ end
 local function faction_action(force, own, kind, all, player)
   local st = state()
   if not trader.platform() or st.hostile[force.index] or not (own and own.valid and own.hub) then return "no" end
-  local inv = own.hub.get_inventory(defines.inventory.hub_main)
+  local inv = ship_store(own)
   if kind == "crystal" then
     if not use_crystals(st, force, inv) then return "no" end
     config.tell(force, {"nomad-hive.trader-crystal-done", player and player.name or force.name,
@@ -829,6 +853,11 @@ local function faction_action(force, own, kind, all, player)
   config.tell(force, {"nomad-hive.trader-organ-sold", player and player.name or force.name, n, icon(oc.item),
     pay, icon(ex.organ.name), own.name})
   return "ok"
+end
+
+function trader.on_closed(event)
+  local el = event.element
+  if el and el.valid and el.name == WIN then el.destroy() end
 end
 
 -- Jede Sekunde: offene Fenster neu füllen (Bestand im Hub, Restzeit); Händler weg → Fenster zu.
@@ -851,7 +880,7 @@ function trader.on_click(event, player)
     local own = own_ship(player, st)
     st.intel_sold = st.intel_sold or {}
     if own and not st.intel_sold[player.force.index] then
-      local ok, why = intel.buy(player.force, own.hub.get_inventory(defines.inventory.hub_main))
+      local ok, why = intel.buy(player.force, ship_store(own))
       if ok then st.intel_sold[player.force.index] = true
       else player.create_local_flying_text{text = why == "price" and {"nomad-hive.trader-cant-afford"}
         or {"nomad-hive.job-no-slot"}, create_at_cursor = true} end
@@ -903,7 +932,7 @@ function trader.buy_for_test(player_force, i)
   if not own then return "no-ship" end
   local o = offers_for(st, player_force)[i]
   if not o then return "no-offer" end
-  local inv = own.hub.get_inventory(defines.inventory.hub_main)
+  local inv = ship_store(own)
   for _, c in pairs(o.costs) do if have(inv, c.name, player_force) < c.count then return "cant-afford" end end
   pay_costs(inv, player_force, o.costs)
   o.sold = true
@@ -912,7 +941,7 @@ function trader.buy_for_test(player_force, i)
 end
 
 -- Bausteine für die Sonderhändel der Zivilschiffe (scripts/civil.lua)
-trader.api = {make_offer = make_offer, pools = pools, currencies = currencies, pick_item = pick_item, have = have,
+trader.api = {store = ship_store, make_offer = make_offer, pools = pools, currencies = currencies, pick_item = pick_item, have = have,
   pay_costs = pay_costs, send_pod = send_pod, value = value, nice = nice}
 
 return trader

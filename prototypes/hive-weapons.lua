@@ -125,9 +125,12 @@ end
 if data.raw["ammo-turret"]["nh-breaker-mortar"] then
   add(weapon("ammo-turret", "nh-breaker-mortar", "nh-hive-mortar", "e", function(e)
     e.max_health = 1200
-    -- Mörser nutzt das Gatling-Bild → Granate unten rechts, sonst wie die Hive-Gatling
-    e.icons[#e.icons + 1] = {icon = "__base__/graphics/icons/artillery-shell.png", icon_size = 64, scale = 0.3,
-      shift = {8, 8}, tint = {r = 1, g = 0.6, b = 0.3}}
+    -- Mörser nutzt das Gatling-Bild → Mauer + Granate wie beim Mauerbrecher, nur das Geschütz rot
+    -- (QoL 2026-12-11: rote Granate allein war neben der Hive-Gatling kaum zu sehen)
+    e.icons = {{icon = "__base__/graphics/icons/gun-turret.png", icon_size = 64, tint = RED},
+      {icon = "__base__/graphics/icons/wall.png", icon_size = 64, scale = 0.25, shift = {-8, 8}, floating = true},
+      {icon = "__base__/graphics/icons/artillery-shell.png", icon_size = 64, scale = 0.3, shift = {8, 8},
+        tint = {r = 1, g = 0.6, b = 0.3}, floating = true}}
     local ap = e.attack_parameters
     ap.cooldown = math.floor(ap.cooldown * 0.6)
     ap.range = ap.range + 10

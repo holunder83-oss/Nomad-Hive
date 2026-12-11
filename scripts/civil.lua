@@ -506,7 +506,7 @@ local function pay_any(force, hinv, player, name, count)
   end
 end
 
--- Handeln: aus dem Hub eines eigenen Schiffs am Ort, der Figur bzw. dem Beute-Lager bezahlen, Ware per Kapsel.
+-- Handeln: aus Hub und Kisten eines eigenen Schiffs am Ort, der Figur bzw. dem Beute-Lager bezahlen, Ware per Kapsel.
 function civil.deal_buy(force, index, own, player, i)
   local s = state().ships[index]
   local d = s and civil.deal_for(s, force, i)
@@ -517,7 +517,7 @@ function civil.deal_buy(force, index, own, player, i)
   if not d or d.done or d.declined then return fail({"nomad-hive.deal-gone"}) end
   if not (own and own.valid and own.hub) then return fail({"nomad-hive.civil-no-ship"}) end
   local api = trader.api
-  local hinv = own.hub.get_inventory(defines.inventory.hub_main)
+  local hinv = api.store(own)
   local missing = {""}
   for _, c in pairs(d.costs) do
     local have = stock_of(force, hinv, player, c.name)
@@ -962,7 +962,7 @@ function civil.bounty_open(player, platform)
     caption = {paid and "nomad-hive.bounty-close" or "nomad-hive.bounty-fight"}, tags = {nh = "bounty_close"}}
 end
 
--- Freikaufen: Hive-Kerne aus dem Hub eines eigenen Schiffs am Ort bzw. dem Beute-Lager; er zieht sofort ab.
+-- Freikaufen: Hive-Kerne aus Hub und Kisten eines eigenen Schiffs am Ort bzw. dem Beute-Lager; er zieht sofort ab.
 function civil.bounty_buy(force, platform, own, player)
   local entry = platform and platform.valid and ships.get(platform)
   if not (entry and entry.bounty) or entry.bounty_paid then return false end
@@ -971,7 +971,7 @@ function civil.bounty_buy(force, platform, own, player)
     return false
   end
   local api = trader.api
-  local hinv = own.hub.get_inventory(defines.inventory.hub_main)
+  local hinv = api.store(own)
   local costs = {{name = "nh-hive-core", count = entry.bounty_cost or 5}}
   if api.have(hinv, "nh-hive-core", force) < costs[1].count then
     if player then player.create_local_flying_text{text = {"nomad-hive.trader-cant-afford"}, create_at_cursor = true} end

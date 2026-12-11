@@ -25,7 +25,11 @@ end
 
 local turret = table.deepcopy(data.raw["ammo-turret"]["gun-turret"])
 turret.name = "nh-breaker-mortar"
-turret.icons = {{icon = "__base__/graphics/icons/gun-turret.png", tint = {r = 1, g = 0.6, b = 0.3}}}
+-- Mauer unten links + Granate unten rechts (QoL 2026-12-11: sah aus wie ein orangefarbenes Gatling-Geschütz)
+turret.icons = {{icon = "__base__/graphics/icons/gun-turret.png", icon_size = 64, tint = {r = 1, g = 0.6, b = 0.3}},
+  {icon = "__base__/graphics/icons/wall.png", icon_size = 64, scale = 0.25, shift = {-8, 8}, floating = true},
+  {icon = "__base__/graphics/icons/artillery-shell.png", icon_size = 64, scale = 0.3, shift = {8, 8},
+    tint = {r = 1, g = 0.6, b = 0.3}, floating = true}}
 turret.icon = nil
 turret.minable = {mining_time = 0.5, result = "nh-breaker-mortar"}
 turret.max_health = 500
@@ -104,7 +108,11 @@ data:extend{
   {
     type = "technology",
     name = "nh-breaker-mortar",
-    icons = {{icon = "__base__/graphics/technology/artillery.png", icon_size = 256}},  -- Bogenschuss = Artillerie-Bild
+    -- Bogenschuss = Artillerie-Bild, Mauer + Granate wie am Item (QoL 2026-12-11: sonst gleich wie „Artillerie“)
+    icons = {{icon = "__base__/graphics/technology/artillery.png", icon_size = 256},
+      {icon = "__base__/graphics/icons/wall.png", icon_size = 64, scale = 0.8, shift = {-44, 44}, floating = true},
+      {icon = "__base__/graphics/icons/artillery-shell.png", icon_size = 64, scale = 0.8, shift = {44, 44},
+        tint = {r = 1, g = 0.6, b = 0.3}, floating = true}},
     effects = {
       {type = "unlock-recipe", recipe = "nh-breaker-mortar"},
       {type = "unlock-recipe", recipe = "nh-breaker-shell"}

@@ -415,6 +415,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - **Hive-Waffen nur als Fund** (Tresore, Phasen-Beute, Boss, Kreuzer-Wracks, Händler), Qualität nach Fortschritt.
 - Missionen mehrphasig (Orbit, Töten, Lager, Halten, Tresor einnehmen, Basis), Ketten ab Stufe 2, Bonus-Gebäude in
   Qualität, Händler danach. Außenposten selbst anfordern (leicht/mittel/schwer, jeder 10. Boss).
+- Balance 2026-12-11 (User): Außenposten-Beute OUTPOST.reward leicht 0,5 → 0,65, schwer 1,2 → 1,4 (lohnten je Aufwand
+  weniger als Missionen, Flotten-Varianten am wenigsten). Offen für den Generator: Schlachtschiff/Dreadnought
+  erreichen ihr DPS-Budget nicht (Median 1141/1846 statt ~1650/2700) → AREA_SLACK für beide auf 2,0.
 - Händler: 8 Waren (4 Gebäude, 2 Sonderware, Ausrüstung, Massenware) + 1 Sonderangebot, Lieferung per Kapsel.
 - ERM-Fraktionsbeute (2026-12-05): Zerg → Platzhalter `nh-faction-building`, beim Zustellen (lootfly.expanders) ein
   zufälliges Gebäude in zufälliger Qualität, mit 35 % ein noch gesperrtes (jedes, auch späte; Rekombinator-/Recycling-
