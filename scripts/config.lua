@@ -112,10 +112,10 @@ local config = {
   -- Boss-Abwehr der Mütter (User 2026-12-11: „haben die Hives genug Truppen?“ – Gleba schickte ~9 Einheiten je Minute,
   -- gegen 50 Panzer nie mehr als 16 zugleich): Wellen alle `every` Ticks, × wave_mult, höchstens max_units lebend,
   -- Kasernen im Ring und Fahrzeug-Wachen je Mutter. Stärke-Stufe mit Bedrohung (sites.bonus).
-  MOTHER_DEFENCE = {every = 30 * 60, wave_mult = 3, max_units = {gleba = 100, prime = 250},
+  MOTHER_DEFENCE = {every = 30 * 60, wave_mult = 3, max_units = {gleba = 150, prime = 375},  -- 2026-12-11: 100/250
     barracks = {gleba = 6, prime = 12}, garrison = {gleba = 8, prime = 16},
     -- Qualität aller Gebäude der Mutter-Basis (Liste = je Gebäude gewürfelt)
-    quality = {gleba = {"normal", "uncommon"}, prime = {"legendary"}},
+    quality = {gleba = {"normal", "uncommon"}, prime = {"rare", "epic"}},
     -- Ausfall: ab `min` feindlichen Truppen/Fahrzeugen im Umkreis Wellen × mult, `often`-mal so oft, Obergrenze × cap
     siege = {min = 12, mult = 2, often = 2, cap = 1.5}},
 
@@ -465,7 +465,7 @@ local config = {
   -- L/T/C Bahnhof, X/Y/Z/T Roboterhangar).
   SHIP_STATUS = {signals = {L = "signal-map-marker", S = "signal-star", K = "signal-weapon", E = "signal-skull",
     B = "signal-alarm"}},
-  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, airport_step = 4, airport_levels = 6, per_force = 300, guard = 80, home_radius = 12, recall = 150,
+  ALLIES = {capacity = 25, capacity_step = 5, airport = 1, airport_step = 4, airport_levels = 6, per_force = 450, guard = 80, home_radius = 12, recall = 150,
     -- Ausfall beim Entern (scripts/allies.lua): Feind-Einheit bis `range` Felder → Besatzung steigt aus; `calm` s
     -- ohne Feind → wieder einsteigen.
     sortie = {range = 80, calm = 5},
@@ -482,7 +482,7 @@ local config = {
     dock = 10, heal = 0.1},
   -- Abwehr der Hive-Basis am Boden: beobachtet Sperrzone + `watch` Felder; alle `every` Ticks eine Welle aus
   -- `wave` + `per_tier` * tier_bonus neuen Einheiten (x1,5 näher als Sperrzone + `close`), höchstens `max_units`.
-  DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 80},
+  DEFENCE = {watch = 200, every = 60 * 60, wave = 4, per_tier = 2, close = 40, max_units = 120},  -- 2026-12-11: 80 → 120 (User: Truppenmax für alle Seiten höher)
   -- Invasionen (scripts/invasions.lua): Vorlauf x prep_factor; jede `every_nth` eigene Fertigung eines Hives wird
   -- eine Invasion seines Planeten (ab `min_buildings` Gebaeuden der Force dort). Arten je tier_bonus des Hives.
   INVASION = {
@@ -495,7 +495,7 @@ local config = {
     scale = {per_tier = 0.35, per_menace = 0.1, max = 5, max_pods = 30},
     ship_distance = {40, 80},         -- Abstand des Landeplatzes zu deinen Gebaeuden (+ Schiffsgroesse)
     land_wait = 45 * 60,              -- bis das Schiff unten ist (T.H.U.D-Abstieg)
-    survivors = 6, wave = 2, wave_every = 90 * 60, max_units = 40,
+    survivors = 6, wave = 2, wave_every = 90 * 60, max_units = 60,  -- 2026-12-11: 40
     biters_fight = true,              -- Beißer und Hive bekämpfen sich (User)
     nest_alert = 60, nest_guard = 40, -- Trupp näher als nest_alert an einem Nest → Beißer im Umkreis nest_guard greifen an
     stuck_ticks = 20 * 60,            -- Trupp 20 s ohne Bewegung und ohne Kampf = festgefahren, neues Ziel
@@ -1007,7 +1007,7 @@ local config = {
 
 -- Spielweise aus den Mod-Einstellungen (settings.lua): config.opt("invasions") usw.; fehlt die Einstellung
 -- (z. B. sehr alter Stand), gilt der Standard.
-local OPT_DEFAULT = {frequency = 1, strength = 0, ["grace-hours"] = 0, loot = 1, ["troop-limit"] = 300}
+local OPT_DEFAULT = {frequency = 1, strength = 0, ["grace-hours"] = 0, loot = 1, ["troop-limit"] = 450}
 -- Schonfrist (Einstellung nh-grace-hours): so lange ab Spielstart keine Schiffs-Angriffe, Invasionen, Überfälle.
 local GRACE_BLOCKS = {["ship-attacks"] = true, invasions = true, raids = true}
 function config.in_grace()

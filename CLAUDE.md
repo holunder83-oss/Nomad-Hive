@@ -247,6 +247,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   fängt jeden Feind-Schaden (auch mit Verursacher) unter einer Blase. Strom am Boden: Kerne gaben höchstens 100 MW ab
   (power-core output_flow_limit) → Haupt-Hive-Netz dauerhaft leer, Schilde und Plasma-Geschütze liefen nie; jetzt
   100 GW Grenze und Bodenleistung × HIVE_GROUND_POWER 10. Bisherige Boss-Kampftests liefen mit diesem Fehler.
+- Feinschliff 2026-12-11 (User): Railguns in Hive-Basen 120° statt rundum (hive-360 WIDE, nach außen gedreht);
+  Truppen-Maximum +50 % für alle Seiten (nh-troop-limit 450/max 1500, DEFENCE 120, Mütter 150/375, Vorposten 60,
+  ERM-Wellen 90); Haupt-Hive-Qualität selten/episch (Test: 200 Panzer 3 + 200 Fahrzeuge + 50 Flugzeuge verlieren in
+  140 s, 208/331 Geschütze bleiben – User: „so lassen, bedenke Artillerie“). Amphibien-Fahrzeuge nh-ally-wade-1/2
+  (prototypes/ally-wading.lua: Kopien nh-av-<auto>-wade1/2 ohne player-Ebene, eigene Ebenen nh_wade_2/nh_wade_void auf
+  den Böden; allies wade_name beim Erzeugen, sync_wade tauscht draußen beim Erforschen). Satelliten werden nicht mehr
+  abgeschossen. Remote ally_adopt(force, oberfläche) meldet Skript-Einheiten als Truppen an (Tests/Vorführung).
 - **Bedrohung** (scripts/menace.lua, User 2026-12-06: „je mehr Hive-Wissenschaft erforscht, desto schwerer“, Hive und
   Fraktionen gemeinsam): Punkte je Force aus Trigger-Forschungen (je 1/3, 18 Stück = 6 Stufen, auch Nauvis-Trigger
   Erweiterte Ölverarbeitung/Raketensilo) und verbrauchten Hive-Paketen über wachsende Schwellen MENACE.pack_steps
@@ -440,8 +447,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Überlast-Ausfall 15 s, Forschung nh-shield-reboot-1..10 je −1 s bis 5 s (ab Stufe 6 mit Planetenpaketen); Hive: 3 Stufen
   je Schildregeneration (shields.down_time).
 - Satellit: Silo (Kiste) auf Plattformen, zu jedem freigeschalteten Ort schickbar (Treibstoff/Reisezeit nach
-  Entfernung, Logik-Anschluss), Live-Sicht + Sektor-Scan, von Hand steuerbar, keine Lebensdauer, über Hive-Orten
-  abschießbar, Upgrades (Optik, Antrieb, Scan, Signal, Treibstoff, Clusterbombe einmal je Satellit).
+  Entfernung, Logik-Anschluss), Live-Sicht + Sektor-Scan, von Hand steuerbar, keine Lebensdauer, seit 2026-12-11 (User) nicht mehr
+  abschießbar (Hive-Orte räumen ihn nur beim Zurücksetzen), Upgrades (Optik, Antrieb, Scan, Signal, Treibstoff, Clusterbombe einmal je Satellit).
 
 ### Fraktionen (ERM: Zerg, Protoss, Rote Armee; 2026-12-05)
 - Generator `tools/shipgen/factiongen.py` (54 Fraktions-Schiffe, Feld `faction`) und `factionbases.py` (Basen s/m/l nach

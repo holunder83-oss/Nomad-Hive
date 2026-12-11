@@ -39,7 +39,13 @@ local function units_of()
         DROID[unit] = true
       end
     end
-    for item, unit in pairs(UNIT_OF) do ITEM_OF[unit] = item end
+    for item, unit in pairs(UNIT_OF) do
+      ITEM_OF[unit] = item
+      -- Amphibien-Kopien der Fahrzeuge (prototypes/ally-wading.lua) gehören zum selben Item
+      for lvl = 1, 2 do
+        if prototypes.entity[unit .. "-wade" .. lvl] then ITEM_OF[unit .. "-wade" .. lvl] = item end
+      end
+    end
   end
   return UNIT_OF
 end
@@ -70,6 +76,20 @@ local function level(force, kind, max)
   end
   return n
 end
+
+-- Amphibien-Fahrzeuge (Forschung nh-ally-wade-1/2, prototypes/ally-wading.lua): Truppen-Fahrzeuge kommen als Kopie
+-- "<einheit>-wade<n>" heraus, die über Wasser (1) bzw. auch Lava/Ammoniak (2) fährt.
+local function wade_level(force)
+  return force and force.valid and level(force, "wade", 2) or 0
+end
+local function wade_name(unit, force)
+  if not (unit and unit:sub(1, 6) == "nh-av-") then return unit end
+  local base = unit:gsub("%-wade%d$", "")
+  local lvl = wade_level(force)
+  local want = lvl > 0 and base .. "-wade" .. lvl or base
+  return prototypes.entity[want] and want or unit
+end
+allies.wade_name = wade_name
 allies.level = level
 
 -- Kapazität eines Gebäudes (User, 2026-12-04): Kaserne 25, +5 je Stufe „Kaserne: Kapazität“ (nh-ally-capacity-1..5,
@@ -401,7 +421,7 @@ local function spawn(s, id, b, unit, radius, quality)
     end
   end
   if not pos then return false end
-  local ent = surface.create_entity{name = unit, position = pos, force = e.force,
+  local ent = surface.create_entity{name = wade_name(unit, e.force), position = pos, force = e.force,
     quality = quality and prototypes.quality[quality] and quality or nil}
   if not ent then return false end
   air.track(ent)
@@ -489,7 +509,7 @@ local function sortie(id, b)
         local pos = surface.find_non_colliding_position(unit, e.position, 12, 0.5)
         local tile = pos and surface.get_tile(pos.x, pos.y)
         if not (tile and tile.valid and tile.name ~= "empty-space") then break end
-        local ent = surface.create_entity{name = unit, position = pos, force = e.force,
+        local ent = surface.create_entity{name = wade_name(unit, e.force), position = pos, force = e.force,
           quality = q and prototypes.quality[q] and q or nil}
         if not ent then break end
         cnt, n = cnt - 1, n + 1
@@ -787,7 +807,7 @@ droppods.handlers.board = {
       local cells = surface.find_tiles_filtered{position = pos, radius = 10, name = "space-platform-foundation", limit = 200}
       at = deck_cell(surface, cells, e.unit)
     end
-    local ent = at and surface.create_entity{name = e.unit, position = at, force = force,
+    local ent = at and surface.create_entity{name = wade_name(e.unit, force), position = at, force = force,
       quality = e.quality and prototypes.quality[e.quality] and e.quality or nil}
     if not ent then return pod_lost(rec, e) end
     air.track(ent)
@@ -821,7 +841,7 @@ droppods.handlers.ground = {
     local force = game.forces[rec.ctx.force]
     if not (home and home.entity.valid and force) then return pod_lost(rec, e) end
     local at = surface.find_non_colliding_position(e.unit, pos, 10, 0.5)
-    local ent = at and surface.create_entity{name = e.unit, position = at, force = force,
+    local ent = at and surface.create_entity{name = wade_name(e.unit, force), position = at, force = force,
       quality = e.quality and prototypes.quality[e.quality] and e.quality or nil}
     if not ent then return pod_lost(rec, e) end
     home.sortie_out = math.max(0, (home.sortie_out or 1) - 1)
@@ -1631,6 +1651,32 @@ local function run_orders(s)
 end
 
 
+
+-- Nach der Forschung: draußen stehende Fahrzeug-Truppen der Force gegen die passende Kopie tauschen (Leben,
+-- Qualität, Kaserne und Befehle bleiben; die neue Einheit bekommt den Eintrag der alten).
+function allies.sync_wade(force)
+  local s = state()
+  for uid, u in pairs(s.units) do
+    local e = u.entity
+    if e and e.valid and e.force == force and e.name:sub(1, 6) == "nh-av-" then
+      local want = wade_name(e.name, force)
+      if want ~= e.name then
+        local new = e.surface.create_entity{name = want, position = e.position, force = force, quality = e.quality}
+        if new and new.valid then
+          new.health = e.health
+          air.track(new)
+          s.units[uid] = nil
+          u.entity = new
+          s.units[new.unit_number] = u
+          local b = u.barracks and s.barracks[u.barracks]
+          if b and b.units then b.units[uid], b.units[new.unit_number] = nil, true end
+          e.destroy()
+        end
+      end
+    end
+  end
+end
+
 -- Modulplätze (Forschung nh-ally-modules-n): Kasernen der Force gegen die passende Stufe tauschen (fast_replace
 -- behält Rezept, Module, Ein- und Ausgang; Besatzung, Nummer und Truppen ziehen im Skript mit). `only` = nur diese.
 local function variant_for(force)
@@ -1640,6 +1686,7 @@ end
 
 function allies.sync_barracks(force, only)
   if not (force and force.valid) then return end
+  if not only then allies.sync_wade(force) end
   local s = state()
   local want = variant_for(force)
   local list = {}
@@ -1824,6 +1871,20 @@ function allies.adopt_droids(s)
   for index, n in pairs(adopted) do
     config.tell(game.forces[index], {"nomad-hive.ally-adopted-droids", n})
   end
+end
+
+-- Tests/Vorführung: alle Truppen-Einheiten (Soldaten, Fahrzeuge, Flugzeuge) der Force auf `surface`, die per Skript
+-- erzeugt wurden, als eigene Truppen anmelden (ohne Kaserne) – dann steuert sie die Truppen-Leiste.
+function allies.adopt_all(force, surface)
+  local s = state()
+  local n = 0
+  for _, u in pairs(surface.find_entities_filtered{force = force, type = "unit"}) do
+    if not s.units[u.unit_number] and allies.kind_of(u.name) then
+      s.units[u.unit_number] = {entity = u, home = {u.position.x, u.position.y}}
+      n = n + 1
+    end
+  end
+  return n
 end
 
 -- Einen Droiden übernehmen, wenn seine Force auf dieser Oberfläche kein Droiden-Montagewerk hat.

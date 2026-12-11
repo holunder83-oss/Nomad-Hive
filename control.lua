@@ -806,6 +806,11 @@ remote.add_interface("nomad-hive", {
   loot_wait = function(location, planet, items) lootfly.wait(location, planet, items) end,
   power_of = function(turret) return combat.power_of(turret) end,
   weapon_stats = function() return combat.weapon_stats() end,  -- Test: wie oft jede Waffen-Rolle auslöste  -- Test: Stärke eines Turms im Schiffskampf
+  -- Test: per Skript erzeugte Truppen-Einheiten der Force auf `surface` als eigene Truppen anmelden
+  ally_adopt = function(force, surface)
+    if type(surface) == "string" then surface = game.surfaces[surface] end
+    return allies.adopt_all(game.forces[force or "player"], surface)
+  end,
   -- Befehl wie aus der Truppen-Leiste an alle Truppen der Force auf `surface` (Tests).
   ally_order = function(force, surface, kind, pos, queue, sel, targets)
     if type(surface) == "string" then surface = game.surfaces[surface] end

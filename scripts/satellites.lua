@@ -243,9 +243,8 @@ local function deploy(force, location, quality)
   local s = {
     force = force.index, location = location, eye = eye, launched = game.tick,
     scan_at = not parent and game.tick + config.ticks(config.SAT_SCAN) or nil,
-    -- Qualität des Satelliten: je Stufe 30 % länger, bis die Wachstation ihn abschießt
-    shoot_at = parent and sites.station_alive(parent)
-      and game.tick + math.floor(config.SAT_SHOT_DOWN * (1 + config.QUALITY_BONUS * (quality or 0))) or nil,
+    -- Satelliten werden nicht mehr abgeschossen (User 2026-12-11); shoot_at bleibt leer (alte Spielstände: Tick-Prüfung)
+    shoot_at = nil,
     quality = quality
   }
   data()[key(force, location)] = s
@@ -496,13 +495,8 @@ function sats.tick()
     elseif not (s.eye and s.eye.valid) then
       -- Die Hive hat die Oberfläche geräumt (Platz zurückgesetzt/gelöscht): Satellit verloren.
       lose(k, s, "nomad-hive.sat-cleared")
-    elseif s.shoot_at and game.tick >= s.shoot_at then
-      local parent = sites.parent_of(s.location)
-      if parent and sites.station_alive(parent) then
-        lose(k, s, "nomad-hive.sat-shot-down")
-      else
-        s.shoot_at = nil
-      end
+    elseif s.shoot_at then
+      s.shoot_at = nil  -- alte Spielstände: kein Abschuss mehr
     else
       local want = eye_name(force)
       if s.eye.name ~= want then place_eye(s, s.eye.position, want) end

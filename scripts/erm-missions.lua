@@ -52,7 +52,7 @@ erm.RACES = {
 -- Anteil der Fraktions-Missionen an den zufälligen Missionen (wenn mindestens eine Rasse aktiv ist).
 erm.CHANCE = 0.35
 -- Wellen am Boden: Abstand (Ticks), Einheiten je Welle = wave + per_level × Stufe, höchstens max_units lebend.
-erm.WAVES = {every = 50 * 60, wave = 4, per_level = 2, max_units = 60}
+erm.WAVES = {every = 50 * 60, wave = 4, per_level = 2, max_units = 90}  -- 2026-12-11: 60
 
 local function active(race)
   local r = erm.RACES[race]
