@@ -55,7 +55,7 @@ towns, send me your blueprints – every contribution is welcome and will be cre
 ### Requirements
 - Factorio 2.1 with Space Age, **T.H.U.D.** (required).
 - Optional: Nomad, AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Scattergun Turret, Aircraft (Space Age),
-  Repair Turret, Shield Generators, Enemy Race Manager (Zerg, Protoss, Red Army).
+  Repair Turret, Shield Generators, Bullet Trails, Enemy Race Manager (Zerg, Protoss, Red Army, Terran, Unit Control).
 
 ### Credits
 - **CMA Graphics 0.3.0** by trentmkelly (CC0, https://mods.factorio.com/mod/cma-graphics): shield generator, shield

@@ -1,6 +1,6 @@
 {
   "name": "nomad-hive",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "title": "Nomad Hive",
   "author": "holunder",
   "homepage": "https://discord.gg/GsABjQCaWK",
@@ -21,10 +21,11 @@
     "? scattergun_turret",
     "? Aircraft-space-age",
     "? enemyracemanager",
-    "(?) erm_zerg",
-    "(?) erm_toss",
-    "(?) erm_redarmy",
-    "(?) erm_terran",
+    "? erm_zerg",
+    "? erm_toss",
+    "? erm_redarmy",
+    "? erm_terran",
+    "? erm_unit_control",
     "? Repair_Turret",
     "? shield-generators",
     "? bullet-trails"
