@@ -47,3 +47,4 @@ and finally destroy its two mothers.
 
 ### Credits
 - Part of the graphics: **CMA Graphics 0.3.0** by trentmkelly (CC0, https://mods.factorio.com/mod/cma-graphics) – thank you!
+- Blue jet icons for own aircraft troops are recoloured from the **Aircraft** mod by Nicholas Gower (MIT license).
