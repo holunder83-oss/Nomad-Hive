@@ -89,6 +89,9 @@ do
     data:extend{{
       type = "technology",
       name = "nh-fire-control-" .. level,
+      -- Factorio sucht bei Namen mit „-<Zahl>“ sonst „technology-name.nh-fire-control“ (Unknown key)
+      localised_name = {"technology-name.nh-fire-control-" .. level},
+      localised_description = {"technology-description.nh-fire-control-" .. level},
       icons = icons,
       effects = {{type = "nothing", effect_description = {"nomad-hive.effect-fire-control-" .. level}}},
       prerequisites = {level > 1 and "nh-fire-control-" .. (level - 1) or "nh-auto-targeting"},
