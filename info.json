@@ -5,7 +5,7 @@
   "author": "holunder",
   "homepage": "https://discord.gg/GsABjQCaWK",
   "factorio_version": "2.1",
-  "description": "Hostile factory stations build enemy ships, drones and soldiers that hunt your platforms and invade your planets. Works with Nomad, also playable on its own.",
+  "description": "[BETA] You are not alone out there. The Hive builds warships, drones and soldiers, hunts your platforms and invades your planets. Fight it in orbit and on the ground, then destroy its two mothers. Works with Nomad, also playable on its own.",
   "dependencies": [
     "base >= 2.1",
     "space-age >= 2.1",
