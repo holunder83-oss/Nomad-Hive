@@ -1,4 +1,12 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.2
+Date: 2026-12-12
+  Info:
+    - Clearer mod setting descriptions (English and German): Hive frequency, Hive strength, loot amount, grace period
+      and ship attacks now say what they do not change; corrected texts for wrecks, fleets, finds, Hive evolution,
+      civilian ships and game over without mothership.
+    - New short description; the mod is marked as beta, balancing is still being tuned.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.1
 Date: 2026-12-11
   Info:

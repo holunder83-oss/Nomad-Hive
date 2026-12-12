@@ -20,7 +20,7 @@ First comes a single scout. Two turrets with ammo will stop it. What follows is 
 Two **mothers** keep it alive: one rooted in the swamps of Gleba, the other behind the walls of the **Prime Hive** beyond Aquilo. Destroy both and the Hive is defeated. Until then, it keeps building.
 
 ### ⚠️ This is a beta
-Everything described below is already in the game, but it is new and **balancing is still being tuned**. Some fights may be too hard, some rewards too generous, and you may run into bugs. Numbers can change with every update. If something feels off, tell me on [Discord](https://discord.gg/GsABjQCaWK) or in the discussion tab. Until it is fixed, Hive strength, attack frequency, loot and the grace period can all be changed in the mod settings.
+Everything described below is already in the game, but it is new and **balancing is still being tuned**. Some fights may be too hard, some rewards too generous, and you may run into bugs. Numbers can change with every update. If something feels off, tell me on [Discord](https://discord.gg/GsABjQCaWK) or in the discussion tab. Until it is fixed, you can change Hive strength, how often the Hive acts, the amount of Hive cores and data, and the grace period in the mod settings.
 
 ### Ten seconds of warning
 That is all you get before a Hive warship drops in next to you. It is a real platform, with real turrets, reactors and shields, and you can take it apart piece by piece.
