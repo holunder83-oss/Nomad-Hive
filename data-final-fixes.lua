@@ -34,6 +34,26 @@ if mods["erm_terran"] then
   end
 end
 
+-- Flammenwerfer (auch von Mods): kein Bodenfeuer im leeren All (User 2026-12-13, Screenshot). Trifft ein Strahl gegen
+-- Enterer neben das Schiff, brannte es sonst im Weltraum. Am Boden ändert sich nichts.
+do
+  local seen = {}
+  local function no_space_fire(t)
+    if type(t) ~= "table" or seen[t] then return end
+    seen[t] = true
+    if t.type == "create-fire" then
+      t.tile_collision_mask = t.tile_collision_mask or {layers = {}}
+      t.tile_collision_mask.layers = t.tile_collision_mask.layers or {}
+      t.tile_collision_mask.layers.empty_space = true
+    end
+    for _, v in pairs(t) do no_space_fire(v) end
+  end
+  for _, s in pairs(data.raw.stream or {}) do
+    no_space_fire(s.action)
+    no_space_fire(s.initial_action)
+  end
+end
+
 -- Hive-Wissenschaft (prototypes/hive-science.lua) in jedes Labor, das Weltraum-Wissenschaft annimmt (auch Mod-Labore).
 for _, lab in pairs(data.raw.lab or {}) do
   local inputs = lab.inputs or {}

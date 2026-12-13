@@ -227,17 +227,24 @@ for _, name in pairs{"rocket", "explosive-rocket"} do
   end
 end
 
--- Flammenstrahl im Schiffskampf (Feuerschiffe): nur Bild des Flammenwerfer-Strahls, Schaden und Brand per Skript
--- (über die Schilde, scripts/combat.lua flame). Schneller als der echte Strahl (kommt vom Bildrand).
-local fstream = data.raw.stream and data.raw.stream["flamethrower-fire-stream"]
-if fstream then
-  local s = table.deepcopy(fstream)
-  s.name = "nh-flame-stream"
-  s.hidden = true
-  s.action = nil
-  s.initial_action = nil
-  s.final_action = nil
-  s.particle_horizontal_speed = 0.6
-  s.particle_horizontal_speed_deviation = 0.01
-  data:extend{s}
+-- Feuerball im Schiffskampf (User 2026-12-13, Screenshot: Strahlen endeten im leeren All und zündeten dort „Bodenfeuer“;
+-- „mach sie zu Projektilen, nur im Space“): Flammenwerfer schießen dort einen Feuerball mit Flammenspur statt des
+-- Strahls. Nur Bild – Schaden und Brand macht scripts/combat.lua (flame_hit). Am Boden bleibt der Vanilla-Strahl.
+do
+  local function fire_anim(scale, speed, tint)
+    return {filename = "__base__/graphics/entity/flamethrower-fire-stream/flamethrower-explosion.png",
+      priority = "extra-high", line_length = 6, width = 124, height = 108, frame_count = 36, scale = scale,
+      animation_speed = speed, draw_as_glow = true, blend_mode = "additive", tint = tint}
+  end
+  data:extend{
+    {type = "trivial-smoke", name = "nh-flame-trail", hidden = true, flags = {"not-on-map"},
+      animation = fire_anim(0.5, 1, {r = 1, g = 0.75, b = 0.5, a = 0.7}),
+      duration = 24, fade_away_duration = 18, spread_duration = 24, start_scale = 1, end_scale = 0.35,
+      affected_by_wind = false, cyclic = true, render_layer = "projectile", show_when_smoke_off = true},
+    {type = "projectile", name = "nh-fx-flame", hidden = true, flags = {"not-on-map"}, acceleration = 0,
+      animation = fire_anim(0.8, 1, {r = 1, g = 0.9, b = 0.8, a = 1}),
+      light = {intensity = 0.8, size = 8, color = {r = 1, g = 0.5, b = 0.15}},
+      smoke = {{name = "nh-flame-trail", frequency = 1, position = {0, 0}, deviation = {0.12, 0.12},
+        starting_frame = 0, starting_frame_deviation = 20}}}
+  }
 end

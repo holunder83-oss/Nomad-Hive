@@ -398,6 +398,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   space_location hinterher (engage_all greift an), bleibt ≥ 10 min; zurück zum alten Ort = Ende, 15 min unterwegs =
   Spur verloren. Remote pursuit_status/pursuit_always.
   Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
+- Flammenwerfer im Schiffskampf = Feuerball nh-fx-flame mit Spur nh-flame-trail statt Strahl (User 2026-12-13, nur im
+  Space; Strahlen endeten im leeren All und zündeten dort Bodenfeuer). real-fire.lua entfernt den echten Strahl jeden
+  Tick (stream_scan); Hive-Türme haben keine Flüssigkeit → Ersatz-Effekte. Schaden/Brand weiter per flame_hit.
+  create-fire aller Streams hat tile_collision_mask empty_space (data-final-fixes).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei
   zu viel Schaden auf einmal (8 s aus, User: „15 s zu lange“). Hive-Schilde wirken genauso.

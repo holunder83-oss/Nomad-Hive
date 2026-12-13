@@ -573,8 +573,9 @@ end
 
 local FX = {rocket = "nh-fx-rocket", ["cannon-shell"] = "nh-fx-cannon-projectile",
   -- Energie-Waffen fliegen als Blitz/Kugel statt eines Strichs (User 2026-12-09)
-  laser = "nh-fx-laser-bolt", plasma = "nh-fx-plasma-bolt", tesla = "nh-fx-tesla-orb", pulse = "nh-fx-pulse-bolt"}
-local FX_ONLY = {laser = true, plasma = true, tesla = true, pulse = true}  -- kein Mündungsstrich
+  laser = "nh-fx-laser-bolt", plasma = "nh-fx-plasma-bolt", tesla = "nh-fx-tesla-orb", pulse = "nh-fx-pulse-bolt",
+  flame = "nh-fx-flame"}
+local FX_ONLY = {laser = true, plasma = true, tesla = true, pulse = true, flame = true}  -- kein Mündungsstrich
 
 -- Schuss-Sound (prototypes/combat-sounds.lua): eigener des Geschützes, sonst der seiner Art
 local shot_sound = {}
@@ -602,7 +603,7 @@ local function trace(f, shooter, turret, kind)
   -- keine Ersatz-Effekte (Ton, Mündungsfeuer, Streifen, Grafik-Geschoss), nur das Licht der Gegner
   local ex, ey = edge(f, shooter, tp.x, tp.y, config.START_DISTANCE, v)
   if realfire.fire(turret, kind, v, {name = FX[kind], far = math.sqrt((ex - tp.x) ^ 2 + (ey - tp.y) ^ 2),
-    speed = FX_ONLY[kind] and config.LASER_SPEED or 0.8, trace = t}) then
+    speed = kind == "flame" and config.WEAPONS.flame_speed or FX_ONLY[kind] and config.LASER_SPEED or 0.8, trace = t}) then
     if storage.nh_turn then storage.nh_turn[turret.unit_number] = nil end
     if config.is_ai(shooter.force) then
       rendering.draw_light{sprite = "utility/light_medium", target = tp, surface = surface, color = t.color,
@@ -642,8 +643,8 @@ local function trace(f, shooter, turret, kind)
   end
   if fx and prototypes.entity[fx] then
     local tx, ty = edge(f, shooter, tp.x, tp.y, config.START_DISTANCE, v)
-    surface.create_entity{name = fx, position = tp, target = {tx, ty}, speed = FX_ONLY[kind] and (kind == "tesla"
-      and config.TESLA.speed or config.LASER_SPEED) or 0.8, max_range = 200}
+    surface.create_entity{name = fx, position = tp, target = {tx, ty}, speed = kind == "flame" and config.WEAPONS.flame_speed
+      or FX_ONLY[kind] and (kind == "tesla" and config.TESLA.speed or config.LASER_SPEED) or 0.8, max_range = 200}
   end
   if kind == "laser" or kind == "plasma" or kind == "tesla" then
     rendering.draw_light{sprite = "utility/light_small", target = tp, surface = surface, color = t.color,
@@ -979,18 +980,19 @@ local function special_hit(s)
     end
     count("thermal")
   elseif s.flame then
-    -- Strahl fliegt vom Rand ein; Treffer + Brand, wenn er ankommt
+    -- Feuerball fliegt vom Rand ein; Treffer + Brand, wenn er ankommt. Liegt am Zielpunkt kein Schiff, fliegt er
+    -- weiter bis aus dem Bild (kein Treffer, kein Feuer im All).
     local p, from = s.pos, s.from
     local dist = math.sqrt((p.x - from[1]) ^ 2 + (p.y - from[2]) ^ 2)
-    local ok = prototypes.entity["nh-flame-stream"] and pcall(surface.create_entity, {name = "nh-flame-stream",
-      position = from, source_position = from, target_position = p, force = s.force})
-    if not ok then
-      rendering.draw_line{color = {r = 1, g = 0.45, b = 0.05, a = 0.85}, width = 7, from = from, to = p,
-        surface = surface, time_to_live = 12}
-    end
-    later(math.max(2, math.floor(dist / 0.6)), {flame_hit = true, target = target, force = s.force, pos = p,
-      power = s.power})
+    local empty = surface.get_tile(p.x, p.y).name == "empty-space"
+      and surface.count_entities_filtered{position = p, radius = W.flame_radius, force = target.force, limit = 1} == 0
+    local k = empty and (dist + LANE_FLY_ON) / math.max(dist, 0.01) or 1
+    surface.create_entity{name = "nh-fx-flame", position = from, force = s.force, speed = W.flame_speed,
+      target = {from[1] + (p.x - from[1]) * k, from[2] + (p.y - from[2]) * k}, max_range = dist * k + 2}
     count("flame")
+    if empty then return end
+    later(math.max(2, math.floor(dist / W.flame_speed)), {flame_hit = true, target = target, force = s.force, pos = p,
+      power = s.power})
   elseif s.flame_hit then
     local p = s.pos
     for _ = 1, W.flame_fires do
@@ -1723,7 +1725,8 @@ laser_volley = function(f, shooter, target, list, decided, guns)
 end
 
 -- Flammenwerfer im Schiffskampf (User 2026-12-06: „ein Feuerschiff soll viel Feuer machen“): je Turm und Salve ein
--- Flammenstrahl (Bild nh-flame-stream) auf ein Ziel, Treffer im Umkreis flame_radius (über die Schilde, Feuer),
+-- Feuerball (Bild nh-fx-flame, User 2026-12-13: Projektil statt Strahl) auf ein Ziel, Treffer im Umkreis
+-- flame_radius (über die Schilde, Feuer),
 -- danach brennt es dort flame_burn Sekunden (Bodenfeuer + Brandschaden). Kostet Spielern flame_fluid Flüssigkeit aus
 -- dem Turm; Hive/ERM frei. Breitseiten-Waffe (KI-Linien wie Gatling).
 flame_volley = function(f, shooter, target, list, decided, guns)

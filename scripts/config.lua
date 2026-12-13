@@ -137,7 +137,8 @@ local config = {
     rocket_burst = 4, rocket_gap = 6,
     -- Flammenwerfer (Feuerschiffe, „viel Feuer“): Treffer im Umkreis, Brände (Anzahl, Sekunden Nachbrennen),
     -- Flüssigkeit je Salve (Spieler), Abstand des Bodenfeuers
-    flame_damage = 70, flame_radius = 3, flame_fires = 5, flame_burn = 6, flame_fluid = 20},
+    flame_damage = 70, flame_radius = 3, flame_fires = 5, flame_burn = 6, flame_fluid = 20,
+    flame_speed = 0.6},  -- Feuerball nh-fx-flame (Felder je Tick)
   MISS_DISTANCE = {4, 10},
   -- Munition -> Geschoss und Anzahl pro Salve.
   AMMO_SHOTS = {

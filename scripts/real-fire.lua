@@ -7,6 +7,8 @@
 --   des Feuerns friendly_fire = false (danach nach FF_HOLD wieder wie vorher). Damit schaden die echten Kugeln niemandem.
 -- * Munition, Strom, Flüssigkeit, die der Turm dabei verschießt, kommen zurück (Verbrauch rechnet combat.lua).
 -- * Artillerie nimmt kein Ziel per Skript → Signal-Leuchtkugel (artillery-flare) im All, darauf feuert sie selbst.
+-- * Flammenwerfer (User 2026-12-13): der echte Strahl würde am Scheinziel im All Bodenfeuer zünden → er wird jeden
+--   Tick entfernt (stream_scan), dafür fliegt ein Feuerball (nh-fx-flame) vom Turm bis aus dem Bild.
 -- * Tesla behält den langen Skript-Blitz (eigener Wunsch des Users), fällt hier heraus.
 -- Abschaltbar: Einstellung nh-real-fire.
 local rf = {}
@@ -146,6 +148,25 @@ local function swap_scan(r, now)
   end
 end
 
+-- Flammenwerfer: Strahlen des Turms entfernen (bevor sie ankommen und zünden); beim ersten fliegt der Feuerball los.
+local function fireball(r)
+  if r.fired or not r.t.valid then return end
+  r.fired = true
+  local tp = r.tp
+  r.t.surface.create_entity{name = r.fx, position = {tp.x + r.v.x, tp.y + r.v.y}, force = r.t.force,
+    target = {tp.x + r.v.x * r.far, tp.y + r.v.y * r.far}, speed = r.speed or 0.6, max_range = 200}
+end
+local function stream_scan(r, now)
+  for _, s in pairs(r.t.surface.find_entities_filtered{type = "stream", force = r.t.force,
+    area = {{math.min(r.tp.x, r.dp.x) - 4, math.min(r.tp.y, r.dp.y) - 4}, {math.max(r.tp.x, r.dp.x) + 4, math.max(r.tp.y, r.dp.y) + 4}}}) do
+    s.destroy()
+    if not r.fired then
+      fireball(r)
+      r.until_tick = math.min(r.until_tick, now + 20)
+    end
+  end
+end
+
 -- Turm `turret` feuert echt in Richtung `v` (Einheitsvektor). `fx` = {name, speed, far} Grafik-Geschoss, das den
 -- echten Schuss fortsetzt (far = Abstand vom Turm bis aus dem Bild). Das Scheinziel steht an der äußersten Reichweite.
 -- Gibt true zurück, wenn der Turm selbst feuert (dann keine Ersatz-Effekte in combat.trace).
@@ -156,12 +177,19 @@ function rf.fire(turret, kind, v, fx)
   local ap = proto.attack_parameters
   if not ap then return false end
   local tp = turret.position
+  if kind == "flame" then
+    -- Leerer Turm (Hive-Schiffe haben keine Flüssigkeit an Bord) kann nicht echt schießen → Ersatz-Effekte in trace
+    local ok, fluids = pcall(turret.get_fluid_contents)
+    local any = false
+    for _, a in pairs(ok and fluids or {}) do if a > 1 then any = true end end
+    if not any then return false end
+  end
   storage.nh_rf = storage.nh_rf or {}
   local id = turret.unit_number
   local cur = storage.nh_rf[id]
   if cur and cur.watch then
     -- Nachlauf des letzten Schusses: neu anfangen (noch fliegende Granaten tauscht swap_scan sofort)
-    swap_scan(cur, game.tick)
+    if cur.stream then stream_scan(cur, game.tick) else swap_scan(cur, game.tick) end
     storage.nh_rf[id] = nil
     cur = nil
   end
@@ -220,6 +248,11 @@ function rf.fire(turret, kind, v, fx)
     r.swap, r.bolt = SWAP[kind], BOLT[kind]
     if r.bolt then r.e_prev = turret.energy end
   end
+  if kind == "flame" and fx and fx.name then
+    r.fx, r.speed, r.v, r.stream = fx.name, fx.speed, {x = v.x, y = v.y}, true
+    r.tp, r.dp = {x = tp.x, y = tp.y}, {x = pos[1], y = pos[2]}
+    r.far = math.max(fx.far or 0, d + 20)
+  end
   storage.nh_rf[id] = r
   return true
 end
@@ -233,11 +266,16 @@ function rf.tick()
       if r.watch then
         -- Nachlauf: Ziel ist weg, Granaten, die noch unterwegs sind (Doppelkanone: zweiter Schuss genau beim
         -- Entfernen), werden weiter getauscht – sonst explodieren sie an der Reichweite (User 2026-12-10)
-        if now >= r.until_tick or not (r.t and r.t.valid) then list[id] = nil else swap_scan(r, now) end
+        if not (r.t and r.t.valid) then list[id] = nil
+        else
+          if r.stream then stream_scan(r, now) else swap_scan(r, now) end
+          if now >= r.until_tick then list[id] = nil end
+        end
       elseif now >= r.until_tick or not (r.t and r.t.valid) then
         if r.d and r.d.valid then r.d.destroy() end
         if r.t and r.t.valid then refund(r.t, r.snap) end
-        if r.swap and r.t and r.t.valid then
+        if r.stream then fireball(r) end  -- Turm kam nicht zum Schuss: Feuerball trotzdem (Treffer zählt ja)
+        if (r.swap or r.stream) and r.t and r.t.valid then
           r.watch, r.d, r.until_tick = true, nil, now + WATCH
         else
           list[id] = nil
@@ -246,6 +284,8 @@ function rf.tick()
         local t = r.t
         if r.swap then
           swap_scan(r, now)
+        elseif r.stream then
+          stream_scan(r, now)
         elseif r.bolt and t.energy < (r.e_prev or 0) - 1000 then
           -- Strahl abgefeuert: Blitz fliegt vom Strahl-Ende weiter
           r.bolt = nil
