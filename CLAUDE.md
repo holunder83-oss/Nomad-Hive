@@ -400,7 +400,10 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Kernreaktoren Leben ×3 (data-updates, alle Forces, User).
 - Flammenwerfer im Schiffskampf = Feuerball nh-fx-flame mit Spur nh-flame-trail statt Strahl (User 2026-12-13, nur im
   Space; Strahlen endeten im leeren All und zündeten dort Bodenfeuer). real-fire.lua entfernt den echten Strahl jeden
-  Tick (stream_scan); Hive-Türme haben keine Flüssigkeit → Ersatz-Effekte. Schaden/Brand weiter per flame_hit.
+  Tick (stream_scan); Hive-Türme haben keine Flüssigkeit → Ersatz-Effekte. Treffender Ball nh-flame-shot
+  (Kollision mit allem, auch Bändern/Drohnen: hit_collision_mask, Standard lässt sie aus; fireball_tick verfolgt ihn, storage.nh_fireballs) endet am Rand der ersten aktiven
+  Schildblase (shields.bubble_on_path/pay, Flammen nh-shield-flame, DoT zahlt der Generator), sonst flame_hit. Dadurch
+  ¾ weniger Schaden am Rumpf – Schadenswerte bewusst NICHT erhöht (User: „warum Feuerschaden verdoppeln?“).
   create-fire aller Streams hat tile_collision_mask empty_space (data-final-fixes).
 - Wehrlos (keine Geschütze) → Hive plündert 20 % und zieht ab. Mauerbrecher-Mörser gegen Mauern, Railgun durchschlägt.
 - Schilde (Akku, Kondensator, Generator; 2500 J je Schadenspunkt), Blase fängt Geschosse am Rand ab, **Überlast** bei

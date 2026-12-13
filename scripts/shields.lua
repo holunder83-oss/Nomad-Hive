@@ -674,6 +674,47 @@ local function projectile_damage(name)
   return DAMAGE[name]
 end
 
+-- Erste aktive Blase der Force auf dem Weg von (fx, fy) in Richtung (dx, dy) über `len` Felder: Generator, Abstand.
+local function first_bubble(surface, force, fx, fy, dx, dy, len)
+  local g, t
+  local fi = force.index
+  for _, e in pairs(cover_list(surface)) do
+    local cand = e.g
+    if e.force == fi and not cand.failed and cand.buf > 0 and cand.entity.valid then
+      local ox, oy = fx - e.x, fy - e.y
+      local b = ox * dx + oy * dy
+      local cc = ox * ox + oy * oy - e.r2
+      local disc = b * b - cc
+      if disc >= 0 then
+        local enter = cc <= 0 and 0 or (-b - math.sqrt(disc))
+        if enter >= 0 and enter <= len and (not t or enter < t) then g, t = cand, enter end
+      end
+    end
+  end
+  return g, t
+end
+
+-- Feuerball (combat.lua flame, User 2026-12-13: „viele fliegen einfach durch Schilde“): Punkt am Rand der ersten
+-- Blase auf der Bahn und Nummer ihres Generators, ohne zu zahlen – bezahlt wird beim Einschlag mit shields.pay.
+function shields.bubble_on_path(surface, attacker, from, to)
+  local platform = surface.platform
+  if not (platform and platform.force ~= attacker) then return nil end
+  local dx, dy = to.x - from.x, to.y - from.y
+  local len = math.sqrt(dx * dx + dy * dy)
+  if len < 0.01 then return nil end
+  dx, dy = dx / len, dy / len
+  local g, t = first_bubble(surface, platform.force, from.x, from.y, dx, dy, len)
+  if not g then return nil end
+  return {x = from.x + dx * t, y = from.y + dy * t}, g.entity.unit_number
+end
+-- Generator `id` zahlt `amount` Schaden der Art `dtype` am Punkt `at`. false = Blase steht nicht mehr.
+function shields.pay(surface, id, at, amount, dtype)
+  local g = data()[id]
+  if not (g and g.entity.valid and not g.failed and g.buf > 0) then return false end
+  take_on(surface, g.entity.force, g, at, amount, shields.break_mult(dtype))
+  return true
+end
+
 -- `share`: Anteil des Schadens, den der Schild zahlt (Streukugeln/Fehlschüsse ohne festes Ziel hätten oft nichts
 -- getroffen, config.SHIELD_LOOSE_SHARE).
 function shields.intercept(surface, attacker, from, to, projectile, share, speed)
@@ -694,21 +735,7 @@ function shields.intercept(surface, attacker, from, to, projectile, share, speed
   local len = math.sqrt(dx * dx + dy * dy)
   if len < 0.01 then return nil end
   dx, dy = dx / len, dy / len
-  local g, t
-  local fi = force.index
-  for _, e in pairs(cover_list(surface)) do
-    local cand = e.g
-    if e.force == fi and not cand.failed and cand.buf > 0 and cand.entity.valid then
-      local ox, oy = fx - e.x, fy - e.y
-      local b = ox * dx + oy * dy
-      local cc = ox * ox + oy * oy - e.r2
-      local disc = b * b - cc
-      if disc >= 0 then
-        local enter = cc <= 0 and 0 or (-b - math.sqrt(disc))
-        if enter >= 0 and enter <= len and (not t or enter < t) then g, t = cand, enter end
-      end
-    end
-  end
+  local g, t = first_bubble(surface, force, fx, fy, dx, dy, len)
   if not g then return nil end
   local edge = {x = fx + dx * t, y = fy + dy * t}
   take_on(surface, force, g, edge, amount, mult, edge, math.floor(t / math.max(0.05, speed or 1)))

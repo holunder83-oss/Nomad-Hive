@@ -2,8 +2,9 @@
 Version: 1.0.4
 Date: 2026-12-13
   Changes:
-    - Flamethrowers now shoot fireballs in ship combat instead of a stream. Damage and fluid use are unchanged, and on
-      the ground they work as before.
+    - Flamethrowers now shoot fireballs in ship combat instead of a stream. Shield bubbles stop them (and keep burning
+      for a few seconds), otherwise they hit the first building in their way. On the ground
+      flamethrowers work as before.
   Bugfixes:
     - Fixed ground fire burning in empty space next to ships.
     - Fixed salvaged cargo from destroyed Hive ground buildings and crash sites staying a useless item instead of

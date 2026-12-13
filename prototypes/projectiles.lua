@@ -247,4 +247,21 @@ do
       smoke = {{name = "nh-flame-trail", frequency = 1, position = {0, 0}, deviation = {0.12, 0.12},
         starting_frame = 0, starting_frame_deviation = 20}}}
   }
+  -- Der treffende Feuerball auf dem Zielschiff: Kollision mit dem ersten feindlichen Gebäude, kleiner Feuerstoß
+  local shot = table.deepcopy(data.raw.projectile["nh-fx-flame"])
+  shot.name = "nh-flame-shot"
+  shot.collision_box = {{-0.3, -0.3}, {0.3, 0.3}}
+  shot.hit_at_collision_position = true
+  shot.force_condition = "not-same"
+  -- Trifft alles (User 2026-12-13: „dass es mit allem gut kollidiert“): der Standard (player, train, trigger_target)
+  -- lässt Bänder, Schienen und andere flache Teile sowie Drohnen (nh_drone) aus.
+  shot.hit_collision_mask = {layers = {player = true, train = true, trigger_target = true, object = true, is_object = true,
+    is_lower_object = true, transport_belt = true, floor = true, rail = true, elevated_rail = true, nh_drone = true}}
+  shot.action = {type = "direct", action_delivery = {type = "instant",
+    target_effects = {{type = "create-entity", entity_name = "explosion"}}}}
+  data:extend{shot}
+  -- Flammen auf der Schildblase (rendering, solange sie nachbrennt)
+  data:extend{{type = "animation", name = "nh-shield-flame", filename = "__base__/graphics/entity/fire-flame/fire-flame-01.png",
+    line_length = 10, width = 84, height = 130, frame_count = 90, scale = 0.5, animation_speed = 0.5,
+    blend_mode = "normal", draw_as_glow = true, shift = {0, -0.6}}}
 end

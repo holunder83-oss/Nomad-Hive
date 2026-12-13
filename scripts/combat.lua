@@ -980,21 +980,67 @@ local function special_hit(s)
     end
     count("thermal")
   elseif s.flame then
-    -- Feuerball fliegt vom Rand ein; Treffer + Brand, wenn er ankommt. Liegt am Zielpunkt kein Schiff, fliegt er
-    -- weiter bis aus dem Bild (kein Treffer, kein Feuer im All).
-    local p, from = s.pos, s.from
-    local dist = math.sqrt((p.x - from[1]) ^ 2 + (p.y - from[2]) ^ 2)
-    local empty = surface.get_tile(p.x, p.y).name == "empty-space"
-      and surface.count_entities_filtered{position = p, radius = W.flame_radius, force = target.force, limit = 1} == 0
-    local k = empty and (dist + LANE_FLY_ON) / math.max(dist, 0.01) or 1
-    surface.create_entity{name = "nh-fx-flame", position = from, force = s.force, speed = W.flame_speed,
-      target = {from[1] + (p.x - from[1]) * k, from[2] + (p.y - from[2]) * k}, max_range = dist * k + 2}
-    count("flame")
-    if empty then return end
-    later(math.max(2, math.floor(dist / W.flame_speed)), {flame_hit = true, target = target, force = s.force, pos = p,
-      power = s.power})
+    -- Feuerball nh-flame-shot fliegt vom Rand ein und trifft das erste Gebäude im Weg (echte Kollision, User
+    -- 2026-12-13). Die erste aktive Schildblase auf der Bahn hält ihn am Rand auf. Liegt am Zielpunkt kein Schiff,
+    -- fliegt er weiter bis aus dem Bild. Wo er endet, sieht fireball_tick (storage.nh_fireballs).
+    -- s.to = schon festgelegter Zielpunkt (Blase fiel vor der Ankunft aus, Flug geht von dort weiter).
+    local p, from, to = s.pos, {x = s.from.x or s.from[1], y = s.from.y or s.from[2]}, s.to
+    if not to then
+      local empty = surface.get_tile(p.x, p.y).name == "empty-space"
+        and surface.count_entities_filtered{position = p, radius = W.flame_radius, force = target.force, limit = 1} == 0
+      local dist = math.sqrt((p.x - from.x) ^ 2 + (p.y - from.y) ^ 2)
+      local k = empty and (dist + LANE_FLY_ON) / math.max(dist, 0.01) or 1
+      to = {x = from.x + (p.x - from.x) * k, y = from.y + (p.y - from.y) * k}
+      count("flame")
+    end
+    local edge, gen = shields.bubble_on_path(surface, s.force, from, to)
+    local stop = edge or to
+    local dist = math.sqrt((stop.x - from.x) ^ 2 + (stop.y - from.y) ^ 2)
+    local rec = {target = target, force = s.force, pos = p, power = s.power, to = to, edge = edge, gen = gen, last = from}
+    if dist > 0.5 then
+      -- (fehlt der Prototyp, weil Factorio nach einem Update nicht neu gestartet wurde: nur das Bild)
+      rec.e = surface.create_entity{name = prototypes.entity["nh-flame-shot"] and "nh-flame-shot" or "nh-fx-flame", position = from, force = s.force, speed = W.flame_speed,
+        target = stop, max_range = dist + 2}
+    end
+    storage.nh_fireballs = storage.nh_fireballs or {}
+    table.insert(storage.nh_fireballs, rec)
+  elseif s.flame_block then
+    -- Einschlag auf der Schildblase: sie zahlt, was der Feuerball am Ziel angerichtet hätte (mindestens ein Gebäude),
+    -- und das Nachbrennen Sekunde für Sekunde, solange sie steht; so lange züngeln dort Flammen (nur Bild).
+    local at, p = s.flame_block, s.pos
+    local function near(radius)
+      local n = 0
+      for _, e in pairs(surface.find_entities_filtered{position = p, radius = radius, force = target.force}) do
+        if e.is_entity_with_health and e.type ~= "unit" then n = n + 1 end
+      end
+      return math.max(1, n)
+    end
+    if shields.pay(surface, s.gen, at, near(W.flame_radius) * W.flame_damage * (s.power or 1), "fire") then
+      count("flame-block")
+      local ttl = 60 * W.flame_burn
+      local fx = {rendering.draw_light{sprite = "utility/light_medium", surface = surface, target = at, scale = 2,
+        color = {r = 1, g = 0.5, b = 0.1}, intensity = 0.7, time_to_live = ttl}}
+      for _ = 1, helpers.is_valid_animation_path("nh-shield-flame") and 3 or 0 do
+        fx[#fx + 1] = rendering.draw_animation{animation = "nh-shield-flame", surface = surface,
+          target = {at.x + math.random() * 1.6 - 0.8, at.y + math.random() * 1.6 - 0.8},
+          animation_offset = math.random(0, 89), x_scale = 0.6 + math.random() * 0.4, y_scale = 0.6 + math.random() * 0.4,
+          render_layer = "air-object", time_to_live = ttl - math.random(0, 50)}
+      end
+      local burn = near(W.burn_radius) * W.burn_damage
+      for n = 1, W.flame_burn do
+        later(n * 60, {flame_burn = burn, target = target, gen = s.gen, pos = at, fx = fx})
+      end
+    else
+      special_hit({flame = true, target = target, force = s.force, pos = p, from = at, to = s.to, power = s.power})
+    end
+  elseif s.flame_burn then
+    if not shields.pay(surface, s.gen, s.pos, s.flame_burn, "fire") then
+      -- Blase weg: Flammen auch
+      for _, o in pairs(s.fx or {}) do if o.valid then o.destroy() end end
+    end
   elseif s.flame_hit then
     local p = s.pos
+    count("flame-land")
     for _ = 1, W.flame_fires do
       local fx, fy = p.x + math.random() * 4 - 2, p.y + math.random() * 4 - 2
       -- nur auf Fundament (kein Feuer frei im All)
@@ -1024,6 +1070,32 @@ local function special_hit(s)
       end
     end
   end
+end
+
+-- Feuerbälle im Flug: endet einer, zählt seine letzte Stelle. Am Rand der Blase = Schildtreffer, sonst Einschlag am
+-- ersten Gebäude bzw. am Zielpunkt (im leeren All nichts).
+local function fireball_tick()
+  local balls = storage.nh_fireballs
+  if not balls then return end
+  for i = #balls, 1, -1 do
+    local b = balls[i]
+    if b.e and b.e.valid then
+      b.last = b.e.position
+    else
+      table.remove(balls, i)
+      if b.target.valid then
+        local l, edge = b.last, b.edge
+        if edge and (l.x - edge.x) ^ 2 + (l.y - edge.y) ^ 2 <= 2.25 then
+          special_hit({flame_block = edge, gen = b.gen, target = b.target, force = b.force, pos = b.pos, to = b.to,
+            power = b.power})
+        elseif b.target.surface.count_entities_filtered{position = l, radius = W.flame_radius, force = b.target.force,
+          limit = 1} > 0 then
+          special_hit({flame_hit = true, target = b.target, force = b.force, pos = {x = l.x, y = l.y}, power = b.power})
+        end
+      end
+    end
+  end
+  if #balls == 0 then storage.nh_fireballs = nil end
 end
 
 -- Artillerie (Vanilla, Bob, Nomads Orbitalkanone): schwere Granate im Bogen auf ein Geschütz, großer Flächenschaden,
@@ -1080,6 +1152,7 @@ function combat.on_tick(event)
   turn_tick()
   realfire.tick()
   volley_tick(event.tick)
+  fireball_tick()
   local q = storage.nh_launch
   if not q then return end
   local list = q[event.tick]
@@ -1100,7 +1173,7 @@ function combat.on_tick(event)
         trace(f, s.shooter, s.turret, "railgun")
         rail_shot(f, s.shooter, s.target, targets(f, s.target), s.victim, s.turret.valid and line_of(s.turret, s.target), s.turret)
       end
-    elseif s.snipe or s.beam_hit or s.burn or s.thermal or s.beam or s.flame or s.flame_hit then
+    elseif s.snipe or s.beam_hit or s.burn or s.thermal or s.beam or s.flame or s.flame_burn then
       special_hit(s)
     elseif s.pierce then
       -- Kanone: Durchschlag – das nächste Gebäude hinter dem Ziel (in Flugrichtung) bekommt pierce_damage
