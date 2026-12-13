@@ -168,7 +168,8 @@ for name, car in pairs(data.raw.car) do
       unit.movement_speed = math.max(0.07, math.min(0.2, 0.22 - unit.max_health / 15000))
       unit.distance_per_frame = 0.25
       unit.rotation_speed = 0.02
-      unit.vision_distance = math.max(30, (ap.range or 20) + 10)
+      -- Factorio erlaubt höchstens 100 (Fahrzeuge anderer Mods können weiter schießen, Meldung 2026-12-13)
+      unit.vision_distance = math.min(100, math.max(30, (ap.range or 20) + 10))
       unit.has_belt_immunity = true
       unit.working_sound = car.working_sound
       -- Flugzeuge (z. B. Mod „Aircraft“: Fahrzeuge ohne Kollisionsebene) fliegen wie die Kampfdrohnen: Kollisionsebene

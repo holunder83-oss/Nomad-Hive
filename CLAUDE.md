@@ -127,6 +127,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Thud entfernt in data-final-fixes surface_conditions aller `car` → Factorio zeigt Thud als letzten Ändernden (nicht änderbar).
 - Locale: mehrzeilige Texte nur mit wörtlichem `\n` in einer Zeile. Python-Heredocs über Bash machen aus `\n` echte
   Umbrüche → Skriptdatei benutzen. Tastenbelegungen unter [controls].
+- Einheiten: `vision_distance` höchstens 100, sonst Ladefehler (Meldung 2026-12-13, Fahrzeuge fremder Mods mit 160 Reichweite,
+  wohl „More Artillery“) → hive-vehicles.lua deckelt.
 - Mod-Einstellungen anderer Mods sind nicht schreibbar (→ Remote set_option/set_time_scale).
 - ERM Terran: Todes-Auslöser der Asteroiden ("emtrn-asae", Schaden an Einheiten im Umkreis) entfernt unsere
   data-final-fixes (User 2026-12-10): ERM prüft unit.valid nicht → Absturz im Flottenkampf mit Enterern an Deck.

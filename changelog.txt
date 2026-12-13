@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.3
+Date: 2026-12-13
+  Bugfixes:
+    - Fixed a crash while loading with mods that add vehicles with a very long weapon range ("vision_distance is too
+      large").
+---------------------------------------------------------------------------------------------------
 Version: 1.0.2
 Date: 2026-12-12
   Info:
