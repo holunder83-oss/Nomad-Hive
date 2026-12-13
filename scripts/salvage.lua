@@ -156,7 +156,7 @@ function salvage.on_died(event, is_target_force)
   if #items == 0 then return end
   -- Beute-Lager an: direkt hinein (User 2026-12-06), sonst Bergungskiste
   if loottab.drop(killer, surface, e.position, items) then return end
-  put_in_crate(surface, e.position, items)
+  put_in_crate(surface, e.position, loottab.resolve(killer, items))
 end
 
 -- Kisten einer Oberfläche leeren (beim Löschen eines Hive-Orts, scripts/loot-fly.lua fly.salvage): Inhalt als Liste.

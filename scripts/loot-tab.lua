@@ -44,8 +44,31 @@ function tab.takes(name)
   return tab.enabled() and not config.LOOT_TAB.direct[name]
 end
 
+-- Platzhalter (Bergungsgut, Fraktions-Gebäude) in echte Ware auflösen: tab.expanders[name](force, count), gesetzt von
+-- scripts/loot-fly.lua. Bugfix (User 2026-12-13): Beute zerstörter Boden-Gebäude kam an loot-fly vorbei ins Lager,
+-- das Bergungsgut blieb nutzlos liegen.
+tab.expanders = {}
+function tab.resolve(force, items)
+  local out = {}
+  for _, it in pairs(items) do
+    local expand = tab.expanders[it.name]
+    if expand and (it.count or 0) > 0 then
+      for _, x in pairs(expand(force, it.count)) do out[#out + 1] = x end
+    else
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
 function tab.add(force, name, count, quality)
   if not (force and force.valid) or count <= 0 or not prototypes.item[name] then return end
+  if tab.expanders[name] then
+    for _, x in pairs(tab.resolve(force, {{name = name, count = count}})) do
+      if not tab.expanders[x.name] then tab.add(force, x.name, x.count, x.quality) end
+    end
+    return
+  end
   quality = quality or "normal"
   local s = store_of(force)
   local k = key_of(name, quality)
@@ -55,11 +78,24 @@ function tab.add(force, name, count, quality)
   s.dirty = true
 end
 
+-- Platzhalter, die schon im Lager liegen (Spielstände vor 1.0.4), beim Öffnen des Fensters auflösen.
+local function unpack_old(force)
+  local s = store_of(force)
+  local old = {}
+  for k, e in pairs(s.items) do if tab.expanders[e.name] then old[k] = e end end
+  for k, e in pairs(old) do
+    s.items[k] = nil
+    s.dirty = true
+    tab.add(force, e.name, e.count)
+  end
+end
+
 -- Beute, die ein Gebäude fallen lässt (User 2026-12-06: „Gebäude-Drops auch ins Beute-Lager, alles, was Beute ist“):
 -- direkt ins Lager von `force`, über der Stelle kurz die Symbole (nur für die Force sichtbar). Gibt false zurück,
 -- wenn das Lager aus ist (dann fällt sie wie bisher hin).
 function tab.drop(force, surface, position, items)
   if not (tab.enabled() and force and force.valid) then return false end
+  items = tab.resolve(force, items)
   local i = 0
   for _, it in pairs(items) do
     if (it.count or 0) > 0 and prototypes.item[it.name] then
@@ -231,6 +267,7 @@ end
 local function refresh(player)
   local win = player.gui.screen[WIN]
   if not win then return end
+  unpack_old(player.force)
   local body = win.nh_lt_body
   local shown = fill(player, body.nh_lt_scroll.nh_lt_grid)
   local s = store_of(player.force)
@@ -288,6 +325,7 @@ function tab.open(player)
   scroll.style.minimal_height = math.min(120, rows * SIZE.slot)
   local grid = scroll.add{type = "table", name = "nh_lt_grid", column_count = cols, style = "filter_slot_table"}
   grid.style.minimal_width = cols * SIZE.slot
+  unpack_old(player.force)  -- vor translate, damit die Suche die neue Ware kennt
   translate(player, store_of(player.force).items)
   refresh(player)
   player.opened = win

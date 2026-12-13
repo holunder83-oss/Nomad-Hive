@@ -23,6 +23,7 @@ local inv = require("scripts.invasions")
 local ships = require("scripts.hive-ships")
 local progress = require("scripts.progress")
 local trader = require("scripts.trader")
+local loottab = require("scripts.loot-tab")
 
 local finds = {}
 
@@ -193,6 +194,7 @@ function BUILD.crash(f, surface, force)
   if prototypes.item["nh-ally-soldier"] then
     items[#items + 1] = {name = "nh-ally-soldier", count = math.random(config.FINDS.survivors[1], config.FINDS.survivors[2])}
   end
+  items = loottab.resolve(force, items)  -- Bergungsgut gleich als echte Ware
   local ents = layout(f, surface, "crash", game.forces.neutral)
   if ents then
     -- Überlebende und Bergungsgut im Wrack, Zufallsbeute in den Rettungskisten

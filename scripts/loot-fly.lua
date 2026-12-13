@@ -18,6 +18,7 @@ local progress = require("scripts.progress")
 local salvage = require("scripts.salvage")
 local loottab = require("scripts.loot-tab")
 local lootpool = require("scripts.loot-pool")
+loottab.expanders = fly.expanders  -- auch Beute, die ohne Flug ins Lager kommt
 -- Pool ohne Schrott, die Hälfte Gebäude (scripts/loot-pool.lua, User 2026-12-06)
 fly.expanders["nh-ship-salvage"] = function(force, count)
   if #lootpool.of(force).all == 0 then return {{name = "steel-plate", count = 50 * count}} end

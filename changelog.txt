@@ -6,6 +6,9 @@ Date: 2026-12-13
       the ground they work as before.
   Bugfixes:
     - Fixed ground fire burning in empty space next to ships.
+    - Fixed salvaged cargo from destroyed Hive ground buildings and crash sites staying a useless item instead of
+      turning into real goods. Salvaged cargo already in the loot storage is unpacked when you open it; put any you
+      carry back into the loot storage.
 ---------------------------------------------------------------------------------------------------
 Version: 1.0.3
 Date: 2026-12-13
