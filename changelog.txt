@@ -2,6 +2,7 @@
 Version: 1.0.4
 Date: 2026-12-13
   Changes:
+    - Nomad Hive is now described as an expansion for Nomad. Nomad is strongly recommended, but still not required.
     - Flamethrowers now shoot fireballs in ship combat instead of a stream. Shield bubbles stop them (and keep burning
       for a few seconds), otherwise they hit the first building in their way. On the ground
       flamethrowers work as before.

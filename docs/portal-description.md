@@ -1,8 +1,8 @@
 # Nomad Hive – Mod-Portal-Text (nicht im Zip)
 
-**Kurzbeschreibung (info.json):** [BETA] You are not alone out there. The Hive builds warships, drones and soldiers,
-hunts your platforms and invades your planets. Fight it in orbit and on the ground, then destroy its two mothers.
-Works with Nomad, also playable on its own.
+**Kurzbeschreibung (info.json):** [BETA] An expansion for Nomad. You are not alone out there. The Hive builds warships,
+drones and soldiers, hunts your platforms and invades your planets. Fight it in orbit and on the ground, then destroy its two mothers.
+Best played with Nomad (strongly recommended, not required).
 
 ---
 
@@ -18,6 +18,11 @@ Then your first platform left orbit, and something noticed. Far beyond Aquilo, i
 First comes a single scout. Two turrets with ammo will stop it. What follows is bigger, because the Hive learns from you: your breakthroughs and the Hive science you research make its next warships stronger.
 
 Two **mothers** keep it alive: one rooted in the swamps of Gleba, the other behind the walls of the **Prime Hive** beyond Aquilo. Destroy both and the Hive is defeated. Until then, it keeps building.
+
+### 🚀 An expansion for Nomad
+Nomad Hive is made as an **expansion for [Nomad](https://mods.factorio.com/mod/nomad)**, and playing them together is **strongly recommended**. In Nomad your home is a mothership in orbit. Nomad Hive gives that ship an enemy.
+
+Nomad is not required. Without it everything here still works on a normal Space Age game, and the Hive only sends its warships once your first ship leaves for another location.
 
 ### ⚠️ This is a beta
 Everything described below is already in the game, but it is new and **balancing is still being tuned**. Some fights may be too hard, some rewards too generous, and you may run into bugs. Numbers can change with every update. If something feels off, tell me on [Discord](https://discord.gg/GsABjQCaWK) or in the discussion tab. Until it is fixed, you can change Hive strength, how often the Hive acts, the amount of Hive cores and data, and the grace period in the mod settings.
@@ -72,12 +77,14 @@ I worked hard on this mod, but I need your feedback. There will be things I did 
 
 ### Requirements
 - Factorio 2.1 with Space Age, **T.H.U.D.** (required).
-- Optional: Nomad, AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Scattergun Turret, Aircraft (Space Age), Repair Turret, Shield Generators, Bullet Trails, Enemy Race Manager (Zerg, Protoss, Red Army, Terran, Unit Control).
+- **Strongly recommended: [Nomad](https://mods.factorio.com/mod/nomad)**, the mod this one expands.
+- Optional: AAI vehicles, Bob's Warfare, Robot Army, Heavy Gun Turret, Scattergun Turret, Aircraft (Space Age), Repair Turret, Shield Generators, Bullet Trails, Enemy Race Manager (Zerg, Protoss, Red Army, Terran, Unit Control).
 
 ### Credits
 - **CMA Graphics 0.3.0** by trentmkelly (CC0, https://mods.factorio.com/mod/cma-graphics): shield generator, shield battery and capacitor, satellite launcher, barracks and airport graphics (some of them modified). Thank you!
 - **Aircraft** by Stifling_Bossness and Nicholas Gower / MeteorSwarm (MIT license): the blue jet icons of your own aircraft troops are recoloured from it. License text included in the mod (graphics/icons/LICENSE-Aircraft.txt).
 - **Factorio / Space Age** graphics and sounds by Wube Software, partly recoloured (Hive and troop units, drop pods, icons).
 - Built for and with **T.H.U.D. – Total Hull Unscheduled Descent** by Klaudia (required).
-- Optional support, thanks to their authors: **Nomad** (holunder), **Enemy Race Manager** with Zerg, Protoss and Red Army (heyqule, HD assets SHlNZ0U), **Bob's Warfare** (Bobingabout), **Robot Army** (Kyranzor), **AAI Vehicles** (Earendel), **Heavy Gun Turret** (Talandar), **Modular Turrets / Scattergun** (wodzu93), **Repair Turret** (Klonan), **Shield Generators** (DBotThePony), **Aircraft** (MeteorSwarm).
+- Expansion for **Nomad** (holunder).
+- Optional support, thanks to their authors: **Enemy Race Manager** with Zerg, Protoss and Red Army (heyqule, HD assets SHlNZ0U), **Bob's Warfare** (Bobingabout), **Robot Army** (Kyranzor), **AAI Vehicles** (Earendel), **Heavy Gun Turret** (Talandar), **Modular Turrets / Scattergun** (wodzu93), **Repair Turret** (Klonan), **Shield Generators** (DBotThePony), **Aircraft** (MeteorSwarm).
 - Everything else (code, ship designs, Hive graphics like houses, cocoons and shield bubbles) made for this mod.

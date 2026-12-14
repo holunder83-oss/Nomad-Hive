@@ -5,7 +5,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 ## Projekt
 - Factorio **2.1** mit Space Age. Interner Name `nomad-hive`, Prototyp-Präfix `nh-`, Force `nomad-hive`.
 - Ordner `Desktop\Nomad Hive`, Junction `%APPDATA%\Factorio\mods\nomad-hive`. Version 1.0.0, nicht veröffentlicht.
-- Abhängigkeiten: `Thud` (Pflicht, fester Bestandteil), `? nomad` (auch ohne spielbar), optional AAI-Fahrzeuge,
+- Abhängigkeiten: `Thud` (Pflicht, fester Bestandteil), `+ nomad` (User 2026-12-14: Erweiterung für Nomad, sehr empfohlen, aber nicht Pflicht; auch ohne spielbar), optional AAI-Fahrzeuge,
   Robot Army, Heavy Gun Turret, Scattergun Turret, Bob's Warfare (+ boblibrary), Repair Turret, Shield Generators
   (braucht migratus-orchestrus), Aircraft-space-age, Enemy Race Manager (ERM).
 - API-Doku lokal: `Factorio\doc-html\runtime-api.json`.
