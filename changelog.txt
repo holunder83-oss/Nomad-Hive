@@ -10,6 +10,9 @@ Date: 2026-12-13
       so on, not belts or inserters).
     - Normal crash start (vanilla): the first raid now comes after 45-60 minutes instead of 20-30, research cannot
       bring it forward any further, and the first raids no longer contain medium biters.
+    - The setting "Game over without mothership" is now "Hardcore: game over without start ship". It also works with the
+      vanilla start (your first ship counts) and when the ship is destroyed after landing. While it is on, the start
+      ship has a heart in front of its name, so you can spot it in the list of the map view.
   Bugfixes:
     - Fixed the in-game tips claiming that there are no raids before your first ship takes off.
     - Fixed ground fire burning in empty space next to ships.

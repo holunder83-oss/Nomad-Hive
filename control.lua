@@ -135,7 +135,10 @@ script.on_event(defines.events.on_player_joined_game, function(event)
   ermshortcuts.on_player(event)
   loottab.on_joined(event)
 end)
-script.on_event(defines.events.on_runtime_mod_setting_changed, ermshortcuts.on_setting)
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
+  ermshortcuts.on_setting(event)
+  start.on_setting(event)
+end)
 script.on_configuration_changed(function()
   hive_force()
   civil.setup()
@@ -330,12 +333,14 @@ for _, n in pairs(power.DIED_NAMES) do power_names[n] = true end
 for _, t in pairs(salvage.DIED_TYPES) do
   if t ~= "lab" then died_events[#died_events + 1] = {filter = "type", type = t} end
 end
+died_events[#died_events + 1] = {filter = "type", type = "cargo-landing-pad"}  -- gelandetes Startschiff (start.lua)
 -- Geister im Schiffskampf (combat.REBUILD_TYPES)
 for _, t in pairs(combat.REBUILD_TYPES) do died_events[#died_events + 1] = {filter = "type", type = t} end
 script.on_event(defines.events.on_entity_died, function(event)
   local e = event.entity
   if not e.valid then return end
   if e.type == "space-platform-hub" then start.on_hub_died(event) return end
+  if e.type == "cargo-landing-pad" then start.on_hub_died(event) end
   combat.on_died_rebuild(e)
   salvage.on_died(event, ships.is_target_force)  -- vor den Laboren: deren Beute leert das Labor
   if not e.valid then return end
@@ -351,7 +356,8 @@ end)
 script.on_event(defines.events.on_post_entity_died, hivelabs.on_post_died, {{filter = "type", type = "lab"}})
 -- Bau-Ereignisse: Kraftwerks-Kerne (Hive-Drohnen bauen nach) und eigene Kasernen/Droiden (statt alle 5 s jeden
 -- Planeten abzusuchen – Leistung, User 2026-12-02).
-local built_filter = {{filter = "type", type = "unit"}, {filter = "name", name = "nh-ship-status"}}
+local built_filter = {{filter = "type", type = "unit"}, {filter = "name", name = "nh-ship-status"},
+  {filter = "type", type = "cargo-landing-pad"}}  -- gelandeter Hub (start.on_landed)
 local robot_filter = {}
 for _, n in pairs(allies.BARRACKS_NAMES) do
   built_filter[#built_filter + 1] = {filter = "name", name = n}
@@ -370,6 +376,7 @@ for _, n in pairs{"nh-shield-generator", "nh-hive-shield"} do  -- Schilde am Bod
 end
 robot_filter[#robot_filter + 1] = {filter = "name", name = podst.NAME}
 local function on_built(event)
+  if event.entity.type == "cargo-landing-pad" then start.on_landed(event.entity) return end
   podst.on_built(event, function(force) return (allies.pod_limits(force)) end)
   if not (event.entity and event.entity.valid) then return end
   shipstatus.on_built(event)
@@ -967,6 +974,8 @@ remote.add_interface("nomad-hive", {
     local p, why = startship.build(game.forces[force or "player"], key or "destroyer", "Test " .. (key or "destroyer"))
     return p or why
   end,
+  -- Startschiff (Hardcore-Einstellung, scripts/start.lua): merken, markieren, Auskunft
+  start_ship = function(force) return start.status(game.forces[force or "player"]) end,
   pursuit_always = function(on) storage.nh_pursuit_always = on ~= false or nil end,  -- Test: Verfolgung immer
   emergency_status = function()
     local out = {}

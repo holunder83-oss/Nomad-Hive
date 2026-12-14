@@ -210,28 +210,76 @@ function start.tick()
   end
 end
 
--- ===== Game over, wenn das Mutterschiff zerstört wird (User, 2026-12-04: „ein Haken: wenn Mutterschiff tot, Game over“) =====
--- Einstellung nh-mothership-game-over (runtime-global). Mutterschiff je Force: Kolonisator = erstes Schiff der Flotte,
--- mit Nomad = Nomads Schiff (remote create_mothership gibt das vorhandene zurück). Gemerkt werden Plattform und Name –
--- nach einer T.H.U.D-Landung entsteht beim Abheben eine neue Plattform mit gleichem Namen.
+-- ===== Hardcore: Game over, wenn das Startschiff zerstört wird (User, 2026-12-04; 2026-12-14: „Startschiff“ statt
+-- Mutterschiff, beim Vanilla-Start das erste Schiff, im Kartenfenster links erkennbar) =====
+-- Einstellung nh-mothership-game-over (runtime-global). Startschiff je Force: Zerstörer/Kolonisator = erstes Schiff der
+-- Flotte, Nomad-Start = Nomads Schiff (remote create_mothership gibt das vorhandene zurück), sonst das älteste Schiff.
+-- Gemerkt: Plattform + Name; nach einer T.H.U.D-Landung der gelandete Hub (m.hub), beim Abheben entsteht eine neue
+-- Plattform mit gleichem Namen. Solange die Einstellung an ist, steht MARK vor dem Schiffsnamen.
+local SETTING = "nh-mothership-game-over"
+local MARK = "[virtual-signal=signal-heart] "
+
 local function mothers()
   state().mothers = state().mothers or {}
   return state().mothers
 end
 
+local function usable(p)
+  return p and p.valid and (p.scheduled_for_deletion or 0) == 0 and p.hub and p.hub.valid
+end
+
+local function is_landed_hub(e)
+  if e.type ~= "cargo-landing-pad" then return false end
+  local d = prototypes.mod_data["thud-landed-hubs"]
+  return d and d.data and d.data[e.name] ~= nil or e.name == "thud-landed-hub"
+end
+
+local function find_landed(force)
+  for _, s in pairs(game.surfaces) do
+    for _, e in pairs(s.find_entities_filtered{type = "cargo-landing-pad", force = force}) do
+      if is_landed_hub(e) then return e end
+    end
+  end
+end
+
+local function ask_nomad(force)
+  local md = state().mode
+  if not has_nomad() or (md and md ~= "nomad") then return nil end
+  local ok, res = pcall(remote.call, "nomad", "create_mothership", force.name)
+  return ok and res or nil
+end
+
 local function remember(force)
   local m = mothers()[force.index]
-  if m and m.platform and m.platform.valid then return m end
-  local p
-  local fleet = state().fleets[force.index]
-  if fleet and fleet[1] and fleet[1].valid then p = fleet[1] end
-  if not p and m and m.name then
-    for _, pl in pairs(force.platforms) do if pl.valid and pl.name == m.name then p = pl end end
+  if m and m.platform and m.platform.valid then
+    m.name = m.platform.name
+    return m
   end
+  if m and m.hub and m.hub.valid then return m end
+  local p
+  -- wieder abgehoben: neueste Plattform mit dem gemerkten Namen
+  if m and m.name then
+    for _, pl in pairs(force.platforms) do
+      if usable(pl) and pl.name == m.name and not (p and p.index > pl.index) then p = pl end
+    end
+  end
+  local fleet = state().fleets[force.index]
+  if not p and fleet and usable(fleet[1]) then p = fleet[1] end
   -- Nomad: nur fragen, wenn die Force schon Schiffe hat (sonst legte Nomad eines an)
-  if not p and has_nomad() and #force.platforms > 0 and not (m and m.name) then
-    local ok, res = pcall(remote.call, "nomad", "create_mothership", force.name)
-    if ok and res and res.valid then p = res end
+  if not p and #force.platforms > 0 and not (m and m.name) then
+    local res = ask_nomad(force)
+    if usable(res) then p = res end
+  end
+  if not p then
+    -- gelandet, bevor die Mod es merkte (ältere Spielstände)
+    local hub = m and m.name and find_landed(force)
+    if hub then
+      m.platform, m.hub = nil, hub
+      return m
+    end
+    for _, pl in pairs(force.platforms) do
+      if usable(pl) and not (p and p.index < pl.index) then p = pl end
+    end
   end
   if p then
     m = {platform = p, name = p.name}
@@ -240,24 +288,69 @@ local function remember(force)
   return m
 end
 
--- Alle 10 s (aus start.tick): Mutterschiffe der Spieler-Forces merken.
-function watch()
-  if game.tick % 600 >= 60 then return end
+-- Symbol vor dem Namen setzen bzw. wegnehmen (gelandet: erst nach dem Abheben, Thud merkt sich den Namen).
+local function mark(force, m)
+  local p = m and m.platform
+  if not usable(p) then return end
+  local has = p.name:sub(1, #MARK) == MARK
+  local want = settings.global[SETTING].value
+  if has == want then return end
+  p.name = want and MARK .. p.name or p.name:sub(#MARK + 1)
+  m.name = p.name
+  ask_nomad(force)  -- Nomad findet sein Schiff nach einer Landung über den Namen wieder: neuen Namen gleich merken lassen
+end
+
+local function watch_all()
   for _, f in pairs(game.forces) do
-    if #f.players > 0 then remember(f) end
+    if #f.players > 0 then mark(f, remember(f)) end
   end
 end
 
+-- Alle 10 s (aus start.tick): Startschiffe der Spieler-Forces merken.
+function watch()
+  if game.tick % 600 < 60 then watch_all() end
+end
+
+function start.on_setting(event)
+  if event.setting == SETTING then watch_all() end
+end
+
+-- T.H.U.D setzt beim Aufsetzen den gelandeten Hub (raise_built), die Plattform fällt noch bis zum Ende des Ticks.
+function start.on_landed(e)
+  if not is_landed_hub(e) then return end
+  local m = mothers()[e.force.index]
+  if not (m and m.platform and m.platform.valid) then return end
+  local ok, falling = pcall(remote.call, "thud", "is_landing", m.platform)
+  if ok and falling then m.hub, m.name = e, m.platform.name end
+end
+
+-- Test (Remote start_ship): Startschiff merken und markieren.
+function start.status(force)
+  local m = remember(force)
+  mark(force, m)
+  if not m then return nil end
+  return {name = m.name, index = m.platform and m.platform.valid and m.platform.index or nil,
+    landed = m.hub and m.hub.valid and m.hub.surface.name or nil}
+end
+
+-- Hub einer Plattform oder gelandeter Hub zerstört.
 function start.on_hub_died(event)
   local hub = event.entity
   local platform = hub.surface.platform
-  if not platform then return end
-  local force = platform.force
-  local m = remember(force)
-  if not (m and (m.platform == platform or (not (m.platform and m.platform.valid) and platform.name == m.name))) then return end
+  local force = hub.force
+  local m
+  if platform then
+    force = platform.force
+    m = remember(force)
+    if not (m and m.platform == platform) then return end
+  else
+    m = mothers()[force.index]
+    if not (m and m.hub and m.hub == hub) then return end
+  end
+  local name = m.name
   mothers()[force.index] = nil
-  if not settings.global["nh-mothership-game-over"].value then return end
-  config.tell(game, {"nomad-hive.mothership-lost", force.name ~= "player" and force.name or "", platform.name})
+  if not settings.global[SETTING].value then return end
+  config.tell(game, {"nomad-hive.mothership-lost", force.name ~= "player" and force.name or "", name})
   -- Nur eine Spieler-Force: Spiel verloren. Mehrere: diese Force ist raus (Spieler werden Zuschauer).
   local others = 0
   for _, f in pairs(game.forces) do if f ~= force and #f.players > 0 and f.name ~= "enemy" then others = others + 1 end end

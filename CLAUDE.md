@@ -500,6 +500,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Startladung config.START_ITEMS.destroyer in den Hub, START_CHESTS (gelbe Kiste oben links: 1000 rote Munition); freigeschaltet (START_UNLOCK, startship.unlock): Forschung
   foundry, alle Brecher-Rezepte, Kaserne + Soldat, alle auf dem Schiff eingestellten Rezepte; Forschung gilt als
   erforscht, wenn alle ihre Rezepte dabei sind (Kategorie „metallurgy“ allein brächte Turbo-Bänder/Wolfram mit).
+  Hardcore (User 2026-12-14: „Startschiff“ statt Mutterschiff, bei Vanilla das erste Schiff, links in der Karte
+  erkennbar): Einstellung nh-mothership-game-over (Name bleibt), start.lua remember/mark/on_landed: auch der gelandete
+  Hub (cargo-landing-pad) zählt; Herz-Symbol im Plattform-Namen, solange sie an ist. Remote start_ship(force).
 - T.H.U.D von Anfang an (nh-early-thud). Feste Hub-Leiste im Bildschirm (Deck, Notlandung, Landeplatz, Landen).
   Schwimmfundament (User 2026-12-05): Forschung nh-thud-pontoons → unser „Landeplatz wählen“ (thud-land.lua pave) legt
   vor set_landing_site Fundament auf water_tile-Felder (Ammoniak: ice-platform, sonst foundation/landfill); Vorschau-
