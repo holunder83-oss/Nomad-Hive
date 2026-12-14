@@ -360,7 +360,8 @@ local TAG_ITEM = {village = "coin", crash = "nh-ship-salvage", camp = "wooden-ch
 local function tag(force, surface, f)
   local name = f.kind == "ore" and f.ore or TAG_ITEM[f.kind]
   local icon = (name and prototypes.item[name]) and {type = "item", name = name} or {type = "virtual", name = "signal-info"}
-  pcall(force.add_chart_tag, surface, {position = f.pos, icon = icon, text = {"nomad-hive.find-" .. f.kind}})
+  -- nur Symbol: text nimmt keine übersetzbaren Texte (Bugfix 2026-12-14, vorher erschien nie eine Markierung)
+  pcall(force.add_chart_tag, surface, {position = f.pos, icon = icon})
 end
 
 local function chunk_of(pos) return {x = math.floor(pos.x / 32), y = math.floor(pos.y / 32)} end
