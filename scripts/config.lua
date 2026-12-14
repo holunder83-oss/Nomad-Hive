@@ -525,11 +525,14 @@ local config = {
   -- Abstand (User: „gesunder Abstand, vielleicht ein paar Trigger-Techs“): regulär alle `every` Minuten, dazu nach
   -- `trigger_techs` (selbst erforscht) einer in `trigger_delay` Minuten – nie näher als `min_gap` am letzten.
   -- Themen (User: „möglichst viel Variation, themenbasiert“): je Überfall eines aus RAID_THEMES ab seiner Stufe.
-  EARLY_RAID = {first = {20, 30}, every = {45, 75}, min_gap = 20, trigger_delay = {3, 6},
+  -- first_vanilla (User 2026-12-14): normaler Absturz-Start ohne Schiff → erster Überfall später, auch Auslöser-
+  -- Forschungen ziehen ihn nicht davor; bei Fortschritt 0 dort keine mittleren Beißer (invasions.vanilla_start).
+  EARLY_RAID = {first = {20, 30}, first_vanilla = {45, 60}, every = {45, 75}, min_gap = 20, trigger_delay = {3, 6},
     trigger_techs = {"military", "automation-2", "logistics-2", "oil-processing", "military-2", "advanced-circuit",
       "electric-energy-distribution-1", "military-3", "space-platform", "rocket-silo"},
     pods = {1, 2}, pods_per_tier = 0.5,  -- Einheiten je Kapsel: INVASION.scale
-    min_buildings = 20, loot_kinds = {2, 3}, building_max = 6, stack_part = 0.25, theme_loot = 0.7,
+    min_buildings = 300,  -- User 2026-12-14: „20 ist ja nichts“ (600 verworfen) (Maschinen, Öfen, Bohrer, Geschütze …, keine Bänder)
+    loot_kinds = {2, 3}, building_max = 6, stack_part = 0.25, theme_loot = 0.7,
     quality = {{"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}},
   -- infantry = Hive-Soldaten, drones = Hive-Drohnen, vehicles = Fahrzeuge im Stil `style` (scripts/hive-vehicles.lua:
   -- leicht, panzer, flammen, droiden = Robot Army). Fehlt der Stil (Mod nicht da), fällt das Thema aus.

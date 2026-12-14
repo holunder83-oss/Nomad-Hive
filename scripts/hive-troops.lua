@@ -16,6 +16,7 @@ local troops = {}
 troops.BITERS = {{"small-biter", "small-spitter", "medium-biter"},
   {"medium-biter", "medium-spitter", "big-biter", "big-spitter"},
   {"big-biter", "big-spitter", "behemoth-biter", "behemoth-spitter"}}
+troops.EASY_BITERS = {"small-biter", "small-spitter"}  -- erste Überfälle im Vanilla-Start
 local ERM_LEVEL = {1, 3, 5}
 local RACES = {"zerg", "toss", "redarmy"}
 
@@ -34,13 +35,13 @@ function troops.band_of(tier)
   return math.max(1, math.min(3, 1 + math.floor((tier or 0) / 3) + menace.bands()))
 end
 
--- Name einer zufälligen fremden Einheit der Stufe band (ohne eigene)
-function troops.foreign(band)
+-- Name einer zufälligen fremden Einheit der Stufe band (ohne eigene). easy = nur kleine Beißer/Spucker
+function troops.foreign(band, easy)
   local sources = {"biters"}
   for _, r in pairs(RACES) do if erm.active(r) then sources[#sources + 1] = r end end
   local src = sources[math.random(#sources)]
   if src == "biters" then
-    local pool = troops.BITERS[band]
+    local pool = easy and troops.EASY_BITERS or troops.BITERS[band]
     return pool[math.random(#pool)]
   end
   local pool = erm.RACES[src].units[band]
@@ -53,14 +54,14 @@ end
 
 -- Eine Hive-Einheit würfeln. tier = Fortschrittsstufe 0–8 (nil = höchste der Spieler), kind "drone"/"soldier"
 -- für die eigenen (nil = 2:1).
-function troops.pick(tier, kind)
+function troops.pick(tier, kind, easy)
   if not config.opt("hive-assimilate") or math.random() < C().own then
     if kind == "drone" then return "nh-drone" elseif kind == "soldier" then return "nh-soldier" end
     return troops.own()
   end
   local top = troops.band_of(tier or player_tier())
   local band = (top == 1 or math.random() < C().top_band) and top or math.random(1, top - 1)
-  local name = troops.foreign(band)
+  local name = troops.foreign(band, easy)
   if name and prototypes.entity[name] then return name end
   return troops.own()
 end

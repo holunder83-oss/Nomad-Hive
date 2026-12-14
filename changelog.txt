@@ -5,7 +5,12 @@ Date: 2026-12-13
     - Flamethrowers now shoot fireballs in ship combat instead of a stream. Shield bubbles stop them (and keep burning
       for a few seconds), otherwise they hit the first building in their way. On the ground
       flamethrowers work as before.
+    - Raids now only start once you have 300 buildings on a planet instead of 20 (machines, furnaces, drills, turrets and
+      so on, not belts or inserters).
+    - Normal crash start (vanilla): the first raid now comes after 45-60 minutes instead of 20-30, research cannot
+      bring it forward any further, and the first raids no longer contain medium biters.
   Bugfixes:
+    - Fixed the in-game tips claiming that there are no raids before your first ship takes off.
     - Fixed ground fire burning in empty space next to ships.
     - Fixed salvaged cargo from destroyed Hive ground buildings and crash sites staying a useless item instead of
       turning into real goods. Salvaged cargo already in the loot storage is unpacked when you open it; put any you

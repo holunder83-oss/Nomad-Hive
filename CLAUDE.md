@@ -283,6 +283,9 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Invasionen: Landekapseln, Absturz, weiche Landung → Vorposten mit Wellen. Ziele militärisch zuerst, sonst Gebäude.
 - Überfälle mit Zufallsbeute (themenbasiert, Qualität bis legendär, nur selbst Erforschtes) alle 45–75 min, auch
   ERM-Fraktionstrupps (ERM selbst bleibt von der Hauptkarte fern: Nauvis = Beißer, ERM-Überfälle aus).
+  Seit 2026-12-14 (User: „20 ist ja nichts“): erst ab EARLY_RAID.min_buildings 300 Gebäuden auf dem Planeten (Maschinen,
+  Öfen, Bohrer, Geschütze …, keine Bänder; Auslöser-Forschung kündigt vorher nichts an), gilt auch vor der Entdeckung.
+  Vanilla-Start: erster frühestens nach 45 min, bei Fortschritt 0 keine mittleren Beißer (invasions vanilla_start).
 
 ### Schiffskampf
 - Zwei echte Plattformen am selben Ort, Treffer per Skript, 10 s Vorwarnung.

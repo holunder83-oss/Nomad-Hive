@@ -26,6 +26,12 @@ end
 local function more(n, m) return math.max(1, math.floor(n * m + 0.5)) end
 local function pod_count(n, m) return math.min(config.INVASION.scale.max_pods, more(n, m)) end
 
+-- Normaler Absturz-Start ohne Schiff: Start „vanilla“ oder „nomad“ ohne die Mod Nomad (scripts/start.lua).
+local function vanilla_start()
+  local st = storage.nh_start
+  return st ~= nil and (st.mode == "vanilla" or st.no_nomad == true)
+end
+
 local inv = {}
 
 local BUILDINGS = {"assembling-machine", "furnace", "mining-drill", "lab", "ammo-turret", "electric-turret",
@@ -551,9 +557,11 @@ land_pod = function(surface, pos, pod_bonus)
     -- Anteil dieser Kapsel am Thema des Überfalls (raid.plan, beim Abwurf verteilt)
     local part = raid.plan and raid.plan[raid.landed + 1] or {infantry = 2}
     local list = {}
+    local rf = game.forces[raid.force]
+    local easy = rf and vanilla_start() and progress.tier(rf) == 0
     local function add(kind, n)
       for _ = 1, n do
-        local name = troops.pick(nil, kind)
+        local name = troops.pick(nil, kind, easy)
         local p = surface.find_non_colliding_position(name, pos, 10, 0.5)
         local u = p and surface.create_entity{name = name, position = p, force = config.FORCE}
         if u then list[#list + 1] = u end
@@ -699,11 +707,18 @@ function inv.on_research_finished(event)
   if not hit then return end
   local force = tech.force
   if not ships.is_target_force(force) then return end
+  -- Basis noch zu klein für einen Überfall: nichts ankündigen, was dann nicht kommt
+  local planet = inv.target_planet(force)
+  if not planet or inv.ground_count(force, planet) < cfg.min_buildings then return end
   local st = early_state()
   local fs = st.forces[force.index] or {next_at = game.tick}
   st.forces[force.index] = fs
   local at = game.tick + minutes(cfg.trigger_delay)
   at = math.max(at, (fs.last or -1e9) + config.ticks(cfg.min_gap * 3600))
+  -- Vanilla-Start: vor dem ersten Überfall ziehen Forschungen ihn nicht unter die Mindestzeit
+  if not fs.last and vanilla_start() then
+    at = math.max(at, config.often(config.ticks(cfg.first_vanilla[1] * 3600)))
+  end
   if at < fs.next_at then
     fs.next_at = at
     config.tell(force, {"nomad-hive.raid-triggered", tech.localised_name})
@@ -730,7 +745,7 @@ function inv.early_tick()
     if ships.is_target_force(force) then
       local fs = st.forces[force.index]
       if not fs then
-        fs = {next_at = game.tick + config.often(minutes(cfg.first))}
+        fs = {next_at = game.tick + config.often(minutes(vanilla_start() and cfg.first_vanilla or cfg.first))}
         st.forces[force.index] = fs
       end
       if not config.opt("raids") then
