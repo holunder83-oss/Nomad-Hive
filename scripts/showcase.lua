@@ -32,7 +32,7 @@ local SAT_BOMB = 40
 local AIM_MULT = 1.4  -- 2026-12-10: Grundwerte gröber (AIM_WOBBLE 2,4), Vorführung etwa wie vorher
 -- Während der Vorführung aus (sonst stören Zufalls-Angriffe/-Schiffe), am Ende zurück
 local QUIET = {["ship-attacks"] = false, invasions = false, raids = false, missions = false, ["civil-ships"] = false,
-  pursuit = false, emergency = false, ["manual-fire"] = false}
+  pursuit = false, emergency = false, ["plane-crashes"] = false, ["manual-fire"] = false}
 
 local function st() return storage.nh_show end
 local function player_force() return game.forces.player end

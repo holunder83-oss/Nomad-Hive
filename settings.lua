@@ -80,6 +80,7 @@ data:extend{
   flag("wanderer", "e2a"),  -- der Wanderer: seltenes Gigaschiff mit Elite-Missionen (scripts/wanderer.lua)
   flag("civil-missions", "e3"),  -- Missionen nur als Auftrag von Zivilschiffen (aus = wie früher von selbst)
   flag("finds", "e4"),  -- Funde auf Hive-Plätzen (scripts/finds.lua)
+  flag("plane-crashes", "e4c"),  -- abstürzende Hive-Flugzeuge und Startwrack (scripts/plane-crash.lua)
   flag("mission-events", "e4b"),  -- Zwischenfälle in Missionen (scripts/mission-events.lua)
   flag("fleets", "e8"),  -- Gegner kommen als Verband mehrerer Schiffe (scripts/fleet.lua)
   flag("stations", "e9"),

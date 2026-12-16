@@ -55,6 +55,7 @@ local ownfleet = require("scripts.own-fleet")
 local wanderer = require("scripts.wanderer")
 local intel = require("scripts.intel")
 local finds = require("scripts.finds")
+local planes = require("scripts.plane-crash")
 local swarm = require("scripts.swarm")
 local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
@@ -200,6 +201,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   timed("sites", sites.tick, math.floor((phase - 120) / 60) % 5)
   if phase == 120 then
     timed("finds", finds.tick)
+    timed("planes", planes.tick)
     timed("swarm", swarm.tick)
     timed("sats", sats.tick)
   end
@@ -219,6 +221,7 @@ script.on_event(defines.events.on_tick, function(event)
     shields.fx_tick(event.tick)
     thudland.on_tick()
     shipdeath.on_tick()
+    planes.on_tick()
     ownfleet.tick()
     return
   end
@@ -229,6 +232,7 @@ script.on_event(defines.events.on_tick, function(event)
   timed("t:shields.fx", shields.fx_tick, event.tick)
   timed("t:thudland", thudland.on_tick)
   timed("t:shipdeath", shipdeath.on_tick)
+  timed("t:planes", planes.on_tick)
   timed("t:ownfleet", ownfleet.tick)
 end)
 script.on_event(defines.events.on_script_trigger_effect, function(event)
@@ -252,6 +256,7 @@ end)
 script.on_event(defines.events.on_gui_opened, function(event)
   gui.on_opened(event)
   vaultgui.on_opened(event)
+  planes.on_opened(event)
   local player = game.get_player(event.player_index)
   if player then
     thudland.refresh(player)
@@ -835,6 +840,12 @@ remote.add_interface("nomad-hive", {
   -- Test: Überfall sofort (race = zerg/toss/redarmy/"hive", nil = würfeln)
   raid_now = function(force_name, race) invasions.raid_now(game.forces[force_name or "player"], race) end,
   raid_status = function() return invasions.raid_status() end,
+  -- Test: Hive-Flugzeug abstürzen lassen (kind = "fighter"/"transport", armed = true/false, nil = würfeln)
+  plane_crash = function(force_name, kind, armed)
+    return planes.launch(game.forces[force_name or "player"], {kind = kind, armed = armed})
+  end,
+  plane_start_wreck = function(force_name) return planes.start_wreck(game.forces[force_name or "player"]) end,
+  plane_status = function() return planes.status() end,
   -- Test: Beute würfeln ("raid" | "salvage" | "zerg") für die Force des Spielers 1 bzw. „player“
   test_course = function(index, location)
     for _, f in pairs(game.forces) do

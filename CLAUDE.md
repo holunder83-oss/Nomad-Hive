@@ -287,6 +287,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Öfen, Bohrer, Geschütze …, keine Bänder; Auslöser-Forschung kündigt vorher nichts an), gilt auch vor der Entdeckung.
   Vanilla-Start: erster frühestens nach 45 min, bei Fortschritt 0 keine mittleren Beißer (invasions vanilla_start).
 
+- Abstürzende Hive-Flugzeuge (User 2026-12-14, scripts/plane-crash.lua, config.PLANES, Einstellung nh-plane-crashes,
+  Bilder tools/gfx/planes.py): erster nach 12–22 min, dann alle 40–80 min, höchstens 6 ungeplünderte Wracks, 35 %
+  bewaffnet (erster und Schonfrist nie). Bordgeschütze nach Fortschritt (guns/gun_count, Raketenturm ab 4), Absturz dann
+  so weit weg (gap), dass sie die Basis nicht erreichen. Vanilla-Start: Späher-Wrack mit Logbuch. Remote
+  plane_crash(force, kind, armed)/plane_start_wreck/plane_status.
+  Fallen: add_chart_tag text nimmt keine LocalisedStrings (pcall verschluckt es); invert im Entity-Filter dreht auch force um.
+
 ### Schiffskampf
 - Zwei echte Plattformen am selben Ort, Treffer per Skript, 10 s Vorwarnung.
 - **Schusslinien** (scripts/lanes.lua, 2026-12-05, User): Gefechtsleiste Schalter „Fokus“ / „Breitseite“ (aktiver mit

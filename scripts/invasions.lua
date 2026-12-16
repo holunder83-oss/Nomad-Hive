@@ -33,6 +33,7 @@ local function vanilla_start()
 end
 
 local inv = {}
+inv.vanilla_start = vanilla_start
 
 local BUILDINGS = {"assembling-machine", "furnace", "mining-drill", "lab", "ammo-turret", "electric-turret",
   "roboport", "rocket-silo", "radar", "boiler", "generator", "reactor", "agricultural-tower"}
@@ -139,6 +140,8 @@ end
 
 local OWN_WRECKS = {}
 for _, w in pairs(WRECKS) do OWN_WRECKS[w] = true end
+
+inv.landing_site = landing_site  -- auch für Abstürze (scripts/plane-crash.lua)
 
 -- Nächstes festes Bauwerk einer Gegner-Force (auch Öfen, Bänder, Masten – Wunsch des Users).
 local function nearest_structure(surface, from, radius, taken)

@@ -534,6 +534,26 @@ local config = {
     min_buildings = 300,  -- User 2026-12-14: „20 ist ja nichts“ (600 verworfen) (Maschinen, Öfen, Bohrer, Geschütze …, keine Bänder)
     loot_kinds = {2, 3}, building_max = 6, stack_part = 0.25, theme_loot = 0.7,
     quality = {{"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}},
+  -- Abstürzende Hive-Flugzeuge (scripts/plane-crash.lua, User 2026-12-14). Minuten: first/every (Häufigkeit und Zeitraffer
+  -- gelten), smoke, start.tell; Felder: distance (zur Figur bzw. zu Gebäuden), path/height (Flugbahn), enemy_gap (zu
+  -- Beißernestern). flight = Ticks. transport/armed/core_chance/survivor_chance = Anteile; core_tier = ab Fortschritts-
+  -- stufe, rolls = Beute-Würfe. Bewaffnung (User: „mit mehr Fortschritt plötzlich mal ein Raketenturm“): guns = Auswahl
+  -- je Geschütz ab Stufe tier (weight = Gewicht, ammo = {ab Stufe, Munition}, count = Stück, gap = Mindestabstand zu
+  -- Gebäuden, damit es die Basis nicht erreicht), gun_count = {ab Stufe, Anzahl}.
+  PLANES = {first = {12, 22}, every = {40, 80}, max_open = 6, distance = {45, 90}, enemy_gap = 50,
+    flight = 210, path = 95, height = 15, smoke = 12, logs = 8,
+    transport = 0.35, armed = 0.35, survivor_chance = 0.5, survivors = 2,
+    rolls = {fighter = 1, transport = 2, scout = 1}, core_tier = 2, core_chance = 0.15,
+    guns = {
+      {name = "gun-turret", tier = 0, weight = 5, count = {10, 25}, gap = 26,
+        ammo = {{0, "firearm-magazine"}, {3, "piercing-rounds-magazine"}, {7, "uranium-rounds-magazine"}}},
+      {name = "rocket-turret", tier = 4, weight = 3, count = {5, 12}, gap = 44,
+        ammo = {{4, "rocket"}, {7, "explosive-rocket"}}}},
+    gun_count = {fighter = {{0, 1}, {6, 2}}, transport = {{0, 1}, {4, 2}, {7, 3}}},
+    -- Startwrack: Abstand vom Startpunkt (near = Ausweich-Abstand auf Inselkarten), Meldung nach tell Minuten
+    start = {distance = {150, 250}, near = {70, 150}, tell = 2, until_tick = 60 * 3600,
+      loot = {{name = "gun-turret", count = 4}, {name = "firearm-magazine", count = 100},
+        {name = "steel-plate", count = 30}}}},
   -- infantry = Hive-Soldaten, drones = Hive-Drohnen, vehicles = Fahrzeuge im Stil `style` (scripts/hive-vehicles.lua:
   -- leicht, panzer, flammen, droiden = Robot Army). Fehlt der Stil (Mod nicht da), fällt das Thema aus.
   -- loot = Item-Gruppe, aus der die Beute meist stammt (Rest beliebig aus den freigeschalteten Rezepten).

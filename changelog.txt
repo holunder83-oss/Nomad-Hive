@@ -13,8 +13,13 @@ Date: 2026-12-13
     - The setting "Game over without mothership" is now "Hardcore: game over without start ship". It also works with the
       vanilla start (your first ship counts) and when the ship is destroyed after landing. While it is on, the start
       ship has a heart in front of its name, so you can spot it in the list of the map view.
+    - New: Hive fighters and transports sometimes crash near your base (never on your buildings). The wreck holds loot and
+      a logbook. Some are still armed, from the space stage on also with rocket turrets. Can be switched off.
+    - Normal crash start (vanilla): the smoking wreck of a Hive scout now lies near the start, with a few turrets and
+      ammo.
   Bugfixes:
     - Fixed the in-game tips claiming that there are no raids before your first ship takes off.
+    - Fixed the missing map markers for finds at mission sites.
     - Fixed ground fire burning in empty space next to ships.
     - Fixed salvaged cargo from destroyed Hive ground buildings and crash sites staying a useless item instead of
       turning into real goods. Salvaged cargo already in the loot storage is unpacked when you open it; put any you

@@ -51,6 +51,7 @@ local tips = {
   {"hive-troops", "e9d", after(30), "entity/behemoth-biter", 1},
   {"repair", "e9e", after(30), "item/repair-pack", 1},
   {"ship-repair", "e9f", after(30), "item/repair-pack", 1},
+  {"planes", "h2", after(15), "item/nh-ship-salvage", 1},
   {"swarm", "e5", any(research("nh-recon-satellite"), after(90)), "item/nh-hive-core", 1},
   {"finds", "e4", any(research("nh-recon-satellite"), after(90)), "item/coin", 1},
   {"intel", "e3", any(research("nh-recon-satellite"), after(60)), "item/nh-recon-satellite", 1},
