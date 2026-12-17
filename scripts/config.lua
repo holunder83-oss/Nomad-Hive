@@ -434,6 +434,9 @@ local config = {
   SHIP_STATUS = {signals = {L = "signal-map-marker", S = "signal-star", K = "signal-weapon", E = "signal-skull",
     B = "signal-alarm"}},
   ALLIES = {capacity = 25, capacity_step = 5, airport = 1, airport_step = 4, airport_levels = 6, per_force = 450, guard = 80, home_radius = 12, recall = 150,
+    -- Gelandete Truppen ohne Befehl (User 2026-12-17: „wenn etwas in der Nähe ist sofort angreifen, sonst bewachen“):
+    -- greifen das nächste Feindziel bis `range` Felder um sich an, höchstens `leash` Felder von der Landestelle weg
+    strike = {range = 120, biters = 80, leash = 300},  -- Beißer und Nester nur bis `biters`
     -- Ausfall beim Entern (scripts/allies.lua): Feind-Einheit bis `range` Felder → Besatzung steigt aus; `calm` s
     -- ohne Feind → wieder einsteigen.
     sortie = {range = 80, calm = 5},
@@ -442,6 +445,14 @@ local config = {
     -- Platzbedarf je Truppenart (weight, sonst 1). Flugzeuge dürfen mit (nur beim Entern).
     pod = {count = 1, count_step = 1, count_levels = 5, cooldown = 60, load = 10, load_step = 5, load_levels = 5,
       weight = {vehicle = 4, air = 5}}},
+  -- Einsatzzentrale (User 2026-12-14, scripts/command-center.lua): Truppenplätze capacity + capacity_step je Stufe
+  -- nh-command-capacity-1..capacity_levels; pods Startrampen, jede lädt cooldown s nach; Treibstoff je Kapsel am
+  -- eigenen Planeten fuel_near, sonst fuel_far; fetch_radius: Truppen in diesem Umkreis holbar; Ladung je Kapsel wie
+  -- beim Schiff (ALLIES.pod). Notkapsel ohne Treibstoff/Zentrale kommt nach emergency s, kostenlos.
+  COMMAND_CENTER = {capacity = 30, capacity_step = 10, capacity_levels = 3, pods = 3, cooldown = 60,
+    fuel = "nh-pod-fuel", fuel_near = 1, fuel_far = 5, fetch_radius = 150, emergency = 180,
+    zone = 60,          -- aufgezogene Landezone: höchstens so viele Felder zu jeder Seite
+    local_radius = 60},  -- eigener Planet: ab so vielen Feldern gilt eine Landestelle als Einsatz
   -- Munition eigener Flugzeuge (User, 2026-12-04: „begrenzte Munition, zurück zum Nachladen“): MG-Schuss und Zweitwaffe
   -- je Kategorie; leer → zurück zum Flughafen, dort je Sekunde `mg_per_second` Magazine (10 Schuss) und
   -- `sec_per_second` Zweitwaffen-Munition aus dem Eingang des Flughafens.
@@ -606,6 +617,25 @@ local config = {
     base_role = {leicht = "colony", mittel = "colony", schwer = "mission", boss = "mission"},
     reward = {leicht = 0.65, mittel = 0.8, schwer = 1.4, boss = 2.5},  -- 2026-12-11 Balance: leicht 0,5, schwer 1,2
     keep = {leicht = 0.6, mittel = 0.85, schwer = 1, boss = 1}},  -- Anteil Geschütze (× Stufen-Wert)
+
+  -- Leichte Bodeneinsätze ohne Schiff (scripts/ground-ops.lua, docs/plan-einsatzzentrale.md Teil C). Paare {Grundwert,
+  -- je Missions-Stufe}; Gegner × size[Größe] (1 = leicht, 2 = verstärkt, Anteil big_share ab dem zweiten Einsatz).
+  -- Ziel: mit 15–20 einfachen Soldaten zu schaffen, schwächer als ein Außenposten derselben Stufe.
+  GROUND_OPS = {offers = 3, offer_time = {60, 120}, refill = 15, big_share = 0.35,  -- Minuten
+    size = {1, 1.4},
+    kind = {lager = 0.85, gefangene = 0.75},  -- mit Kaserne (Nachschub im ersten Kampf): weniger Geschütze/Wachen
+    guns = {3, 0.35}, guards = {4, 0.4}, piercing_from = 5,
+    unit_shift = 3,  -- Einheiten so viele Stufen schwächer als bei normalen Missionen
+    wave = {first = 25 * 60, every = 40 * 60, units = {3, 0.35}, edge = 65}, max_units = 30,
+    hold = {absturz = 2, dorf = 3, gefangene = 1.5}, near = 45,  -- Minuten, Umkreis um die Mitte
+    distance = {150, 320}, landing = 95, radius = 55, watch = 75, clear_biters = 130, tries = 3,
+    cooldown = 10 * 3600,  -- Platz nach Ende/Abbruch
+    expire = {visited = 30, unvisited = 120},  -- Minuten, die ein Einsatz ohne Leute vor Ort offen bleibt
+    phase_loot = {{"firearm-magazine", 40}},
+    wreck_vault = {{"nh-ship-salvage", 2}, {"nh-ally-soldier", 2}}, cells_vault = {{"nh-ally-soldier", 6}},
+    village_rep = 4,
+    reward = {size = {1, 1.5}, ammo = {60, 15}, soldiers = {2, 0.5}, rolls = {2, 3}, budget = 250, min_value = 5, starter_tier = 2, starter_share = 0.6, budget_exp = 1.6,
+      quality = 0.25, cores = {1, 2}, core_tier = 4}},
 
   -- Siedlungen (scripts/towns.lua, docs/plan-siedlungen.md): Anteil der Missionen, die eine besetzte Stadt sind
   -- (Hive-Missionen bzw. Fraktions-Missionen), Ruf fürs Befreien.
@@ -1256,6 +1286,23 @@ function config.ship_inventories(platform)
   return invs
 end
 
+-- Einsatzzentrale, selbst mitfliegen (scripts/command-ride.lua, docs/plan-einsatzzentrale.md)
+-- Normaler Absturz-Start ohne Schiff: Start „vanilla“ oder „nomad“ ohne die Mod Nomad (scripts/start.lua).
+function config.vanilla_start()
+  local st = storage.nh_start
+  return st ~= nil and (st.mode == "vanilla" or st.no_nomad == true)
+end
+
+config.COMMAND_RIDE = {
+  near = 24,          -- so nah (Felder) muss man körperlich an der Zentrale stehen
+  board_reach = 6,    -- Einsteigen in eine gelandete Kapsel
+  far = 30,           -- ist die nächste Kapsel weiter weg, darf man eine neue anfordern
+  camera_lead = 18,   -- Kamera höchstens so weit von der Landestelle, während die Kapsel anfliegt
+  zoom = 0.8, zoom_min = 0.45, zoom_max = 1.6,
+  home_near = 100,    -- am eigenen Planeten so nah an einer Zentrale: wieder zu Hause, kein Rufen mehr
+  grace = 120,        -- Ticks ohne Rückmeldung der Kapsel, dann setzt das Skript den Spieler selbst ab
+}
+
 -- Beute-Menge (Einstellung nh-loot): Hive-Kerne und Hive-Daten × Faktor, zufällig gerundet (loot-fly normalize).
 config.LOOT_SCALED = {["nh-hive-core"] = true, ["nh-hive-data"] = true}
 function config.loot_count(name, count)
@@ -1285,7 +1332,7 @@ local MSG_INFO = {"threat-reminder", "threat-waiting", "sat-launched", "sat-laun
   -- Wracks (Wrack-Leiste)
   "wreck-start", "wreck-warning", "wreck-empty", "wreck-gone",
   -- Nebensachen
-  "win-course-arrived", "gd-launched-chat", "gd-pod-return", "gd-pod-waiting", "intel-empty", "sat-no-hive",
+  "win-course-arrived", "gd-launched-chat", "gd-pod-return", "gd-pod-waiting", "cc-launched-chat", "cc-pod-return", "cc-evacuated", "intel-empty", "sat-no-hive",
   "sat-hive-destroyed", "hive-skill-learned-hidden", "menace-up-factions", "colony-stronger", "early-raid-loot",
   "slot-wiped", "hive-rebuild-gave-up", "threat-idle-started", "invasion-cleared", "erm-destroyed", "hive-gone",
   "find-brood-destroyed", "mission-chain-", "loot-waiting", "civil-rescued"}

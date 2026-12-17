@@ -34,7 +34,9 @@ local function delete_site_surface(parent, surface)
   if not (surface and surface.valid) then return true end
   -- Hive-Schwarm (scripts/swarm.lua): Bodenbeute bleibt liegen, außer Einstellung nh-swarm-salvage
   local st = storage.nh_sites and storage.nh_sites[parent]
-  if not (st and st.swarm_no_salvage) then lootfly.salvage(surface, "nh-hive-" .. parent, config.HOME[parent] or parent:match("^(.+)%-%d+$") or parent, ships.is_target_force) end
+  if st and st.ground_op and sites.ground then
+    sites.ground.salvage(st, surface)  -- Bodeneinsatz: direkt ins Beute-Lager (es gibt vielleicht noch kein Schiff)
+  elseif not (st and st.swarm_no_salvage) then lootfly.salvage(surface, "nh-hive-" .. parent, config.HOME[parent] or parent:match("^(.+)%-%d+$") or parent, ships.is_target_force) end
   allies.evacuate(surface)
   return pcall(game.delete_surface, surface)
 end
@@ -124,6 +126,8 @@ local function base_kind_of(parent, site)
 end
 
 local function build_station(parent, site)
+  if storage.nh_no_ships then site.no_ships = true end  -- open_outpost beim Vanilla-Start
+  if site.no_ships then return end
   if site.station_spawned then return end  -- besiegt ist besiegt, nicht neu bauen
   if site.foe_race then return end  -- Fraktions-Mission (ERM): keine Hive-Wachstation
   local kind
@@ -358,6 +362,7 @@ local DEFENDER_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artil
 -- Basis zerstört? (keine Hive-Geschütze und keine Kaserne/Hangar mehr am Boden)
 local function check_destroyed(parent, site)
   if site.destroyed or not site.base_built then return end
+  if site.ground_op then return end  -- Bodeneinsatz: endet mit seinen Phasen (scripts/ground-ops.lua)
   local surface = site.surface
   if not (surface and surface.valid) then return end
   local left
@@ -432,9 +437,69 @@ function sites.victory()
   game.set_game_state{game_finished = true, player_won = true, can_continue = true}
 end
 
+-- Planeten, an denen eine Force schon war (je Force-Index), dazu selbst erforschte (nicht per Skript).
+local function visited_of(force)
+  storage.nh_visited = storage.nh_visited or {}
+  local v = storage.nh_visited[force.index]
+  if not v then
+    v = {}
+    storage.nh_visited[force.index] = v
+  end
+  return v
+end
+
+local function note_visits(force)
+  local v = visited_of(force)
+  storage.nh_visit_scan = storage.nh_visit_scan or {}
+  local scan = not storage.nh_visit_scan[force.index]  -- einmal je Force: alte Spielstände mit Basis, aber ohne Schiff dort
+  storage.nh_visit_scan[force.index] = true
+  for _, parent in ipairs(config.SLOTS) do
+    local planet = sites.planet_of(parent)
+    if not v[planet] then
+      local s = game.surfaces[planet]
+      if #force.get_space_platforms(planet) > 0
+        or (scan and s and s.count_entities_filtered{force = force, limit = 1} > 0) then v[planet] = true end
+    end
+  end
+end
+
+-- Vanilla-Start und noch nie ein eigenes Schiff: Außenposten ohne Schiffe (User 2026-12-17: „sobald man ein Schiff hat,
+-- kommen auch Schiffe“). Einmal gehabt bleibt gemerkt (ein mit T.H.U.D gelandetes Schiff hat keine Plattform mehr).
+function sites.ground_only(force)
+  if not config.vanilla_start() then return false end
+  storage.nh_had_ship = storage.nh_had_ship or {}
+  if storage.nh_had_ship[force.index] then return false end
+  for _, p in pairs(force.platforms) do
+    if p.valid and p.hub and p.hub.valid then
+      storage.nh_had_ship[force.index] = true
+      return false
+    end
+  end
+  return true
+end
+
+-- Außenposten erst nur an Nauvis, dann auch an selbst erforschten Planeten (User 2026-12-17). Nomad erforscht Vulkanus,
+-- Fulgora und Gleba schon beim Start per Skript: Dort zählt der Planet ab dem ersten Besuch mit einem Schiff.
+function sites.explored(force, planet)
+  if not force.is_space_location_unlocked(planet) then return false end
+  if planet == "nauvis" or not script.active_mods["nomad"] then return true end
+  local own = storage.nh_explored and storage.nh_explored[force.index]
+  return (own and own[planet]) or visited_of(force)[planet] or false
+end
+
 -- Entdeckung von Aquilo deckt den Haupt-Hive auf.
 function sites.on_research_finished(event)
   local tech = event.research
+  if tech and not event.by_script and ships.is_target_force(tech.force) then
+    for _, ef in pairs(tech.prototype.effects or {}) do
+      if ef.type == "unlock-space-location" then
+        storage.nh_explored = storage.nh_explored or {}
+        local own = storage.nh_explored[tech.force.index] or {}
+        storage.nh_explored[tech.force.index] = own
+        own[ef.space_location] = true
+      end
+    end
+  end
   if tech and tech.name == "planet-discovery-gleba" and ships.is_target_force(tech.force) then
     sites.reveal(tech.force, "gleba")
   end
@@ -456,6 +521,8 @@ local function try_lock(parent, site)
         busy = surface.count_entities_filtered{force = force, type = "character"} > 0
           or surface.count_entities_filtered{force = force, name = "thud-landed-hub"} > 0
       end
+      -- Bodeneinsatz: auch eigene Truppen und besetzte Kapseln halten den Ort offen
+      if not busy and site.ground_op and sites.ground then busy = sites.ground.busy(site) end
       if busy then
         open = true
       else
@@ -472,6 +539,7 @@ end
 -- die Einheiten um die Basis plus neue aus den Kasernen. Je stärker der Hive und je näher der Gegner, desto mehr.
 local function defend(parent, site)
   if site.destroyed or not (site.base_built and site.surface and site.surface.valid) then return end
+  if site.ground_op then return sites.ground and sites.ground.defend(parent, site) end  -- eigene, kleine Wellen
   local surface, at = site.surface, site.base_at
   local cfg = config.DEFENCE
   local watch = (site.no_land or 60) + cfg.watch
@@ -844,6 +912,7 @@ local function free_slots()
       for _, cs in pairs(colony_state().ships) do if cs.parent == parent then busy = true end end
       if site and site.mission and not site.mission.done then busy = true end  -- Mission läuft noch (Endphase)
       if not busy and site and site.lock_pending then busy = true end
+      if not busy and site and site.ground_op then busy = true end  -- Bodeneinsatz: frei erst nach recycle
       -- für eine Spur reserviert (scripts/intel.lua): wartet auf den Satelliten
       if not busy and storage.nh_intel_reserved and storage.nh_intel_reserved[parent] then busy = true end
       if not busy and not (site and (site.founded and not site.destroyed)) and not (site and site.free_at
@@ -854,11 +923,13 @@ local function free_slots()
   end
   return out
 end
+sites.free_slots = free_slots
 
 -- Gesperrter, zerstörter Kolonie-Platz nach der Sperrzeit wieder frei: alte Oberfläche weg, Eintrag weg.
 local function recycle(parent, site)
   if site.lock_pending or not site.free_at or game.tick < site.free_at then return end
   if occupied(parent) then return end  -- später nochmal (Spieler-Sachen bleiben erhalten)
+  if site.ground_op and sites.ground and sites.ground.busy(site) then return end  -- eigene Truppen noch unten
   local planet = game.planets[sites.location(parent)]
   if planet and planet.surface then delete_site_surface(parent, planet.surface) end
   data()[parent] = nil
@@ -898,6 +969,9 @@ local function wipe_now(parent, site)
   local planet = game.planets[sites.location(parent)]
   local surface = planet and planet.surface
   if surface and people_on(surface) then return false end
+  -- Bodeneinsatz: erst, wenn auch keine Truppen und keine besetzten Kapseln mehr da sind (ground_clear: Knopf
+  -- „Truppen aufgeben“ – dann zählen nur noch Leute in Kapseln)
+  if surface and site.ground_op and sites.ground and sites.ground.busy(site, site.ground_clear) then return false end
   if site.station and site.station.valid then ships.remove(site.station) end
   if surface then
     growth.shutdown(surface)
@@ -940,7 +1014,7 @@ function sites.abort(parent, force, opts)
   m.aborted = true
   site.destroyed = true
   site.chain = nil
-  site.free_at = game.tick + config.ticks(config.MISSION.abort_cooldown * 3600)
+  site.free_at = game.tick + config.ticks(site.ground_op and config.GROUND_OPS.cooldown or config.MISSION.abort_cooldown * 3600)
   -- Missions-Schiffe im Orbit ziehen ab
   for _, st in pairs(m.state or {}) do
     for _, o in ipairs(st) do
@@ -954,11 +1028,14 @@ function sites.abort(parent, force, opts)
   local name = missions.title(site)
   for _, f in pairs(target_forces()) do
     if f.is_space_location_unlocked(sites.location(parent)) then
-      config.tell(f, {opts and opts.swarm and "nomad-hive.swarm-mission-failed" or "nomad-hive.mission-aborted", name,
+      config.tell(f, {site.ground_op and (opts and opts.expired and "nomad-hive.ground-op-expired" or "nomad-hive.ground-op-aborted")
+        or opts and opts.swarm and "nomad-hive.swarm-mission-failed" or "nomad-hive.mission-aborted", name,
         config.loc_name(sites.location(parent))})
     end
   end
-  if sites.on_abort and force and not (opts and opts.swarm) then sites.on_abort(force, site.tier or 0, parent) end
+  if sites.on_abort and force and not (opts and opts.swarm) and not site.ground_op and not site.no_ships then
+    sites.on_abort(force, site.tier or 0, parent)
+  end
   return "ok"
 end
 
@@ -1120,8 +1197,9 @@ end
 -- Missionen: solange eine Mutter lebt, in Abständen einen freien Platz öffnen (für alle sichtbar).
 -- Offene Missionen sichtbar machen, sobald eine Force ihren Planeten freigeschaltet hat (auch Missionen, die vorher
 -- ohne Freischaltung geöffnet wurden – User sah keine Missionen, zwei unsichtbare blockierten die Höchstzahl).
+-- (ohne Bodeneinsätze: die gehören der Force, die sie angenommen hat, und zählen nicht zu den Hive-Signalen)
 local function running_mission(site)
-  return site and site.founded and site.role == "mission" and not (site.mission and site.mission.done)
+  return site and site.founded and site.role == "mission" and not site.ground_op and not (site.mission and site.mission.done)
     and not (site.destroyed and not site.mission)
 end
 -- Laufende Kolonie (Mission „Kolonie zerstören“)
@@ -1181,7 +1259,7 @@ local function mission_tick(forced)
   for _, m in pairs(config.SLOTS) do
     local site = data()[m]
     -- Nur Missionen, die eine Force sieht, zählen zur Höchstzahl.
-    if site and site.founded and not site.destroyed and site.role == "mission" and not site.outpost
+    if site and site.founded and not site.destroyed and site.role == "mission" and not site.outpost and not site.ground_op
       and site.origin ~= "job" and not site.extra_loot then
       for _, f in pairs(forces()) do
         if f.is_space_location_unlocked(sites.location(m)) then open = open + 1 break end
@@ -1294,6 +1372,11 @@ function sites.chart_landing(force, m)
   local site = data()[m]
   local surface = site and site.surface
   if not (surface and surface.valid and site.base_at) then return end
+  if site.ground_op and site.landing_patch then  -- Bodeneinsatz: Landezone steht schon fest (auf festem Boden)
+    local c, h = site.landing_patch, LANDING_PATCH / 2
+    force.chart(surface, {{c.x - h, c.y - h}, {c.x + h, c.y + h}})
+    return c
+  end
   local at = site.base_at
   local d = math.sqrt(at.x * at.x + at.y * at.y)
   local ux, uy = d > 1 and -at.x / d or 1, d > 1 and -at.y / d or 0
@@ -1303,6 +1386,27 @@ function sites.chart_landing(force, m)
   force.chart(surface, {{c.x - h, c.y - h}, {c.x + h, c.y + h}})
   site.landing_patch = c
   return c
+end
+
+-- Leichter Bodeneinsatz (scripts/ground-ops.lua) auf dem freien Platz `m`: nur Eintrag und Oberfläche – keine Station,
+-- keine Basis, keine Freischaltung; Aufbau und Phasen macht ground-ops. nil + "later", wenn dort noch eine alte
+-- Oberfläche steht (sie wird gelöscht, gleich nochmal versuchen).
+function sites.open_ground(m, tier)
+  local planet = game.planets[sites.location(m)]
+  if not planet then return nil, "no-slot" end
+  if planet.surface then
+    if not occupied(m) then
+      delete_site_surface(m, planet.surface)
+      data()[m] = nil
+    end
+    return nil, "later"
+  end
+  local site = {role = "mission", tier = tier, ground_op = true, origin = "ground", founded = true,
+    founded_at = game.tick, station_spawned = true,
+    swarm = {phase = "off"}}  -- der Hive-Schwarm lässt Bodeneinsätze in Ruhe (scripts/swarm.lua prüft site.swarm)
+  data()[m] = site
+  site.surface = planet.create_surface()
+  return site
 end
 
 -- Freier Platz für einen Auftrag/eine Spur: am Planeten `planet`, sonst an irgendeinem, den `force` erreicht.
@@ -1419,16 +1523,23 @@ function sites.outpost_state()
   return {n = st.n, boss_in = every - (st.n % every), running = sites.outpost_running(), done = done, total = total}
 end
 
+-- Plätze, an denen gerade ein Außenposten entstehen kann
+function sites.outpost_slots(force)
+  note_visits(force)
+  local out = {}
+  for _, m in pairs(free_slots()) do
+    if sites.explored(force, sites.planet_of(m)) then out[#out + 1] = m end
+  end
+  return out
+end
+
 function sites.open_outpost(force, diff, prefer)
   local cfg = config.OUTPOST
   if not cfg.tier_add[diff] or diff == "boss" then return nil, "bad" end
   -- beliebig viele gleichzeitig (User 2026-12-06: „Limit aufheben“), begrenzt nur durch freie Plätze
-  local free, near = {}, {}
-  for _, m in pairs(free_slots()) do
-    if force.is_space_location_unlocked(sites.planet_of(m)) then
-      free[#free + 1] = m
-      if sites.planet_of(m) == prefer then near[#near + 1] = m end
-    end
+  local free, near = sites.outpost_slots(force), {}
+  for _, m in pairs(free) do
+    if sites.planet_of(m) == prefer then near[#near + 1] = m end
   end
   local list = #near > 0 and near or free
   if #list == 0 then return nil, "no-slot" end
@@ -1449,10 +1560,13 @@ function sites.open_outpost(force, diff, prefer)
   storage.nh_base_role = "outpost"  -- Basis der Schwierigkeit (generated, sonst cfg.base_role)
   storage.nh_lab_kind = d
   storage.nh_outpost_diff = d
+  -- Vanilla-Start ohne eigenes Schiff (User 2026-12-17): keine Schiffe, nur die Basis am Boden (missions.start streicht die Orbit-Ziele)
+  storage.nh_no_ships = sites.ground_only(force) or nil
   local ok, site = pcall(sites.open_at, m, tier, nil, kind)
   storage.nh_base_role = nil
   storage.nh_lab_kind = nil
   storage.nh_outpost_diff = nil
+  storage.nh_no_ships = nil
   if not ok then error(site) end
   if not site then return nil, "no-slot" end
   return m, d
@@ -1484,10 +1598,10 @@ end
 local MOTHER_TRIGGER = {gleba = {tech = "planet-discovery-gleba", planet = "gleba"},
   prime = {tech = "planet-discovery-aquilo", planet = "aquilo"}}
 local function mother_reveal_tick()
-  storage.nh_visited = storage.nh_visited or {}
   for _, f in pairs(forces()) do
-    local visited = storage.nh_visited[f.index] or {}
-    storage.nh_visited[f.index] = visited
+    note_visits(f)
+    sites.ground_only(f)  -- merkt sich das erste Schiff
+    local visited = visited_of(f)
     for m, trig in pairs(MOTHER_TRIGGER) do
       if not visited[trig.planet] and #f.get_space_platforms(trig.planet) > 0 then visited[trig.planet] = true end
       local tech = f.technologies[trig.tech]
@@ -1525,6 +1639,14 @@ function sites.colony_status()
   return out
 end
 
+-- Bodeneinsatz beendet, aber noch Truppen unten: Platz trotzdem räumen (Knopf; die Truppen gehen verloren)
+function sites.clear_ground(parent, force)
+  local site = data()[parent]
+  if not (site and site.ground_op and finished(site)) then return "none" end
+  site.ground_clear = true
+  return sites.wipe(parent, force)
+end
+
 -- Station dieses Orts noch da?
 function sites.station_alive(parent)
   local site = data()[parent]
@@ -1547,6 +1669,7 @@ function sites.status(parent)
     no_land = site.no_land,
     destroyed = site.destroyed or false,
     growth = growth.status(site),
+    no_ships = site.no_ships,
     role = sites.is_mother(parent) and "mother" or site.role or "colony",
     founded_at = site.founded_at,
     tier = site.tier,
@@ -1558,6 +1681,7 @@ function sites.status(parent)
     swarm_at = site.swarm_at,
     -- Herkunft (User 2026-12-06 „Missionen und Aufträge dasselbe“): job = Auftrag eines Zivilschiffs, outpost =
     -- selbst angefordert, sonst Hive-Signal (von selbst)
+    ground = site.ground_op and (site.ground or {}) or nil,  -- Bodeneinsatz: Belohnung, Force (scripts/ground-ops.lua)
     origin = site.origin or (site.outpost and "outpost") or (site.extra_loot and "job") or "signal",
     job = site.job,
   }

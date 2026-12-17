@@ -26,11 +26,7 @@ end
 local function more(n, m) return math.max(1, math.floor(n * m + 0.5)) end
 local function pod_count(n, m) return math.min(config.INVASION.scale.max_pods, more(n, m)) end
 
--- Normaler Absturz-Start ohne Schiff: Start „vanilla“ oder „nomad“ ohne die Mod Nomad (scripts/start.lua).
-local function vanilla_start()
-  local st = storage.nh_start
-  return st ~= nil and (st.mode == "vanilla" or st.no_nomad == true)
-end
+local vanilla_start = config.vanilla_start
 
 local inv = {}
 inv.vanilla_start = vanilla_start

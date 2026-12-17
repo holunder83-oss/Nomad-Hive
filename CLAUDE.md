@@ -495,6 +495,36 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Halten (Position), Stopp, Folgen, Wache, Einsteigen, Aussteigen; Umschalt = anhängen. Mit ERM: wer zuletzt befiehlt,
   gewinnt (Nomad-Leiste bleibt sichtbar).
 
+- **Einsatzzentrale** (User 2026-12-14: „Missionen vor dem Schiff“, Bauplan docs/plan-einsatzzentrale.md): Gebäude
+  `nh-command-center` (8×8, nur Planeten, 30–60 Truppenplätze, 3 Rampen mit 60 s Nachladen, Treibstoff `nh-pod-fuel` 1 am
+  eigenen/5 zu anderen Planeten; Forschung nur Rot/Grün/Militär, Reichweite später). scripts/command-center.lua (cc:
+  Fenster, Start, Rückflug, Notkapsel nach 3 min ohne Treibstoff/Zentrale), command-ride.lua (selbst mitfliegen: Figur
+  wartet auf nh-ride-limbo, Kamera folgt), ground-ops.lua (Bodeneinsätze lager/absturz/dorf/gefangene auf den Hive-Plätzen,
+  site.ground_op: keine Orbit-Phase, kein Schiff, kein Verrat, 3 Angebote je Planet, eines zugleich). Schiffe und Zentrale
+  laden über allies.send_pods. Kapsel wartet beim „Einsteigen“, solange noch jemand näher kommt (CC_HOLD 30 s); Befehl mit
+  Ablenkung by_damage (by_enemy: sie schossen endlos auf übrige Mauern). Beim Räumen eines Bodeneinsatzes kommen Leichen-
+  und Kisten-Inhalt ins Beute-Lager. Remote cc_status/cc_launch/cc_fill/cc_call_pod/cc_troops, ground_op_offers/_accept/
+  _status/_test(force, planet, art, stufe, größe), ride_status/ride_board.
+  Automatisch (User 2026-12-17: „sollte ein Rezept bekommen wie die Kaserne“): assembling-machine, bildet Bodentruppen selbst
+  aus → Besatzung; Treibstoff = Brennstoff-Fach (eigene fuel-category), Brenner hält das Skript voll (kein Verbrauch, kein Strom).
+  Eigener Planet (User 2026-12-17: „Nauvis kann überall auf Nauvis und Nauvis 1–3“): Abwurf überall, wo kartiert; weiter als
+  local_radius 60 von der Zentrale gilt als Einsatz (allies.dropped: bewachen die Landestelle, „Einsteigen“ → Kapsel heim,
+  leere Kapsel verschwindet nach 1 min).
+  Massenbelagerung (User 2026-12-17): Leiste „Alle Zentralen“ (cc.launch_wing) startet alle Zentralen des Planeten mit allen
+  bereiten Rampen; Fläche aufziehen = Landezone (zone 60). Truppen im Einsatz belegen keinen Platz (allies occupied),
+  die Zentrale bildet sofort nach; Grenze draußen nh-troop-limit, Rückkehrer ohne Platz steigen daneben aus. Remote cc_launch_all.
+  Nachschub (User 2026-12-17): Schalter im Fenster und in der Leiste, volle Kapseln starten von selbst zur letzten Landestelle
+  (storage.nh_cc[id].supply/last, supply_step); endet mit dem Einsatz oder bei „Einsteigen“ dort (cc.on_recall, sonst flögen
+  Rückkehrer gleich wieder hin). Nachschub-Kapseln gefallener Trupps verschwinden nach 1 min (spent). Remote cc_supply.
+  Gelandete Truppen ohne Befehl (User 2026-12-17: „wenn etwas in der Nähe ist sofort angreifen, sonst bewachen“): allies
+  field_guard, ALLIES.strike range 120 (Beißer/Nester 80) um die Truppe, leash 300 um die Landestelle; wer nichts sieht, schließt zur Front auf;
+  Baudrohnen zählen nicht als Ziel. Kampftest Werft Stufe 0/3 und leichter Außenposten: 450–600 Soldaten gewinnen ohne Befehl
+  (vorher standen sie untätig oder verloren alle).
+- **Außenposten suchen** (User 2026-12-17): anfangs nur Nauvis, dann auch selbst erforschte Planeten (sites.explored/
+  outpost_slots). Mit Nomad sind Vulkanus/Fulgora/Gleba ab Start per Skript erforscht → zählen erst nach dem ersten Besuch
+  mit einem Schiff (storage.nh_visited) oder eigener Forschung (nh_explored). Gilt nur für selbst gesuchte Außenposten.
+  Beim Vanilla-Start bis zum ersten eigenen Schiff (sites.ground_only, gemerkt) ohne Schiffe: site.no_ships, missions strip_orbit, auch kein Racheschiff.
+
 ### Spielweise
 - Viele Einstellungen (Angriffe, Invasionen, Überfälle, Missionen, Händler, Enterer, Wachstum, Feuern per Klick,
   Sieg, Häufigkeit, Stärke, Schonfrist, Beute-Faktor, Truppen-Höchstzahl, Schilde ab Start …), „jeder soll so spielen

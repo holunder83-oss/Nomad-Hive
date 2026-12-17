@@ -99,6 +99,14 @@ local function cap_of(e)
   if e.name == "nh-ally-airport" then
     return c.airport + c.airport_step * level(e.force, "airport-slots", c.airport_levels)
   end
+  if e.name == "nh-command-center" then
+    local cc, n = config.COMMAND_CENTER, 0
+    for i = 1, cc.capacity_levels do
+      local t = e.force.technologies["nh-command-capacity-" .. i]
+      if t and t.researched then n = i else break end
+    end
+    return cc.capacity + cc.capacity_step * n
+  end
   return c.capacity + c.capacity_step * level(e.force, "capacity", 5)
 end
 allies.capacity = cap_of
@@ -118,6 +126,13 @@ if prototypes.entity[AIRPORT] then
   IS_BARRACKS[AIRPORT] = true
 end
 allies.AIRPORT = AIRPORT
+-- Einsatzzentrale (User 2026-12-14, scripts/command-center.lua): verhält sich wie eine Kaserne am Boden, deren
+-- Truppen drinnen bleiben (bildet selbst aus, keine Flugzeuge, steigt nie von selbst aus); Kapseln statt Schiff.
+local CC = "nh-command-center"
+BARRACKS_NAMES[#BARRACKS_NAMES + 1] = CC
+IS_BARRACKS[CC] = true
+allies.CC = CC
+allies.center = nil  -- Modul scripts/command-center.lua, setzt sich selbst (kein require-Kreis)
 allies.BARRACKS_NAMES = BARRACKS_NAMES
 allies.IS_BARRACKS = IS_BARRACKS
 
@@ -166,7 +181,10 @@ local function rescan(s, full)
     end
   end
   for id, b in pairs(s.barracks) do
-    if not b.entity.valid then s.barracks[id] = nil end
+    if not b.entity.valid then
+      if b.cc then allies.center_lost(id, b) end
+      s.barracks[id] = nil
+    end
   end
   for id, u in pairs(s.units) do
     if not u.entity.valid then
@@ -218,7 +236,19 @@ end
 -- Belegte Plätze (Bugfix 2026-12-05, User: „die Kaserne kann überfüllt werden“): Besatzung + draußen laufende
 -- Truppen + beim Entern Ausgestiegene. Vorher zählte die Fertigung nur die Besatzung (im All, eingestiegen) bzw. nur
 -- die Truppen draußen (am Boden) – wer danach einstieg, kam über die Grenze.
+-- Einsatzzentrale (User 2026-12-17: „soll ja Massenbelagerung möglich sein“): Truppen im Einsatz (anderer Ort, Landestelle
+-- am eigenen Planeten, in Kapseln) belegen keinen Platz, sonst bildete sie nie Nachschub aus. Grenze draußen ist die
+-- Truppen-Höchstzahl. Rückkehrer ohne freien Platz steigen neben der Zentrale aus (allies.arrive).
 local function occupied(b)
+  if b.cc and b.entity.valid then
+    local n, s = garrison_count(b), state()
+    for id in pairs(b.units or {}) do
+      local u = s.units[id]
+      local ent = u and u.entity
+      if ent and ent.valid and ent.surface == b.entity.surface and not allies.dropped(u, ent, b) then n = n + 1 end
+    end
+    return n
+  end
   return garrison_count(b) + table_size(b.units or {}) + (b.sortie_out or 0)
 end
 
@@ -401,12 +431,15 @@ local function barracks_exit(b)
 end
 allies.barracks_exit = barracks_exit
 
+-- Abstand der Wachstelle südlich der Gebäudemitte (Zentrale ist 8x8, Kasernen 4x4)
+local function front(e) return e.name == CC and 5.5 or 3 end
+
 -- Eine Einheit neben der Kaserne erzeugen (Wache um `home`), auf einem gelandeten Schiff am Ausgang. Gibt false,
 -- wenn kein Platz ist.
 local function spawn(s, id, b, unit, radius, quality)
   local e = b.entity
   local exit = barracks_exit(b)
-  local home = exit and {exit.x, exit.y} or {e.position.x, e.position.y + 3}
+  local home = exit and {exit.x, exit.y} or {e.position.x, e.position.y + front(e)}
   local surface = e.surface
   local pos = surface.find_non_colliding_position(unit, home, radius, 0.5)
   -- An der Rampe nie zurück aufs Schiff (sonst eingesperrt): bei Gedränge weiter vom Schiff weg suchen.
@@ -664,22 +697,65 @@ function allies.board(own, enemy, opts)
   elseif not (own and own.valid and enemy and enemy.valid and enemy.surface) then
     return 0, 0
   end
-  local stations = podst.status(own)
+  return allies.send_pods({
+    force = own.force, surface = own.surface, launchers = podst.status(own), fired = podst.fired,
+    from = function(station) return station.position end,
+    holds = function(b) return b.entity.surface == own.surface end,
+    deck = function() return sortied_on(own) end,
+    ctx = function() return {own = own.index, force = own.force.name} end,
+  }, enemy, opts)
+end
+
+-- Landeplatz einer Kapsel am Boden: `exact` = genau opts.at, sonst verteilt um opts.at (opts.spread = {x, y} halbe
+-- Breite/Höhe, Standard 7), mit Abstand zu Kapseln, die noch im Anflug sind; opts.charted = nur kartiertes Gebiet.
+local function ground_spot(surface, force, opts, exact)
+  local at, sp = opts.at, opts.spread or {x = 7, y = 7}
+  local best, bd
+  for try = 1, 15 do
+    local want = exact and try == 1 and at
+      or {x = at.x + (math.random() * 2 - 1) * sp.x, y = at.y + (math.random() * 2 - 1) * sp.y}
+    local p = surface.find_non_colliding_position("nh-ground-pod", want, 12, 1)
+    if p and (not opts.charted or force.is_chunk_charted(surface, {math.floor(p.x / 32), math.floor(p.y / 32)})) then
+      local d = math.huge
+      for _, r in pairs(storage.nh_drop_pods or {}) do
+        if r.kind == "ground" and r.surface == surface and not r.open then d = math.min(d, dist2(r.at, p)) end
+      end
+      if d >= 16 then return p end
+      if not bd or d > bd then best, bd = p, d end
+    end
+  end
+  return best or at
+end
+
+-- Wie viele Truppen dürfen noch hinaus? Truppen-Höchstzahl minus draußen und im Anflug
+function allies.room_outside(force)
+  local room = config.troop_limit() - count_force(state(), force)
+  for _, r in pairs(storage.nh_drop_pods or {}) do
+    if r.kind == "ground" and r.ctx and r.ctx.force == force.name then room = room - (#r.units - r.exited) end
+  end
+  return room
+end
+
+-- Kapseln beladen und starten, gemeinsam für Schiffe (allies.board) und die Einsatzzentrale (scripts/command-center.lua).
+-- src: force, surface (Startort), launchers (bereite Startplätze, je einer startet eine Kapsel), from(launcher) =
+-- Startpunkt, fired(launcher), holds(b) = Kaserne gehört zur Quelle, deck() = Ausgestiegene an Deck, ctx() = neuer
+-- ctx-Eintrag je Kapsel; optional multi (auch mit opts.counts so viele Kapseln wie nötig), rider (Spieler-Index, fliegt
+-- in der ersten Kapsel mit, die startet dann auch leer), launched(rec) nach jedem Start.
+function allies.send_pods(src, enemy, opts)
+  local ground = opts.ground
+  local stations = src.launchers
   local pods = #stations
   if pods == 0 then return 0, 0 end
-  local _, load = allies.pod_limits(own.force)
-  if not opts.all then pods = 1 end
+  local _, load = allies.pod_limits(src.force)
+  if not (opts.all or src.multi) then pods = 1 end
   local s = state()
   local units = units_of()
   local surface = ground or enemy.surface
   -- Bodenabwurf: Truppen-Höchstzahl (draußen + schon im Anflug)
   local room = math.huge
   if ground then
-    room = config.troop_limit() - count_force(s, own.force)
-    for _, r in pairs(storage.nh_drop_pods or {}) do
-      if r.kind == "ground" and r.ctx and r.ctx.force == own.force.name then room = room - (#r.units - r.exited) end
-    end
-    if room <= 0 then return 0, 0, "limit" end
+    room = allies.room_outside(src.force)
+    if room <= 0 and not src.rider then return 0, 0, "limit" end
   end
   local left
   if opts.counts then
@@ -706,7 +782,7 @@ function allies.board(own, enemy, opts)
   for i = 1, pods do bins[i] = {room = load, units = {}, station = stations[i]} end
   local n = 0
   for id, b in pairs(s.barracks) do
-    if b.entity.valid and b.entity.surface == own.surface then
+    if b.entity.valid and src.holds(b) then
       for k, cnt in pairs(b.garrison or {}) do
         local item, q = gsplit(k)
         local unit = units[item]
@@ -720,6 +796,7 @@ function allies.board(own, enemy, opts)
             bin.units[#bin.units + 1] = {unit = unit, quality = q, barracks = id, key = k}
             cnt, n = cnt - 1, n + 1
             if left then left[unit] = left[unit] - 1 end
+            if opts.took then opts.took[unit] = (opts.took[unit] or 0) + 1 end
             b.sortie_out = (b.sortie_out or 0) + 1
           end
           b.garrison[k] = cnt > 0 and cnt or nil
@@ -728,7 +805,7 @@ function allies.board(own, enemy, opts)
     end
   end
   -- danach Ausgestiegene an Deck einsammeln (ihr Kasernenplatz ist schon reserviert: sortie_out bleibt)
-  for _, x in pairs(sortied_on(own)) do
+  for _, x in pairs(src.deck and src.deck() or {}) do
     local so, ent = x.so, x.so.entity
     local unit = ent.name
     if (not left or (left[unit] or 0) > 0) and n < room then
@@ -745,13 +822,13 @@ function allies.board(own, enemy, opts)
       end
     end
   end
-  if n == 0 then return 0, 0 end
+  if n == 0 and not src.rider then return 0, 0 end
   local used = 0
   local delay = 0
-  for _, bin in ipairs(bins) do
-    if #bin.units > 0 then
+  for i, bin in ipairs(bins) do
+    if #bin.units > 0 or (i == 1 and src.rider) then
       used = used + 1
-      podst.fired(bin.station)
+      src.fired(bin.station)
       -- Landestelle: gewählter Punkt (nächstes Fundament-Feld), sonst ein zufälliges Feld beim Hub
       local cell = cells[math.random(#cells)].position
       if opts.at then
@@ -763,15 +840,16 @@ function allies.board(own, enemy, opts)
       end
       if ground then
         -- Bodenabwurf: erste Kapsel genau am Punkt, weitere daneben; freier Platz für die Kapsel (kein Wasser)
-        local want = used == 1 and opts.at or {x = opts.at.x + math.random(-7, 7), y = opts.at.y + math.random(-7, 7)}
-        local p = surface.find_non_colliding_position("nh-ground-pod", want, 12, 1) or opts.at
-        droppods.launch{kind = "ground", surface = surface, at = {x = p.x, y = p.y}, units = bin.units, high = true,
-          from_surface = own.surface, from = bin.station.position, delay = delay,
-          ctx = {own = own.index, force = own.force.name}}
+        local p = ground_spot(surface, src.force, opts, used == 1 and not opts.scatter)
+        local rec = droppods.launch{kind = "ground", surface = surface, at = {x = p.x, y = p.y}, units = bin.units,
+          high = true, from_surface = src.surface, from = src.from(bin.station), delay = delay, ctx = src.ctx()}
+        if i == 1 then rec.ctx.rider = src.rider end
+        if src.launched then src.launched(rec) end
       else
+        local ctx = src.ctx()
+        ctx.enemy, ctx.focus = enemy, opts.at ~= nil
         droppods.launch{kind = "board", surface = surface, at = {x = cell.x + 0.5, y = cell.y + 0.5},
-          units = bin.units, from_surface = own.surface, from = bin.station.position, delay = delay,
-          ctx = {own = own.index, force = own.force.name, enemy = enemy, focus = opts.at ~= nil}}
+          units = bin.units, from_surface = src.surface, from = src.from(bin.station), delay = delay, ctx = ctx}
       end
       -- nächste Kapsel startet etwas später (nacheinander, nicht alle im selben Moment)
       delay = delay + math.random(25, 60)
@@ -828,39 +906,54 @@ droppods.handlers.ground = {
   lost = pod_lost,
   landed = function(rec, at)
     local ok, pod = pcall(rec.surface.create_entity, {name = "nh-ground-pod", position = at, force = rec.ctx.force})
-    if not (ok and pod and pod.valid) then return false end
-    storage.nh_ground_pods = storage.nh_ground_pods or {}
-    storage.nh_ground_pods[pod.unit_number] = {entity = pod, own = rec.ctx.own, force = rec.ctx.force}
-    rec.ctx.pod = pod.unit_number
-    return true
+    ok = ok and pod and pod.valid or false
+    if ok then
+      storage.nh_ground_pods = storage.nh_ground_pods or {}
+      storage.nh_ground_pods[pod.unit_number] = {entity = pod, own = rec.ctx.own, force = rec.ctx.force, cc = rec.ctx.cc,
+        home = rec.ctx.home, supply = rec.ctx.supply}
+      rec.ctx.pod = pod.unit_number
+    end
+    if rec.ctx.cc and allies.center then allies.center.on_landed(rec, at) end
+    return ok
+  end,
+  -- Ziel weg, bevor die Kapsel gelandet ist (einmal je Kapsel, auch ohne Truppen)
+  gone = function(rec)
+    if rec.ctx.cc and not rec.open and allies.center then allies.center.on_lost(rec) end
   end,
   spawn = function(rec, e, pos)
     local s = state()
     local home = s.barracks[e.barracks]
     local surface = rec.surface
     local force = game.forces[rec.ctx.force]
-    if not (home and home.entity.valid and force) then return pod_lost(rec, e) end
+    if not (home and home.entity.valid) then home = nil end
+    -- Zentrale inzwischen zerstört: ihre Truppen landen trotzdem (ohne Kaserne), ein Schiff nimmt seine mit
+    if not (force and (home or rec.ctx.cc)) then return pod_lost(rec, e) end
     local at = surface.find_non_colliding_position(e.unit, pos, 10, 0.5)
     local ent = at and surface.create_entity{name = wade_name(e.unit, force), position = at, force = force,
       quality = e.quality and prototypes.quality[e.quality] and e.quality or nil}
     if not ent then return pod_lost(rec, e) end
-    home.sortie_out = math.max(0, (home.sortie_out or 1) - 1)
     air.track(ent)
-    s.units[ent.unit_number] = {entity = ent, home = {rec.at.x, rec.at.y}, barracks = e.barracks, pod = rec.ctx.pod}
-    home.units[ent.unit_number] = true
+    s.units[ent.unit_number] = {entity = ent, home = {rec.at.x, rec.at.y}, barracks = home and e.barracks,
+      pod = rec.ctx.pod, cc_home = rec.ctx.cc and (rec.ctx.home or "nauvis") or nil}
+    s.fresh = game.tick + 60  -- sofort ein Ziel suchen (field_guard)
+    if home then
+      home.sortie_out = math.max(0, (home.sortie_out or 1) - 1)
+      home.units[ent.unit_number] = true
+    end
   end,
 }
 
 -- Bodenkapsel für die Rückholung: die eigene (u.pod), sonst die nächste der Force auf dieser Oberfläche
-function allies.pod_for(u, ent)
+-- `cc_only`: nur Kapseln einer Einsatzzentrale (Truppen ohne Kaserne, deren Zentrale zerstört ist)
+function allies.pod_for(u, ent, cc_only)
   local pods = storage.nh_ground_pods
   if not pods then return nil end
   local p = u.pod and pods[u.pod]
-  if p and p.entity.valid and p.entity.surface == ent.surface then return p end
+  if p and p.entity.valid and p.entity.surface == ent.surface and (p.cc or not cc_only) then return p end
   local best, bd
   for id, q in pairs(pods) do
     local e = q.entity
-    if e.valid and e.surface == ent.surface and e.force == ent.force then
+    if e.valid and e.surface == ent.surface and e.force == ent.force and (q.cc or not cc_only) then
       local d = dist2(e.position, ent.position)
       if not bd or d < bd then best, bd = q, d end
     end
@@ -874,6 +967,7 @@ end
 -- kein weiterer Abgeworfener mit „Einsteigen“ auf dem Weg zu ihr ist und ihr Schiff über dem Planeten steht. Sonst
 -- warten die Insassen in der Kapsel (Meldung). Zerstörte Kapsel mit Insassen: alle verloren.
 local RETURN_WAIT = 120
+local CC_HOLD = 1800
 local function ground_pods_tick(s)
   local pods = storage.nh_ground_pods
   if not pods then return end
@@ -894,6 +988,17 @@ local function ground_pods_tick(s)
         if f then config.tell(f, {"nomad-hive.gd-pod-lost", #inside}) end
       end
       pods[id] = nil
+      if p.cc and allies.center then allies.center.on_pod_destroyed(p) end
+    elseif p.cc then
+      -- Kapsel einer Einsatzzentrale: fliegt ohne Schiff heim, auch nur mit Mitfliegern. Sie wartet auf Nachzügler,
+      -- höchstens CC_HOLD Ticks, nachdem zuletzt jemand eingestiegen oder näher gekommen ist (Festsitzende).
+      if #inside > 0 or (p.riders and #p.riders > 0) then
+        local since = game.tick - (p.last_in or 0)
+        if since >= RETURN_WAIT and (not coming[id] or math.min(since, game.tick - (p.closer or 0)) >= CC_HOLD)
+          and allies.center then
+          allies.center.return_pod(id, p)
+        end
+      end
     elseif #inside > 0 and not coming[id] and game.tick - (p.last_in or 0) >= RETURN_WAIT then
       local e = p.entity
       local force = game.forces[p.force]
@@ -945,6 +1050,8 @@ droppods.handlers["return"] = {
           and occupied(b) < cap_of(b.entity) then target = b break end
       end
     end
+    -- Truppe einer Einsatzzentrale in einer Schiffs-Kapsel, kein Platz an Bord: zurück in ihre Zentrale
+    if not target and home and home.entity.valid and home.cc then target = home end
     if target then
       target.garrison = target.garrison or {}
       target.garrison[x.key] = (target.garrison[x.key] or 0) + 1
@@ -956,6 +1063,41 @@ droppods.handlers["return"] = {
     if home then home.sortie_out = math.max(0, (home.sortie_out or 1) - 1) end
   end,
 }
+
+-- Rückflug zur Einsatzzentrale gelandet: Insasse `x` zurück in seine Kaserne/Zentrale, sonst in eine Zentrale oder
+-- Kaserne der Force hier mit Platz, sonst als Bodentruppe neben die Landestelle (`pos`). `pos` = nil: Landeort weg.
+function allies.arrive(rec, x, pos)
+  local s = state()
+  local home = s.barracks[x.barracks]
+  if home then home.sortie_out = math.max(0, (home.sortie_out or 1) - 1) end
+  if not (home and home.entity.valid) then home = nil end
+  local surface = rec.surface
+  local target = home and (not pos or home.entity.surface == surface) and home or nil
+  if target and pos and target.cc and occupied(target) >= cap_of(target.entity) then target = nil end
+  if not target and pos then
+    for _, b in pairs(s.barracks) do
+      local e = b.entity
+      if e.valid and e.surface == surface and e.force.name == rec.ctx.force and fits(e, (gsplit(x.key)))
+        and occupied(b) < cap_of(e) and (b.cc or not target) then target = b end
+    end
+  end
+  -- Zentrale inzwischen mit Nachschub voll: daneben aussteigen
+  if not target and home and not (pos and home.cc and home.entity.surface == surface) then target = home end
+  if target then
+    target.garrison = target.garrison or {}
+    target.garrison[x.key] = (target.garrison[x.key] or 0) + 1
+    return
+  end
+  local force = game.forces[rec.ctx.force]
+  local _, q = gsplit(x.key)
+  local at = pos and force and surface.find_non_colliding_position(x.unit, pos, 20, 0.5)
+  local ent = at and surface.create_entity{name = wade_name(x.unit, force), position = at, force = force,
+    quality = prototypes.quality[q] and q or nil}
+  if ent then
+    air.track(ent)
+    s.units[ent.unit_number] = {entity = ent, home = {rec.at.x, rec.at.y}}
+  end
+end
 
 -- Enterer `k` zurück an Bord (eigene Kaserne, sonst eine andere mit Platz auf dem eigenen Schiff; sonst verloren).
 local function bring_home(s, k, bo)
@@ -1022,6 +1164,25 @@ local function release(s, id, b)
   local c = cfg()
   local cap = cap_of(e)
   b.garrison = b.garrison or {}
+  if e.name == CC then
+    -- Einsatzzentrale: Truppen bleiben drinnen, nur Anzeige. Ort merken (Abriss/Zerstörung: allies.center_lost).
+    b.cc = b.cc or {surface = e.surface, position = e.position, force = e.force.name}
+    -- selbst Ausgebildete (Rezept wie in der Kaserne) gleich in die Besatzung; voll → die Maschine stockt
+    local out = e.get_output_inventory()
+    if out and not out.is_empty() then
+      for _, it in pairs(out.get_contents()) do
+        local n = math.min(it.count, cap - occupied(b))
+        if units_of()[it.name] and n > 0 then
+          n = out.remove{name = it.name, quality = it.quality, count = n}
+          local k = gkey(it.name, it.quality)
+          b.garrison[k] = (b.garrison[k] or 0) + n
+        end
+      end
+    end
+    e.custom_status = {diode = occupied(b) >= cap and defines.entity_status_diode.yellow
+      or defines.entity_status_diode.green, label = {"nomad-hive.cc-status", garrison_count(b), cap}}
+    return
+  end
   local out = e.get_output_inventory()
   -- Im All oder eingestiegen (Befehl „Einsteigen“): fertige Items in die Besatzung, niemand steigt aus.
   if e.surface.platform or b.boarded then
@@ -1268,24 +1429,24 @@ local function idle(cmd)
 end
 
 -- Jede Kaserne: Bedrohung suchen, ihre Einheiten hinschicken bzw. heimholen.
+-- Von der Einsatzzentrale `b` auf ihrem eigenen Planeten abgesetzt (User 2026-12-17: „Nauvis kann überall auf Nauvis“)?
+-- Die Landestelle (u.home) liegt dann weit weg: Sie bewachen diese, nicht die Zentrale, und fliegen per Kapsel heim.
+local function dropped(u, ent, b)
+  return u.cc_home ~= nil and b ~= nil and b.cc ~= nil and b.entity.valid and ent.surface == b.entity.surface
+    and dist2({x = u.home[1], y = u.home[2]}, b.entity.position) > config.COMMAND_CENTER.local_radius ^ 2
+end
+allies.dropped = dropped
+
 local function guard(s, b)
   local e = b.entity
   local c = cfg()
   local target = threat_near(e.surface, e.force, e.position, c.guard)
-  local away = {}  -- Abgeworfene (andere Oberfläche als die Kaserne): Landestelle bewachen
   for id in pairs(b.units) do
     local u = s.units[id]
     local ent = u and u.entity
-    if ent and ent.valid and not u.order and not u.rearm and not taken_over(u, ent.commandable) then
+    if ent and ent.valid and not u.order and not u.rearm and ent.surface == e.surface and not dropped(u, ent, b)
+      and not taken_over(u, ent.commandable) then
       local cmd = ent.commandable
-      local target = target
-      if ent.surface ~= e.surface then
-        local hk = ent.surface.index .. ":" .. u.home[1] .. ":" .. u.home[2]
-        if away[hk] == nil then
-          away[hk] = threat_near(ent.surface, e.force, {x = u.home[1], y = u.home[2]}, c.guard) or false
-        end
-        target = away[hk] or nil
-      end
       if target then
         if u.target ~= target or idle(cmd) then
           u.target = target
@@ -1296,6 +1457,83 @@ local function guard(s, b)
         if dist2(ent.position, {x = u.home[1], y = u.home[2]}) > c.home_radius ^ 2 and idle(cmd) then
           go(ent, {type = defines.command.go_to_location, destination = u.home, radius = 4,
             distraction = defines.distraction.by_enemy})
+        end
+      end
+    end
+  end
+end
+
+-- Gelandete Truppen ohne Befehl (Kapsel der Zentrale oder vom Schiff, auch wenn ihre Zentrale nicht mehr steht): greifen
+-- das nächste Feindziel in ihrer Nähe an und arbeiten sich so weiter vor; ist nichts mehr da, zurück zur Landestelle.
+-- Wer selbst nichts sieht, schließt zu den Kameraden auf, die noch kämpfen (Verstärkung am Landeplatz).
+-- Ein Ziel bleibt, bis es fällt. Gesucht wird je Feld von 16 × 16 nur einmal.
+local ROBOTS = {["construction-robot"] = true, ["logistic-robot"] = true}
+local function nearest_foe(surface, force, pos, range)
+  local t = surface.find_nearest_enemy{position = pos, max_distance = range, force = force}
+  if not t then return nil end
+  local wild = cfg().strike.biters ^ 2
+  local function skip(e)
+    return ROBOTS[e.type] or (e.force.name == "enemy" and dist2(e.position, pos) > wild)
+  end
+  if not skip(t) then return t end
+  -- nicht den Baudrohnen oder entfernten Nestern hinterherlaufen: nächstes echtes Ziel dahinter
+  local foes, list = {}, {}
+  for _, f in pairs(game.forces) do
+    if f ~= force and f.name ~= "neutral" and not f.get_cease_fire(force) and not force.get_friend(f) then foes[#foes + 1] = f end
+  end
+  for _, e in pairs(surface.find_entities_filtered{position = pos, radius = range, force = foes, is_military_target = true}) do
+    if not skip(e) then list[#list + 1] = e end
+  end
+  return #list > 0 and surface.get_closest(pos, list) or nil
+end
+
+local function field_guard(s)
+  local c = cfg()
+  local range, leash = c.strike.range, c.strike.leash ^ 2
+  local seen, front = {}, {}
+  for _, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and not u.order and u.target and u.target.valid and u.target.surface == ent.surface then
+      local k = ent.force.index .. ":" .. ent.surface.index
+      front[k] = front[k] or {}
+      front[k][u.target.unit_number or 0] = u.target
+    end
+  end
+  for _, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and not u.order and not u.rearm then
+      local b = u.barracks and s.barracks[u.barracks]
+      local away
+      if b and b.entity.valid then away = ent.surface ~= b.entity.surface or dropped(u, ent, b)
+      else away = u.cc_home ~= nil end
+      if away and not ent.surface.platform and not taken_over(u, ent.commandable) then
+        local cmd, home = ent.commandable, {x = u.home[1], y = u.home[2]}
+        if idle(cmd) or not (u.target and u.target.valid) then
+          local p = ent.position
+          local k = ent.force.index .. ":" .. ent.surface.index .. ":" .. math.floor(p.x / 16) .. ":" .. math.floor(p.y / 16)
+          if seen[k] == nil then
+            seen[k] = nearest_foe(ent.surface, ent.force, p, range) or false
+          end
+          local t = seen[k]
+          if not (t and t.valid and dist2(t.position, home) <= leash) then
+            local bd
+            t = nil
+            for _, x in pairs(front[ent.force.index .. ":" .. ent.surface.index] or {}) do
+              local d = dist2(x.position, p)
+              if dist2(x.position, home) <= leash and (not bd or d < bd) then t, bd = x, d end
+            end
+          end
+          if t then
+            u.target = t
+            attack_cmd(ent, t.position, 16)
+          else
+            local was = u.target ~= nil
+            u.target = nil
+            if dist2(p, home) > c.home_radius ^ 2 and (was or idle(cmd)) then
+              go(ent, {type = defines.command.go_to_location, destination = home, radius = 4,
+                distraction = defines.distraction.by_enemy})
+            end
+          end
         end
       end
     end
@@ -1388,6 +1626,7 @@ end
 -- Höchstens alle RETRY Ticks einen Befehl neu geben, wenn der alte weg ist (gescheiterte Wegsuche hätte sonst
 -- jede Sekunde eine neue ausgelöst – Leistung, User 2026-12-02).
 local RETRY = 300
+local RUSH = 900
 local function may_retry(u)
   if (u.retry_at or 0) > game.tick then return false end
   u.retry_at = game.tick + RETRY
@@ -1474,12 +1713,16 @@ function allies.order(player, sel, kind, pos, queue, targets)
         distraction = defines.distraction.by_enemy})
     elseif kind == "board" then
       local b = u.barracks and s.barracks[u.barracks]
-      if b and b.entity.valid then
+      if (b and b.entity.valid) or allies.pod_for(u, ent, true) then
         u.order = {kind = "board"}
         u.issued = nil
+        if b and b.cc then u.no_pod_told = nil end
+      elseif allies.center then
+        allies.center.rescue(u, ent)
       end
     end
   end
+  if kind == "board" and n > 0 and allies.center then allies.center.on_recall(player.force, player.surface, list) end
   if kind == "board" or kind == "unboard" then
     for _, b in pairs(s.barracks) do
       local e = b.entity
@@ -1532,6 +1775,23 @@ local function hold_tick(u, ent, cmd, o)
     go(ent, {type = defines.command.go_to_location, destination = o.pos, radius = 0.5,
       distraction = defines.distraction.none})
   end
+end
+
+-- „Einsteigen“ über eine Bodenkapsel: Kaserne auf einer anderen Oberfläche, oder keine Kaserne mehr (Zentrale
+-- zerstört) und eine Kapsel der Einsatzzentrale in der Nähe.
+local function away_from_home(s, u, ent)
+  local b = u.barracks and s.barracks[u.barracks]
+  if b and b.entity.valid then
+    if b.entity.surface ~= ent.surface then return true end
+    if not dropped(u, ent, b) then return false end
+    -- gleicher Planet: zur Kapsel, wenn sie näher ist als die Zentrale, sonst zu Fuß
+    local pod = allies.pod_for(u, ent)
+    return pod ~= nil and dist2(pod.entity.position, ent.position) < dist2(b.entity.position, ent.position)
+  end
+  local pod = allies.pod_for(u, ent, true)
+  if not pod then return false end
+  -- Kapsel am eigenen Planeten: nur für die, die damit kamen (nicht die aus der zerstörten Zentrale Ausgestiegenen)
+  return u.cc_home ~= nil or pod.home ~= ent.surface.name
 end
 
 local function run_orders(s)
@@ -1589,19 +1849,27 @@ local function run_orders(s)
           go(ent, {type = defines.command.go_to_location, destination = spread(ch.position, o.slot, o.n),
             radius = 2, distraction = defines.distraction.by_enemy})
         end
-      elseif o.kind == "board" and u.barracks and s.barracks[u.barracks] and s.barracks[u.barracks].entity.valid
-        and s.barracks[u.barracks].entity.surface ~= ent.surface then
+      elseif o.kind == "board" and away_from_home(s, u, ent) then
         -- Abgeworfene (Kaserne im Orbit, Bodenabwurf Stufe B): zur eigenen Bodenkapsel, sonst zur nächsten der Force
         local pod = allies.pod_for(u, ent)
         if not pod then
           u.order = nil
           if not u.no_pod_told then
             u.no_pod_told = true
-            config.tell(ent.force, {"nomad-hive.gd-no-pod", string.format("[gps=%d,%d,%s]", ent.position.x,
-              ent.position.y, ent.surface.name)})
+            local hb = s.barracks[u.barracks]
+            -- Truppen einer Zentrale: eine Meldung je Ort, nicht je Soldat
+            if hb and hb.cc then
+              for _, v in pairs(s.units) do
+                if v.barracks == u.barracks and v.entity.valid and v.entity.surface == ent.surface then
+                  v.no_pod_told = true
+                end
+              end
+            end
+            config.tell(ent.force, {hb and hb.cc and "nomad-hive.cc-no-pod" or "nomad-hive.gd-no-pod",
+              string.format("[gps=%d,%d,%s]", ent.position.x, ent.position.y, ent.surface.name)})
           end
         elseif near(ent.position, pod.entity.position, 4 + unit_reach(ent)) then
-          local b = s.barracks[u.barracks]
+          local b = u.barracks and s.barracks[u.barracks]
           units_of()
           local item = ITEM_OF[ent.name]
           if item then
@@ -1610,22 +1878,35 @@ local function run_orders(s)
               unit = ent.name}
             pod.last_in = game.tick
             -- Platz in der Kaserne bleibt reserviert (wie beim Flug)
-            b.sortie_out = (b.sortie_out or 0) + 1
+            if b then b.sortie_out = (b.sortie_out or 0) + 1 end
           end
-          b.units[id] = nil
+          if b then b.units[id] = nil end
           s.units[id] = nil
           ent.destroy()
-        elseif not u.issued or (idle(cmd) and may_retry(u)) then
-          u.issued = game.tick
-          go(ent, {type = defines.command.go_to_location, destination = pod.entity.position,
-            radius = 2 + unit_reach(ent), distraction = defines.distraction.by_enemy})
+        else
+          -- Unterwegs nur zurückschießen: mit by_enemy blieben sie stehen und schossen endlos auf übrige Hive-Mauern.
+          -- Kommt einer RUSH Ticks lang nicht näher, läuft er ohne jede Ablenkung weiter.
+          local d = math.sqrt(dist2(ent.position, pod.entity.position))
+          if not o.near or d < o.near - 3 then o.near, o.closer, pod.closer = d, game.tick, game.tick end
+          local rush = not o.rush and game.tick - o.closer >= RUSH
+          if rush then o.rush = true end
+          if not u.issued or rush or (idle(cmd) and may_retry(u)) then
+            u.issued = game.tick
+            go(ent, {type = defines.command.go_to_location, destination = pod.entity.position, radius = 2 + unit_reach(ent),
+              distraction = o.rush and defines.distraction.none or defines.distraction.by_damage})
+          end
         end
       elseif o.kind == "board" then
         local b = u.barracks and s.barracks[u.barracks]
         if not (b and b.entity.valid) then
           u.order = nil
-        elseif near(ent.position, b.entity.position, 6 + unit_reach(ent))
+        elseif near(ent.position, b.entity.position, front(b.entity) + 3 + unit_reach(ent))
           or (barracks_exit(b) and near(ent.position, barracks_exit(b), 6 + unit_reach(ent))) then
+          if b.cc and garrison_count(b) >= cap_of(b.entity) then
+            -- Zentrale mit Nachschub voll: davor warten
+            u.order, u.home = nil, {ent.position.x, ent.position.y}
+            goto continue
+          end
           units_of()
           local item = ITEM_OF[ent.name]
           if item then
@@ -1642,11 +1923,12 @@ local function run_orders(s)
           local bp = b.entity.position
           local exit = barracks_exit(b)
           go(ent, {type = defines.command.go_to_location,
-            destination = exit or {x = bp.x, y = bp.y + 4 + unit_reach(ent)},
+            destination = exit or {x = bp.x, y = bp.y + front(b.entity) + 1 + unit_reach(ent)},
             radius = 3 + unit_reach(ent), distraction = defines.distraction.none})
         end
       end
     end
+    ::continue::
   end
 end
 
@@ -1695,7 +1977,7 @@ function allies.sync_barracks(force, only)
   end
   for _, b in pairs(list) do
     local e = b.entity
-    if e.valid and e.name ~= want and e.name ~= AIRPORT then
+    if e.valid and e.name ~= want and e.name ~= AIRPORT and e.name ~= CC then
       local old_id = e.unit_number
       local ok, new = pcall(e.surface.create_entity, {name = want, position = e.position, direction = e.direction,
         force = e.force, quality = e.quality, fast_replace = true, spill = true, create_build_effect_smoke = false})
@@ -1709,7 +1991,7 @@ function allies.sync_barracks(force, only)
         end
       end
     end
-    allies.apply_effects(b.entity)
+    if b.entity.valid then allies.apply_effects(b.entity) end
   end
 end
 
@@ -1763,7 +2045,22 @@ function allies.evacuate(surface)
         return
       end
     end
+    -- kein Schiff im Orbit: zurück in eine Einsatzzentrale mit Platz (User 2026-12-14)
+    for _, b in pairs(s.barracks) do
+      local e = b.entity
+      if b.cc and e.valid and e.force == r.force and e.surface ~= surface and not e.surface.platform
+        and occupied(b) < cap_of(e) and fits(e, (gsplit(k))) then
+        b.garrison[k] = (b.garrison[k] or 0) + 1
+        r.center = (r.center or 0) + 1
+        return
+      end
+    end
     r.lost = r.lost + 1
+  end
+  -- Besetzte Kapseln der Einsatzzentrale heben sofort ab
+  for id, p in pairs(storage.nh_ground_pods or {}) do
+    if p.cc and p.entity.valid and p.entity.surface == surface and allies.center
+      and (#(p.inside or {}) > 0 or #(p.riders or {}) > 0) then allies.center.return_pod(id, p) end
   end
   -- Einheiten am Boden
   for id, u in pairs(s.units) do
@@ -1797,10 +2094,193 @@ function allies.evacuate(surface)
   for _, r in pairs(res) do
     if r.force.valid then
       if r.saved > 0 then config.tell(r.force, {"nomad-hive.ally-evacuated", r.saved, name}) end
+      if r.center then config.tell(r.force, {"nomad-hive.cc-evacuated", r.center, name}) end
       if r.lost > 0 then config.tell(r.force, {"nomad-hive.ally-lost", r.lost, name}) end
     end
   end
   return res
+end
+
+-- ===== Einsatzzentrale (scripts/command-center.lua) =====
+
+local function center_of(e)
+  if not (e and e.valid and e.name == CC) then return nil end
+  local s = state()
+  register(s, e)
+  local b = s.barracks[e.unit_number]
+  b.garrison = b.garrison or {}
+  b.cc = b.cc or {surface = e.surface, position = e.position, force = e.force.name}
+  return b, s
+end
+
+-- Zentrale zerstört oder abgerissen: Wer drinnen war, steht danach draußen (Kasernen verlieren ihre Besatzung, hier
+-- säße der ganze Trupp drin). Über der Truppen-Höchstzahl gehen sie verloren. Truppen auf Einsätzen bleiben, ohne Kaserne.
+function allies.center_lost(id, b)
+  local s = state()
+  s.barracks[id] = nil
+  local units = units_of()
+  local c = b.cc
+  local force = game.forces[c.force]
+  local garrison = b.garrison or {}
+  b.garrison = {}
+  if not (force and c.surface.valid) or c.surface.platform then return end
+  local n, lost = 0, 0
+  local free = config.troop_limit() - count_force(s, force)
+  for k, cnt in pairs(garrison) do
+    local item, q = gsplit(k)
+    local unit = units[item]
+    for _ = 1, unit and cnt or 0 do
+      local pos = free > 0 and c.surface.find_non_colliding_position(unit, c.position, 30, 0.5)
+      local ent = pos and c.surface.create_entity{name = wade_name(unit, force), position = pos, force = force,
+        quality = prototypes.quality[q] and q or nil}
+      if ent then
+        air.track(ent)
+        s.units[ent.unit_number] = {entity = ent, home = {c.position.x, c.position.y}}
+        n, free = n + 1, free - 1
+      else
+        lost = lost + 1
+      end
+    end
+  end
+  if n + lost > 0 then
+    config.tell(force, {"nomad-hive.cc-lost", n, lost, string.format("[gps=%d,%d,%s]", c.position.x, c.position.y,
+      c.surface.name)})
+  end
+end
+
+-- Alle gültigen Zentralen auf Planeten (`force`, `surface` optional), nach Nummer sortiert
+function allies.centers(force, surface)
+  local out = {}
+  for _, b in pairs(state().barracks) do
+    local e = b.entity
+    if e.valid and e.name == CC and (not force or e.force == force) and not e.surface.platform
+      and (not surface or e.surface == surface) then out[#out + 1] = e end
+  end
+  table.sort(out, function(x, y) return x.unit_number < y.unit_number end)
+  return out
+end
+
+-- Belegung: drinnen, belegte Plätze (dazu Truppen an der Zentrale), Plätze insgesamt, {{name, count}} je Einheit, draußen/unterwegs
+function allies.center_info(e)
+  local b = center_of(e)
+  if not b then return 0, 0, 0, {} end
+  local units = units_of()
+  local by, list = {}, {}
+  for k, n in pairs(b.garrison) do
+    local unit = units[gsplit(k)]
+    if unit then by[unit] = (by[unit] or 0) + n end
+  end
+  for name, n in pairs(by) do list[#list + 1] = {name = name, count = n} end
+  table.sort(list, function(x, y) return x.name < y.name end)
+  return garrison_count(b), occupied(b), cap_of(e), list, table_size(b.units or {}) + (b.sortie_out or 0)
+end
+
+-- Truppen in der Nähe, die sich holen lassen: eigene der Zentrale draußen, Truppen von Kasernen und ohne Kaserne,
+-- keine Flugzeuge, keine anderer Zentralen. Nächste zuerst: {{id, u, own}}
+local function nearby(s, e, unit)
+  local out = {}
+  units_of()
+  local r2 = config.COMMAND_CENTER.fetch_radius ^ 2
+  for id, u in pairs(s.units) do
+    local ent = u.entity
+    if ent.valid and ent.surface == e.surface and ent.force == e.force then
+      local item = ITEM_OF[ent.name]
+      local own = u.barracks == e.unit_number
+      local hb = u.barracks and s.barracks[u.barracks]
+      local d = dist2(ent.position, e.position)
+      local may
+      if own then may = d <= r2 or not dropped(u, ent, hb) else may = d <= r2 and not (hb and hb.cc) end
+      if item and may and fits(e, item) and not (u.order and u.order.kind == "board")
+        and (not unit or UNIT_OF[item] == unit) then
+        out[#out + 1] = {id = id, u = u, own = own, d = d, unit = UNIT_OF[item]}
+      end
+    end
+  end
+  table.sort(out, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.id < b.id end)
+  return out
+end
+
+-- Holbare Truppen je Art (draußen in der Nähe): {{name, count}}
+function allies.center_nearby(e)
+  local b, s = center_of(e)
+  local by, list = {}, {}
+  for _, x in pairs(b and nearby(s, e) or {}) do by[x.unit] = (by[x.unit] or 0) + 1 end
+  for name, n in pairs(by) do list[#list + 1] = {name = name, count = n} end
+  table.sort(list, function(x, y) return x.name < y.name end)
+  return list
+end
+
+-- Bis zu `max` Truppen (Art `unit`, nil = alle) zur Zentrale schicken; sie laufen hin und steigen ein. Dazu die
+-- Besatzung eingestiegener Kasernen in der Nähe (wechselt direkt). Gibt die Zahl zurück.
+function allies.center_fetch(e, unit, max)
+  local b, s = center_of(e)
+  if not b then return 0 end
+  local n = 0
+  max = max or math.huge
+  for _, x in ipairs(nearby(s, e, unit)) do
+    if n >= max then break end
+    if x.own or occupied(b) < cap_of(e) then
+      if not x.own then
+        local old = x.u.barracks and s.barracks[x.u.barracks]
+        if old then old.units[x.id] = nil end
+        x.u.barracks = e.unit_number
+        x.u.home = {e.position.x, e.position.y + front(e)}
+        b.units[x.id] = true
+      end
+      x.u.order, x.u.issued, x.u.uc = {kind = "board"}, nil, nil
+      n = n + 1
+    end
+  end
+  local r2 = config.COMMAND_CENTER.fetch_radius ^ 2
+  for _, o in pairs(s.barracks) do
+    local oe = o.entity
+    if o.boarded and not o.cc and oe.valid and oe.surface == e.surface and oe.force == e.force
+      and dist2(oe.position, e.position) <= r2 then
+      for k, cnt in pairs(o.garrison or {}) do
+        local item = gsplit(k)
+        while cnt > 0 and n < max and fits(e, item) and (not unit or units_of()[item] == unit)
+          and occupied(b) < cap_of(e) do
+          cnt, n = cnt - 1, n + 1
+          o.garrison[k] = cnt > 0 and cnt or nil
+          b.garrison[k] = (b.garrison[k] or 0) + 1
+        end
+      end
+    end
+  end
+  return n
+end
+
+-- Bis zu `max` Truppen (Art `unit`, nil = alle) steigen aus und bewachen die Zentrale. Gibt Zahl und Grund zurück.
+function allies.center_unload(e, unit, max)
+  local b, s = center_of(e)
+  if not b or e.surface.platform then return 0 end
+  exit_decided(s, e.unit_number, b)
+  local units = units_of()
+  local n, why = 0, nil
+  max = max or math.huge
+  for k, cnt in pairs(b.garrison) do
+    local item, q = gsplit(k)
+    local name = units[item]
+    if name and (not unit or name == unit) then
+      while cnt > 0 and n < max do
+        if count_force(s, e.force) >= config.troop_limit() then why = "limit" break end
+        if not spawn(s, e.unit_number, b, name, 25, q) then why = "space" break end
+        cnt, n = cnt - 1, n + 1
+      end
+      b.garrison[k] = cnt > 0 and cnt or nil
+    end
+  end
+  return n, why
+end
+
+-- Besatzung auffüllen (Tests, Remote cc_fill): `n` Truppen `item` (Standard Soldat, so viele wie Platz ist)
+function allies.center_fill(e, item, n)
+  local b = center_of(e)
+  item = item or "nh-ally-soldier"
+  if not (b and units_of()[item] and fits(e, item)) then return 0 end
+  n = math.max(0, math.min(n or math.huge, cap_of(e) - occupied(b)))
+  if n > 0 then b.garrison[item] = (b.garrison[item] or 0) + n end
+  return n
 end
 
 -- Diagnose (remote ally_debug): Zustand aller Kasernen einer Force.
@@ -1838,6 +2318,7 @@ function allies.tick(tick)
     local ent = u.entity
     if ent.valid and not ent.surface.platform and not idle(ent.commandable) then open_gates(ent, GATE_NEAR, 150) end
   end
+  if tick % 300 == 240 or (s.fresh and s.fresh >= tick) then field_guard(s) end
   -- versetzt zu den anderen 5-Sekunden-Aufgaben (control.lua: 0 regroup, 120 sites, 180 invasions)
   if tick % 300 == 240 then rescan(s) end
   -- Rückfall für Droiden ohne Bau-Ereignis (z. B. Editor): selten, weil es jeden Planeten absucht.
@@ -1846,6 +2327,8 @@ function allies.tick(tick)
     if b.entity.valid then
       release(s, id, b)
       if tick % 300 == 240 then guard(s, b) end
+    elseif b.cc then
+      allies.center_lost(id, b)
     end
   end
 end
@@ -1904,7 +2387,7 @@ function allies.adopt_one(s, d, adopted)
   local home, best, bd = {pos.x, pos.y}, nil, nil
   for id, b in pairs(s.barracks) do
     local e = b.entity
-    if e.valid and e.surface == surface and e.force == force then
+    if e.valid and e.name ~= CC and e.surface == surface and e.force == force then
       local dd = (e.position.x - pos.x) ^ 2 + (e.position.y - pos.y) ^ 2
       if not bd or dd < bd then best, bd = id, dd end
     end

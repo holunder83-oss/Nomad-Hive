@@ -14,6 +14,10 @@ require("prototypes.combat-sounds")  -- Schuss-Sounds im Schiffskampf
 require("prototypes.faction-gates")  -- Tore der Fraktions-Basen (nur mit ERM)
 require("prototypes.hive-360")  -- Hive-Fassungen der Kegel-Geschütze (rundum)
 
+-- Einsatzzentrale nie auf Plattformen (User 2026-12-14): Thud nimmt allen Kisten die Oberflächen-Bedingungen ab
+-- (data/conditions/strip.lua), läuft aber vor uns.
+data.raw["assembling-machine"]["nh-command-center"].surface_conditions = {{property = "gravity", min = 0.1}}
+
 -- ERM Terran: Todes-Auslöser der Asteroiden ("emtrn-asae", 20 %: bis zu 6 Einheiten im Umkreis nehmen halbe
 -- Asteroiden-Lebenskraft) entfernen (User 2026-12-10). Auf Plattformen stehen bei uns Enterer/Brut/Besatzung; der
 -- Handler prüft unit.valid nicht und stürzte im Flottenkampf ab (custom_attacks.lua:175).

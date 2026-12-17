@@ -44,6 +44,7 @@ local podwin = require("scripts.pod-window")
 local droppods = require("scripts.drop-pods")
 local grounddrop = require("scripts.ground-drop")
 local podst = require("scripts.pod-stations")
+local cc = require("scripts.command-center")
 local ermshortcuts = require("scripts.erm-shortcuts")
 local civil = require("scripts.civil")
 local emergency = require("scripts.emergency")
@@ -57,6 +58,7 @@ local intel = require("scripts.intel")
 local finds = require("scripts.finds")
 local planes = require("scripts.plane-crash")
 local swarm = require("scripts.swarm")
+local groundops = require("scripts.ground-ops")  -- leichte Bodeneinsätze (Einsatzzentrale Teil C)
 local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
 local arena = require("scripts.arena")
@@ -65,6 +67,8 @@ local troops = require("scripts.hive-troops")
 local rebuild_supply = require("scripts.rebuild-supply")
 local massrepair = require("scripts.mass-repair")
 local test_erm = require("scripts.erm-missions")
+local ride = require("scripts.command-ride")  -- Einsatzzentrale: selbst mitfliegen
+ride.attach(cc)  -- setzt cc.ride und hängt den Fenster-Abschnitt an
 script.on_event(defines.events.on_entity_spawned, troops.on_spawned)
 -- Entern (scripts/allies.lua): Kampfstand und Zurückholen vor dem Löschen eines Feindschiffs
 allies.fight_of = combat.fight_of
@@ -72,6 +76,9 @@ ships.on_remove = allies.recall
 combat.on_wreck = wrecks.start
 civil.on_jobs_changed = function(player) windows.open(player, "missions") end
 sites.on_opened = finds.roll
+groundops.on_change = function(player) windows.refresh(player, "missions") end
+groundops.cc = cc
+cc.sections[#cc.sections + 1] = groundops.section
 wrecks.on_first_salvage = function(force) if force then intel.on_wreck(force) end end
 combat.on_won = function(force, entry, platform)
   if entry and entry.trader then trader.on_won(force, entry) return end
@@ -128,6 +135,10 @@ script.on_event(defines.events.on_force_created, function(event)
   civil.on_force_created(event.force)
   wanderer.on_force_created(event.force)
 end)
+script.on_event(defines.events.on_forces_merged, function(event)
+  cc.on_forces_merged(event)
+  groundops.on_forces_merged(event)
+end)
 script.on_event(defines.events.on_player_created, function(event)
   start.on_player_created(event)
   ermshortcuts.on_player(event)
@@ -136,6 +147,7 @@ script.on_event(defines.events.on_player_joined_game, function(event)
   ermshortcuts.on_player(event)
   loottab.on_joined(event)
 end)
+script.on_event(defines.events.on_pre_player_died, ride.on_pre_died)
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
   ermshortcuts.on_setting(event)
   start.on_setting(event)
@@ -187,6 +199,8 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
   timed("wrecks.gui", wrecks.gui_tick)
   timed("loottab", loottab.tick)
   timed("grounddrop", grounddrop.tick)
+  timed("command-center", cc.tick, event.tick)
+  timed("ride", ride.tick)
   arena.tick()
   showcase.tick()
   timed("rebuild-supply", rebuild_supply.tick)
@@ -206,6 +220,7 @@ script.on_nth_tick(config.FIRE_TICKS, function(event)
     timed("sats", sats.tick)
   end
   if phase == 180 then timed("invasions", invasions.tick) end
+  if phase == 240 then timed("groundops", groundops.tick) end
   if phase == 60 then timed("hiveweapons", hiveweapons.tick) end
   -- Geschütze gegen Hive-Gebäude (nicht-militärische Ziele) alle 2 s, versetzt zu den 5-s-Aufgaben
   if event.tick % 120 == 60 then timed("turrets", turretassist.tick) end
@@ -217,6 +232,7 @@ script.on_event(defines.events.on_tick, function(event)
     movers.on_tick(event)
     lootfly.on_tick(event)
     droppods.on_tick(event)
+    ride.on_tick()
     combat.on_tick(event)
     shields.fx_tick(event.tick)
     thudland.on_tick()
@@ -228,6 +244,7 @@ script.on_event(defines.events.on_tick, function(event)
   timed("t:movers", movers.on_tick, event)
   timed("t:lootfly", lootfly.on_tick, event)
   timed("t:droppods", droppods.on_tick, event)
+  timed("t:ride", ride.on_tick)
   timed("t:combat", combat.on_tick, event)
   timed("t:shields.fx", shields.fx_tick, event.tick)
   timed("t:thudland", thudland.on_tick)
@@ -256,6 +273,7 @@ end)
 script.on_event(defines.events.on_gui_opened, function(event)
   gui.on_opened(event)
   vaultgui.on_opened(event)
+  cc.on_gui_opened(event)
   planes.on_opened(event)
   local player = game.get_player(event.player_index)
   if player then
@@ -295,6 +313,8 @@ script.on_event(defines.events.on_gui_click, function(event)
   if lanewin.on_click(event) then return end
   if podwin.on_click(event) then return end
   if grounddrop.on_click(event) then return end
+  if cc.on_click(event) then return end
+  if ride.on_click(event) then return end
   if arena.on_click(event) then return end
   if showcase.on_click(event) then return end
   if allybar.on_click(event) then return end
@@ -304,6 +324,7 @@ script.on_event(defines.events.on_gui_click, function(event)
   if wanderer.on_click(event) then return end
   if loottab.on_click(event) then return end
   if vaultgui.on_click(event) then return end
+  if groundops.on_click(event) then return end
   if thudland.on_click(event) then return end
   if sats.on_click(event) then return end
   if windows.on_click(event) then return end
@@ -387,6 +408,7 @@ local function on_built(event)
   shipstatus.on_built(event)
   shields.note_built(event.entity)
   allies.on_built(event)
+  cc.on_built(event)
   hiveweapons.on_built(event)
 end
 script.on_event(defines.events.on_robot_built_entity, function(event)
@@ -429,6 +451,7 @@ cloned_filter[#cloned_filter + 1] = {filter = "name", name = "nh-ship-status"}
 script.on_event(defines.events.on_entity_cloned, function(event)
   shipstatus.on_built(event)
   allies.on_cloned(event)
+  cc.on_built(event)
   hiveweapons.on_built(event)
 end, cloned_filter)
 
@@ -446,6 +469,7 @@ script.on_event(defines.events.on_player_selected_area, function(event)
   if lanes.on_selected(event, "select") then return end
   if thudland.on_selected(event, false) then return end
   if grounddrop.on_selected(event) then return end
+  if cc.on_selected(event) then return end
   if battlebar.on_selected(event, false) then return end
   if wrecks.on_selected(event, false) then return end
   if allybar.on_selected(event, false) then return end
@@ -454,6 +478,7 @@ script.on_event(defines.events.on_player_selected_area, function(event)
 end)
 script.on_event(defines.events.on_player_alt_selected_area, function(event)
   if lanes.on_selected(event, "alt") then return end
+  if cc.on_selected(event) then return end
   if thudland.on_selected(event, true) then return end
   if battlebar.on_selected(event, true) then return end
   if wrecks.on_selected(event, true) then return end
@@ -613,6 +638,16 @@ remote.add_interface("nomad-hive", {
       for _, el in pairs(player.gui.screen.children) do if el.get_mod() == "nomad-hive" then el.destroy() end end
     end
   end,
+  -- Einsatzzentrale, selbst mitfliegen (scripts/command-ride.lua). ride_board(spieler, kapsel|nil) steigt in die Kapsel
+  -- ein, ride_board(spieler, "leave") wieder aus, ride_board(spieler, "call") fordert eine an.
+  ride_status = function() return ride.status() end,
+  ride_board = function(player_index, pod)
+    local player = game.get_player(player_index or 1)
+    if not player then return false, "gone" end
+    if pod == "leave" then return ride.leave(player) end
+    if pod == "call" then return ride.call(player) end
+    return ride.board(player, pod)
+  end,
   loot_ask_delete = function(player_index, key) loottab.ask_delete(game.get_player(player_index), key) end,
   wreck_mark = function(id, max) return wrecks.mark_some(id, max) end,
   force = function() return hive_force() end,
@@ -651,6 +686,7 @@ remote.add_interface("nomad-hive", {
   trader_faction = function(force, kind, all) return trader.faction_for_test(game.forces[force or "player"], kind, all) end,
   open_mission = function(kind, tier, planet, legs) return sites.open_mission(kind, tier, planet, legs) end,
   open_outpost = function(force, diff, planet) return sites.open_outpost(game.forces[force], diff, planet) end,
+  outpost_slots = function(force) return sites.outpost_slots(game.forces[force]) end,
   outpost_state = function() return sites.outpost_state() end,
   -- Test: Hive-Entwicklung (eine Stufe lernen, Stand lesen)
   hive_skill = function(id) local n = skills.learn(id) return n and n.id end,
@@ -769,6 +805,29 @@ remote.add_interface("nomad-hive", {
     local surface = grounddrop.planet_of(own)
     if not surface then return 0, 0, "no-planet" end
     return allies.board(own, nil, {ground = surface, at = {x = x, y = y}, counts = counts, all = counts == nil})
+  end,
+  -- Einsatzzentrale (Test, scripts/command-center.lua): Stand aller Zentralen; aus der ersten, die das Ziel erreicht,
+  -- starten (counts nil = alle, rider = Spieler-Index); Truppen und Treibstoff hineinlegen; Rückhol-Kapsel rufen;
+  -- Truppen der Umgebung holen ("fetch") bzw. aussteigen lassen ("unload")
+  cc_status = function(force) return cc.status(game.forces[force or "player"]) end,
+  cc_launch = function(force, surface, x, y, counts, rider)
+    return cc.launch_any(game.forces[force or "player"], game.surfaces[surface], {x = x, y = y}, counts, rider)
+  end,
+  cc_launch_all = function(force, surface, x, y, counts, spread)
+    return cc.launch_all(game.forces[force or "player"], game.surfaces[surface], {x = x, y = y}, counts, spread)
+  end,
+  -- Nachschub aller Zentralen an/aus (zur letzten Landestelle)
+  cc_supply = function(force, on) cc.set_supply(cc.list(game.forces[force or "player"]), on) end,
+  cc_fill = function(force, item, n, fuel) return cc.fill(game.forces[force or "player"], item, n, fuel) end,
+  cc_call_pod = function(force, surface, x, y, player_index)
+    return cc.call_pod(game.forces[force or "player"], game.surfaces[surface], {x = x, y = y}, player_index)
+  end,
+  cc_troops = function(force, what)
+    local n = 0
+    for _, e in pairs(cc.list(game.forces[force or "player"])) do
+      n = n + (what == "unload" and allies.center_unload(e) or what == "fetch" and allies.center_fetch(e) or 0)
+    end
+    return n
   end,
   ground_pods = function() return table_size(storage.nh_ground_pods or {}) end,
   pods_count = function() return droppods.count() end,
@@ -1016,6 +1075,11 @@ remote.add_interface("nomad-hive", {
       end
     end
   end,
+  -- Bodeneinsätze (scripts/ground-ops.lua): Angebote, annehmen (Platz, Grund), Stand
+  ground_op_offers = function(force, planet) return groundops.offers(game.forces[force or "player"], planet or "nauvis") end,
+  ground_op_accept = function(force, planet, i) return groundops.accept(game.forces[force or "player"], planet or "nauvis", i or 1) end,
+  ground_op_status = function(parent) return groundops.status(parent) end,
+  ground_op_test = function(force, planet, kind, tier, size) return groundops.test_offer(game.forces[force or "player"], planet or "nauvis", kind, tier, size) end,
   swarm_now = function(parent, seconds) return swarm.now(parent, seconds) end,  -- Stufe 5: Schwarm in n s
   swarm_call = function(parent, force) return swarm.call(parent, game.forces[force or "player"]) end,
   swarm_status = function(parent) return swarm.status(parent) end,

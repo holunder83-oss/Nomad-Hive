@@ -16,6 +16,7 @@ local skills = require("scripts.hive-skills")
 local civil = require("scripts.civil")
 local menace = require("scripts.menace")
 local intel = require("scripts.intel")
+local groundops = require("scripts.ground-ops")
 
 local windows = {}
 
@@ -291,6 +292,7 @@ local function mission_card(parent, player, name, st)
   local names = top.add{type = "flow", direction = "vertical"}
   names.style.vertical_spacing = 0
   local head = (pr and pr.outpost) and {"nomad-hive.outpost-title", {"nomad-hive.outpost-diff-" .. pr.outpost}}
+    or (pr and pr.ground) and {"nomad-hive-mission." .. pr.type}
     or (pr and pr.type == "kolonie") and {"nomad-hive.mission-colony-title"}
     or (st.mission and {"nomad-hive-mission." .. st.mission}) or loc_name(name)
   local hrow = names.add{type = "flow", direction = "horizontal"}
@@ -298,7 +300,7 @@ local function mission_card(parent, player, name, st)
   hrow.style.horizontal_spacing = 8
   colored(hrow, head, C_HEAD, "default-large-bold")
   local ORIGIN_COLOR = {job = {0.45, 0.85, 1}, outpost = {1, 0.8, 0.35}, signal = {1, 0.45, 0.4},
-    wanderer = {0.8, 0.6, 1}}
+    wanderer = {0.8, 0.6, 1}, ground = groundops.COLOR}
   local o = st.origin or "signal"
   local c = ORIGIN_COLOR[o] or ORIGIN_COLOR.signal
   colored(hrow, {"", "[", {"nomad-hive.win-origin-" .. o}, "]"}, {r = c[1], g = c[2], b = c[3]}, "default-bold").tooltip =
@@ -338,7 +340,7 @@ local function mission_card(parent, player, name, st)
   if sw then colored(names, {"nomad-hive.swarm-left", swarm.caption(sw)}, C_WARN) end
   local fill = top.add{type = "empty-widget"}
   fill.style.horizontally_stretchable = true
-  if not (pr and pr.done) then
+  if not (pr and (pr.done or pr.ground)) then  -- Bodeneinsatz: Landekapseln statt Schiff
     local here = slotbar.course_here(player, sites.location(name))
     top.add{type = "button", caption = {"nomad-hive.win-course"}, enabled = not here,
       tooltip = here and {"nomad-hive.win-course-here"} or {"nomad-hive.win-course-tooltip"},
@@ -350,12 +352,15 @@ local function mission_card(parent, player, name, st)
     style = "frame_action_button", toggled = pinned, tooltip = {pinned and "nomad-hive.mission-unpin" or "nomad-hive.mission-pin"},
     tags = {nh = "slot_pin", parent = name}}
   if pr and not pr.done and st.role == "mission" then
-    top.add{type = "button", caption = {"nomad-hive.slot-bar-abort"}, tooltip = {"nomad-hive.slot-bar-abort-tooltip"},
-      style = "red_button", tags = {nh = "slot_abort", parent = name}}
+    top.add{type = "button", caption = {"nomad-hive.slot-bar-abort"},
+      tooltip = {pr.ground and "nomad-hive.ground-op-abort-tooltip" or "nomad-hive.slot-bar-abort-tooltip"},
+      style = "red_button", tags = {nh = pr.ground and "ground_abort" or "slot_abort", parent = name}}
   end
   -- Lagebericht
   if pr and pr.outpost then
-    wrap(colored(card, {"nomad-hive.outpost-text-" .. pr.outpost, st.tier or 0}, C_DIM))
+    wrap(colored(card, {"nomad-hive.outpost-text-" .. (st.no_ships and "ground" or pr.outpost), st.tier or 0}, C_DIM))
+  elseif pr and pr.ground then
+    wrap(colored(card, {"nomad-hive-mission-text." .. pr.type}, C_DIM))
   elseif pr and pr.type == "kolonie" then
     wrap(colored(card, {"nomad-hive.mission-colony-text"}, C_DIM))
   elseif st.mission then
@@ -425,7 +430,9 @@ local function mission_card(parent, player, name, st)
   -- Belohnung und Lage
   local def = st.base_kind and config.SHIPS[st.base_kind]
   local final = {}
-  if pr.type == "kolonie" then
+  if pr.ground then
+    final = st.ground and st.ground.reward or {}
+  elseif pr.type == "kolonie" then
     for _, it in pairs(config.BASE_LOOT) do final[#final + 1] = it end
   else
     if not (def and def.foe) then  -- Fraktions-Missionen (ERM): keine Hive-Grundbeute
@@ -445,8 +452,10 @@ local function mission_card(parent, player, name, st)
   info.style.horizontal_spacing = 16
   colored(info, {"nomad-hive.win-buildings", st.base}, C_DIM)
   if st.tier then colored(info, {"nomad-hive.win-mission-tier", st.tier}, C_HEAD) end
-  colored(info, st.station and {"nomad-hive.win-station-up"} or {"nomad-hive.win-station-down"}, st.station and C_BAD or C_OK)
-  if st.no_land then colored(info, {"nomad-hive.win-zone", st.no_land}, C_DIM) end
+  if not pr.ground then
+    if not st.no_ships then colored(info, st.station and {"nomad-hive.win-station-up"} or {"nomad-hive.win-station-down"}, st.station and C_BAD or C_OK) end
+    if st.no_land then colored(info, {"nomad-hive.win-zone", st.no_land}, C_DIM) end
+  end
   if st.growth then colored(info, {"nomad-hive.win-growth", st.growth.modules, st.growth.max}, C_DIM) end
 end
 
@@ -504,12 +513,15 @@ local function fill_missions(body, player)
   -- Auftrag, Aufträge der Zivilschiffe, Außenposten anfordern), darunter alle laufenden Einsätze mit Herkunfts-Schild
   local ab = section(mpage, {"nomad-hive.win-head-offers"})
   civil.fill_jobs(ab, player)
+  -- Bodeneinsätze (scripts/ground-ops.lua): nur mit einer Einsatzzentrale
+  if #groundops.planets(force) > 0 then groundops.fill_window(player, section(mpage, {"nomad-hive.ground-op-head"})) end
   -- Außenposten anfordern (User 2026-12-03), beliebig viele, nur durch freie Plätze begrenzt
   do
     local os_ = sites.outpost_state()
-    local free = sites.free_job_slots(force)
+    local free = #sites.outpost_slots(force)
     local ob = section(opage, {"nomad-hive.win-head-outpost"})
     wrap(colored(ob, {"nomad-hive.win-outpost-intro"}, C_DIM))
+    if sites.ground_only(force) then wrap(colored(ob, {"nomad-hive.win-outpost-ground"}, C_DIM)) end
     local row = ob.add{type = "flow", direction = "horizontal"}
     row.style.vertical_align = "center"
     row.style.horizontal_spacing = 8
@@ -575,7 +587,12 @@ local function fill_missions(body, player)
       local fill = row.add{type = "empty-widget"}
       fill.style.horizontally_stretchable = true
       local sw = swarm.left(e.name)
-      if config.opt("swarm") and (sw or e.st.wipe) then
+      if e.st.ground then
+        -- Bodeneinsatz vorbei, noch Truppen unten: von selbst geräumt, sobald sie weg sind – oder jetzt aufgeben
+        colored(row, {"nomad-hive.ground-op-waiting"}, C_WARN)
+        row.add{type = "button", style = "red_button", caption = {"nomad-hive.ground-op-clear"},
+          tooltip = {"nomad-hive.ground-op-clear-tooltip"}, tags = {nh = "ground_clear", parent = e.name}}
+      elseif config.opt("swarm") and (sw or e.st.wipe) then
         -- Hive-Schwarm statt Löschen (scripts/swarm.lua): Restzeit + „Schwarm rufen“
         if sw then colored(row, {"nomad-hive.swarm-left", swarm.caption(sw)}, C_WARN) end
         row.add{type = "button", style = "red_button", enabled = sw ~= nil and sw > 60 * 60,
@@ -680,7 +697,7 @@ local function fill_missions(body, player)
       row.style.vertical_align = "center"
       row.style.horizontal_spacing = 10
       row.add{type = "label", caption = mark("done")}
-      local head = e.outpost and {"nomad-hive.outpost-title", {"nomad-hive.outpost-diff-" .. e.outpost}} or (e.type == "kolonie" or not (e.kind and config.SHIPS[e.kind] and config.SHIPS[e.kind].mission))
+      local head = e.ground and {"nomad-hive-mission." .. e.type} or e.outpost and {"nomad-hive.outpost-title", {"nomad-hive.outpost-diff-" .. e.outpost}} or (e.type == "kolonie" or not (e.kind and config.SHIPS[e.kind] and config.SHIPS[e.kind].mission))
         and {(e.type == "kolonie") and "nomad-hive.mission-colony-title" or "nomad-hive.mission-generic-title"}
         or {"nomad-hive-mission." .. e.kind}
       local n = colored(row, head, nil, "default-bold")
@@ -769,6 +786,8 @@ local function refresh(player, key)
     scroll.add{type = "label", caption = "Fehler: " .. tostring(err)}
   end
 end
+
+windows.refresh = refresh
 
 local function refresh_all(player)
   for key in pairs(WINDOWS) do refresh(player, key) end

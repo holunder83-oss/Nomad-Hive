@@ -190,6 +190,28 @@ missions.TYPES = {
       loot = {{"low-density-structure", 30}, {"nh-hive-core", 12}, {"nh-hive-railgun", 1}}},
   },
 }
+-- Leichte Bodeneinsätze ohne Schiff (scripts/ground-ops.lua, User 2026-12-14): keine Orbit-Ziele, keine Station.
+-- ground = true: kein Zwischenfall, keine Länge, eigene Belohnung; hold.near = nur Leute in diesem Umkreis zählen.
+missions.ground = nil  -- scripts/ground-ops.lua setzt sich hier ein (kein Kreis-require)
+local GO = config.GROUND_OPS
+missions.TYPES["boden-lager"] = {icon = "item/gun-turret", ground = true,
+  {{k = "kill", label = "go-guns", names = {"gun-turret"}}, loot = GO.phase_loot},
+  {{k = "kill", label = "go-barracks", names = {"nh-barracks"}}},
+}
+missions.TYPES["boden-absturz"] = {icon = "item/nh-ship-salvage", ground = true,
+  {{k = "kill", label = "go-guns", names = {"gun-turret"}}, loot = GO.phase_loot},
+  {{k = "hold", label = "go-wreck", minutes = GO.hold.absturz, near = GO.near}},
+  {{k = "seize", label = "go-wreck", style = "cargo", offset = {6, 10}, vault = GO.wreck_vault}},
+}
+missions.TYPES["boden-dorf"] = {icon = "item/coin", ground = true,
+  {{k = "kill", label = "go-siege", names = {"gun-turret"}}, loot = GO.phase_loot},
+  {{k = "hold", label = "go-village", minutes = GO.hold.dorf, near = GO.near}},
+}
+missions.TYPES["boden-gefangene"] = {icon = "item/nh-ally-soldier", ground = true,
+  {{k = "kill", label = "go-guards", names = {"gun-turret", "nh-barracks"}}, loot = GO.phase_loot},
+  {{k = "seize", label = "go-cells", style = "prison", offset = {0, 7}, vault = GO.cells_vault}},
+  {{k = "hold", label = "go-cells", minutes = GO.hold.gefangene, near = GO.near}},
+}
 -- Fraktions-Missionen (ERM, scripts/erm-missions.lua), nur wenn die Rasse aktiv ist.
 for k, v in pairs(erm.TYPES) do missions.TYPES[k] = v end
 
@@ -275,10 +297,31 @@ local function add_goal(site)
   table.insert(list, #list, ph)
 end
 
+-- Außenposten beim Vanilla-Start (User 2026-12-17: „keine Schiffe“): Ziele im Orbit streichen, leere Phasen fallen weg,
+-- ihre Beute bekommt die letzte Phase.
+local function strip_orbit(m)
+  local list = make_custom(m)
+  local loot = {}
+  for idx = #list, 1, -1 do
+    local ph = list[idx]
+    for i = #ph, 1, -1 do if ph[i].k == "orbit" then table.remove(ph, i) end end
+    if #ph == 0 then
+      for _, it in pairs(ph.loot or {}) do loot[#loot + 1] = it end
+      table.remove(list, idx)
+    end
+  end
+  if #list == 0 then list[1] = {{k = "base"}, key = m.type .. "-1"} end
+  if #loot > 0 then
+    local last = list[#list]
+    last.loot = last.loot or {}
+    for _, it in pairs(loot) do table.insert(last.loot, it) end
+  end
+end
+
 -- Länge würfeln und ggf. eigene Phasenliste bauen. Nicht für Kolonien, Außenposten und Städte.
 local function roll_length(site, kind)
   local base = missions.TYPES[kind]
-  if kind == "kolonie" or base.outpost or base.town then return "normal" end
+  if kind == "kolonie" or base.outpost or base.town or base.ground then return "normal" end
   local L = config.MISSION_LENGTH
   local elite = site.job and site.job.elite  -- Wanderer: immer lang
   local total = 0
@@ -344,6 +387,7 @@ end
 -- Name der Mission (Locale aus dem Generator) für Meldungen.
 local function title(site)
   local t = site.mission and missions.TYPES[site.mission.type]
+  if t and t.ground then return {"nomad-hive-mission." .. site.mission.type} end
   if t and t.outpost then return {"nomad-hive.outpost-title", {"nomad-hive.outpost-diff-" .. t.outpost}} end
   if site.mission and site.mission.type == "kolonie" then return {"nomad-hive.mission-colony-title"} end
   local def = site.base_kind and config.SHIPS[site.base_kind]
@@ -384,6 +428,7 @@ end
 
 local function deliver(parent, site, list)
   list = missions.scaled_loot(site, list)
+  if site.ground_op and missions.ground then return missions.ground.deliver(site, list) end
   local planet = missions.sites and missions.sites.planet_of(parent)
   local where = lootfly.deliver(site.surface, site.base_at or {x = 0, y = 0}, location(parent), planet, list,
     ships.is_target_force, {orbit_first = true})
@@ -410,7 +455,7 @@ end
 -- Spielstände, deren Mission vor dieser Version geöffnet wurde).
 function missions.bonus(site)
   local m = site and site.mission
-  if not m then return {} end
+  if not m or site.ground_op then return {} end
   if m.bonus then return m.bonus end
   local b = config.MISSION.bonus
   local out, taken = {}, {}
@@ -510,9 +555,17 @@ local function camp_alive(site, camp)
 end
 
 -- Eigene Leute am Boden des Orts? (Figur, gelandeter T.H.U.D-Hub oder Gebäude in der Nähe der Basis)
-local function present(site)
+-- near (nur Bodeneinsätze): Einheiten/Figuren höchstens so weit von der Mitte
+local function present(site, near)
   local s = site.surface
   if not (s and s.valid) then return false end
+  if near then
+    for _, f in pairs(forces()) do
+      if s.count_entities_filtered{force = f, type = {"character", "unit"}, position = site.base_at, radius = near,
+        limit = 1} > 0 then return true end
+    end
+    return false
+  end
   for _, f in pairs(forces()) do
     if s.count_entities_filtered{force = f, type = {"character", "unit"}, limit = 1} > 0 then return true end
     if prototypes.entity["thud-landed-hub"] and s.count_entities_filtered{force = f, name = "thud-landed-hub", limit = 1} > 0 then
@@ -702,6 +755,7 @@ end
 -- bauen sie also nicht nach). Kasernen, Hangars und Depots bleiben – sie zählen fürs „Basis zerstört“.
 local DEFENDERS = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret"}
 local function thin_defences(site)
+  if site.ground_op then return end  -- Stärke kommt aus config.GROUND_OPS
   if site.foe then return end  -- Fraktions-Lager wachsen schon mit der Stufe (erm.build)
   local sc = missions.scale(site)
   -- Außenposten: leichte/mittlere noch weniger Geschütze (gemütlicher Anfang)
@@ -729,6 +783,7 @@ function missions.start(parent, site, kind)
   site.mission = {type = kind, phase = 1, state = {}, started = game.tick, kill_totals = {}}
   site.mission.length = roll_length(site, kind)
   add_goal(site)
+  if site.no_ships then strip_orbit(site.mission) end
   if kind ~= "kolonie" then missions.bonus(site) end
   -- Zählstände der Gebäude-Ziele beim Öffnen merken (die Drohnen bauen nach, das Ziel bleibt die Anfangszahl).
   for _, phase in ipairs(missions.phases(site.mission)) do
@@ -804,12 +859,15 @@ local function check(parent, site, obj, o, active)
     if alive == 0 or site.destroyed then o.done = true end
   elseif obj.k == "hold" then
     if not active then return false end
-    if present(site) then o.have = (o.have or 0) + 300 end
+    if present(site, obj.near) then o.have = (o.have or 0) + 300 end
     if o.have >= config.ticks(obj.minutes * 3600) then o.done = true end
   elseif obj.k == "base" then
     if site.destroyed then o.done = true end
   elseif obj.k == "seize" then
-    if seize_step(site, o) then o.done = true end
+    if seize_step(site, o, site.ground_op and obj.style or nil) then
+      o.done = true
+      if site.ground_op and missions.ground then missions.ground.on_seized(parent, site, obj, o) end
+    end
   elseif obj.k == "defend" then
     if not active then return false end
     if towns.defend_step(site, o, obj, present(site)) then
@@ -840,6 +898,7 @@ end
 
 local function finish(parent, site)
   local m = site.mission
+  if site.ground_op and missions.ground then return missions.ground.finish(parent, site) end
   m.done = game.tick
   -- Erster Auftrag erfüllt (scripts/civil.lua): erst danach kommen Zivilschiffe mit weiteren Aufträgen
   for _, fj in pairs(storage.nh_first_job or {}) do
@@ -1013,7 +1072,7 @@ function missions.tick(parent, site)
     m.state[idx] = m.state[idx] or {}
     for i, obj in ipairs(phase) do
       m.state[idx][i] = m.state[idx][i] or {}
-      if idx >= m.phase and obj.k ~= "orbit" and obj.k ~= "hold" and obj.k ~= "defend" then check(parent, site, obj, m.state[idx][i], false) end
+      if idx >= m.phase and not (site.ground_op and obj.k == "seize") and obj.k ~= "orbit" and obj.k ~= "hold" and obj.k ~= "defend" then check(parent, site, obj, m.state[idx][i], false) end
     end
   end
   local phase = phases[m.phase]
@@ -1043,7 +1102,7 @@ function missions.status(site)
   local out = {type = m.type, icon = phases.icon, phase = m.phase, count = #phases, done = m.done, started = m.started,
     length = m.length,
     phases = {}, bonus = m.type ~= "kolonie" and missions.bonus(site) or {}, chain = site.chain,
-    aborted = m.aborted, outpost = phases.outpost, events = mevents.status(site)}
+    ground = phases.ground, aborted = m.aborted, outpost = phases.outpost, events = mevents.status(site)}
   for idx, phase in ipairs(phases) do
     local st = m.state[idx] or {}
     local p = {key = missions.phase_key(m, idx), state = (m.done or idx < m.phase) and "done" or (idx == m.phase and "active" or "todo"),
@@ -1100,6 +1159,7 @@ function missions.log() return storage.nh_mission_log or {} end
 missions.ship_kind = ship_kind
 missions.place_vault = place_vault
 missions.seize_step = seize_step
+missions.deliver = deliver
 missions.tell = tell
 missions.SEIZE = SEIZE
 mevents.M = missions

@@ -8,6 +8,7 @@
 -- Was herauskommt, bestimmt der Auftraggeber über Handler: pods.handlers[kind] = {spawn = function(rec, entry, pos),
 -- lost = function(rec, entry)} (lost: Ziel weg, bevor die Einheit ausgestiegen ist → zurück in die Kaserne),
 -- shot = function(rec, pos) (optional: rec.shot = Anteil des Anflugs 0..1, an dem die Kapsel abgeschossen wird – Flak).
+-- gone = function(rec) (optional: Ziel weg/abgeschossen, einmal je Kapsel nach allen lost).
 -- storage.nh_drop_pods = {rec, ...}
 
 local pods = {}
@@ -129,6 +130,8 @@ local function lost_all(rec, from)
     if h and h.lost then h.lost(rec, rec.units[i]) end
   end
   rec.exited = #rec.units
+  -- einmal je Kapsel, auch ohne Einheiten (allein fliegender Spieler, leere Rückhol-Kapsel der Einsatzzentrale)
+  if h and h.gone then h.gone(rec) end
 end
 
 local function step(rec, tick)

@@ -20,7 +20,10 @@ require("prototypes.landing-site")
 require("prototypes.fleet")
 require("prototypes.pod-station")  -- Kapsel-Abwurfstation
 require("prototypes.drop-pod")  -- Bilder der eigenen Landekapsel (scripts/drop-pods.lua)
+require("prototypes.command-center")  -- Einsatzzentrale (scripts/command-center.lua)
 require("prototypes.mass-repair")  -- Sammel-Reparatur auf Schiffen (scripts/mass-repair.lua)
 require("prototypes.salvage-drones")  -- Bergungsdrohnen 1–4 (scripts/wrecks.lua wrecks.drones)
 require("prototypes.town")  -- Häuser der Siedlungen (docs/plan-siedlungen.md)
+require("prototypes.command-ride")  -- Einsatzzentrale: Tipp „Selbst mitfliegen“
+require("prototypes.ground-ops")  -- Tipps-Eintrag der Bodeneinsätze (scripts/ground-ops.lua)
 require("prototypes.fire-dummy")  -- Scheinziel für echtes Feuern im Schiffskampf (scripts/real-fire.lua)

@@ -17,6 +17,16 @@ Date: 2026-12-13
       a logbook. Some are still armed, from the space stage on also with rocket turrets. Can be switched off.
     - Normal crash start (vanilla): the smoking wreck of a Hive scout now lies near the start, with a few turrets and
       ammo.
+    - New building: Command center. Trains troops like the barracks (30 slots, up to 60 with research) and launches them in
+      landing pods anywhere on its own planet and to its operation sites, without a ship. Needs pod fuel. A later research
+      also reaches other planets. You can fly along yourself.
+    - Sieges: all command centers of a planet can launch together, and dragging an area spreads the pods over it. With
+      "Reinforcements" on, every full pod launches by itself to the last landing spot.
+    - New ground operations for the command center: Hive camps, crash sites, besieged villages and prisoners.
+    - Landed troops without orders now attack Hive targets and biter nests near them and push on from there. If nothing is
+      near, they guard the landing spot.
+    - Outposts you search for yourself are only on Nauvis at first, then also on planets you have researched. With the
+      normal crash start (vanilla) they come without ships until you have your first ship.
   Bugfixes:
     - Fixed the in-game tips claiming that there are no raids before your first ship takes off.
     - Fixed the missing map markers for finds at mission sites.

@@ -83,7 +83,7 @@ end
 function events.roll(parent, site)
   local m = site.mission
   local t = m and events.M.phases(m)
-  if not t or t.outpost or m.type == "kolonie" or m.events then return end
+  if not t or t.outpost or t.ground or m.type == "kolonie" or m.events then return end
   local cfg = config.MISSION_EVENTS
   m.events = {}
   if not config.opt("mission-events") then return end
