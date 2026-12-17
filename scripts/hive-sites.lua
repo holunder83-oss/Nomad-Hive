@@ -219,6 +219,7 @@ local function build_base(parent, site)
     local range = config.BASE_DISTANCE[role]
     local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
     at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
+    if def.town == "civil" then at = towns.dry_spot(surface, at, range) end
   end
   if def.town then
     -- Siedlung (scripts/towns.lua): Hive-besetzt ("hive") oder von einer Rasse ("race")
@@ -363,6 +364,8 @@ local DEFENDER_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artil
 local function check_destroyed(parent, site)
   if site.destroyed or not site.base_built then return end
   if site.ground_op then return end  -- Bodeneinsatz: endet mit seinen Phasen (scripts/ground-ops.lua)
+  -- Belagerte Stadt: gefallene Belagerungslager sind nicht die Basis, erst die Mission beenden
+  if site.town_owner == "civil" and site.mission and not site.mission.done then return end
   local surface = site.surface
   if not (surface and surface.valid) then return end
   local left

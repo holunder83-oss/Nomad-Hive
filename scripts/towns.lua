@@ -219,12 +219,41 @@ function towns.defend_step(site, o, obj, here)
   if not here then return false end
   o.have = (o.have or 0) + 300
   o.wave_in = (o.wave_in or 10) - 5
+  if o.have % 600 == 0 then towns.push(site) end
   if o.wave_in <= 0 then
     o.wave_in = D.every
     o.waves = (o.waves or 0) + 1
     towns.wave(site, o.waves)
   end
   return o.have >= o.need
+end
+
+-- Platz für eine Siedlung, die angegriffen wird: rundum Land, sonst kommen die Wellen nicht hin (Insel). Bis zu 10
+-- Stellen in `range` um die Kartenmitte, je 17 Proben bis 130 Felder weit; die trockenste gewinnt.
+function towns.dry_spot(surface, at, range)
+  local best, share
+  for try = 1, 10 do
+    local p = at
+    if try > 1 then
+      local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
+      p = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
+    end
+    local probes = {p}
+    for i = 0, 7 do
+      local a = i * math.pi / 4
+      for _, d in pairs{60, 130} do probes[#probes + 1] = {x = p.x + math.cos(a) * d, y = p.y + math.sin(a) * d} end
+    end
+    for _, q in pairs(probes) do surface.request_to_generate_chunks(q, 0) end
+    surface.force_generate_chunk_requests()
+    local dry = 0
+    for _, q in pairs(probes) do
+      local t = surface.get_tile(q.x, q.y)
+      if t.valid and not t.collides_with("water_tile") then dry = dry + 1 end
+    end
+    if not share or dry > share then best, share = p, dry end
+    if dry >= #probes - 1 then break end
+  end
+  return best
 end
 
 -- Eine Welle auf die Stadt: Hive-Bodentruppen (troops.pick) aus mehreren Richtungen, Ziel der Marktplatz.
@@ -243,21 +272,50 @@ function towns.wave(site, n)
     local p = from[math.random(math.max(1, #from))]
     if not p or math.random() < 0.4 then
       local a = math.random() * 2 * math.pi
-      p = {x = at.x + math.cos(a) * (R + 25), y = at.y + math.sin(a) * (R + 25)}
+      for k = 0, 11 do  -- nicht im Wasser sammeln
+        local b = a + k * math.pi / 6
+        p = {x = at.x + math.cos(b) * (R + 25), y = at.y + math.sin(b) * (R + 25)}
+        local t = s.get_tile(p.x, p.y)
+        if t.valid and not t.collides_with("water_tile") then break end
+      end
     end
     local units = {}
     for i = 1, math.ceil(count / dirs) do
       local u = troops.spawn(s, p, tier, (i % 3 == 0) and "drone" or "soldier", 16)
       if u then units[#units + 1] = u spawned = spawned + 1 end
     end
-    if #units > 0 then
-      local g = s.create_unit_group{position = units[1].position, force = config.FORCE}
-      for _, u in pairs(units) do pcall(g.add_member, u) end
-      g.set_command{type = defines.command.attack_area, destination = at, radius = R * 0.8,
-        distraction = defines.distraction.by_anything}
+    for _, u in pairs(units) do  -- einzeln: Gruppen blieben an der Sammelstelle stehen (2026-12-17)
+      erm.order(u, {position = {x = at.x + math.random(-20, 20), y = at.y + math.random(-20, 20)}})
     end
   end
   return spawned
+end
+
+-- Wer nichts mehr zu tun hat (kein Weg gefunden, Ziel gefallen), greift das nächste stehende Gebäude an.
+function towns.push(site)
+  local s, at = site.surface, site.base_at
+  if not (s and s.valid and at) then return end
+  local owner = config.CIVIL_FORCE
+  local targets = {}
+  for _, e in pairs(s.find_entities_filtered{force = owner, position = at, radius = site.no_land or 60,
+    type = {"simple-entity-with-force", "ammo-turret"}}) do
+    if e.destructible then targets[#targets + 1] = e.position end
+  end
+  if #targets == 0 then return end
+  local busy = {[defines.command.attack] = true, [defines.command.attack_area] = true, [defines.command.go_to_location] = true}
+  for _, u in pairs(s.find_entities_filtered{type = "unit", force = config.FORCE,
+    position = at, radius = (site.no_land or 60) + 250}) do
+    local c = u.commandable
+    local cmd = c and c.command
+    if c and not c.parent_group and not (cmd and busy[cmd.type]) then
+      local best, bd
+      for _, p in pairs(targets) do
+        local d = (p.x - u.position.x) ^ 2 + (p.y - u.position.y) ^ 2
+        if not bd or d < bd then best, bd = p, d end
+      end
+      erm.order(u, {position = best})
+    end
+  end
 end
 
 -- Mission geschafft: übrige Häuser der Besatzer werden zivil (gleiche Stelle, gleicher Anteil Leben), Markt zivil.
