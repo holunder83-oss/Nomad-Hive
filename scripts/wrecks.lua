@@ -22,6 +22,8 @@ local GREEN = {r = 0.35, g = 1, b = 0.45}
 local OFF_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artillery-turret", "turret", "unit-spawner",
   "inserter"}  -- Greifarme aus: sonst verteilen sie die Beute der Kisten
 
+local raceplans = require("scripts.race-plans")
+
 local function all()
   storage.nh_wrecks = storage.nh_wrecks or {}
   return storage.nh_wrecks
@@ -82,6 +84,7 @@ function wrecks.start(platform, force, intact)
   -- Auftrag eines Bergungsschiffs (missions add_goal): sicher, solange es über der Mindest-Grenze steht
   local sure = (ships.get(platform) or {}).wreck_sure and (intact or 1) > c.min_standing
   if math.random() >= config.wreck_chance(intact) and not storage.nh_wreck_always and not sure then return false end
+  local def = config.SHIPS[(ships.get(platform) or {}).kind or ""]
   ships.data()[platform.index] = nil
   local surface = platform.surface
   local hub = platform.hub
@@ -113,7 +116,7 @@ function wrecks.start(platform, force, intact)
   end
   local name = platform.name
   pcall(function() platform.name = name .. " (Wrack)" end)
-  local w = {platform = platform, force = force.name, location = location_of(platform), title = name,
+  local w = {platform = platform, force = force.name, race = def and def.faction or nil, location = location_of(platform), title = name,
     ends_at = game.tick + config.ticks(c.seconds * 60), queue = {}, active = {}, marks = {},
     -- Bergungsdrohnen kommen von der Seite des eigenen Schiffs (Beschuss kommt von FIGHT_SIDE = Norden)
     origin_y = (top or 0) - 8}
@@ -217,6 +220,9 @@ function wrecks.tick()
         w.got = (w.got or 0) + 1
         -- erstes geborgenes Gebäude: Logbuch → vielleicht eine Spur (scripts/intel.lua über control.lua)
         if w.got == 1 and wrecks.on_first_salvage then wrecks.on_first_salvage(game.forces[w.force]) end
+        -- selten ein Bauplan für Fraktions-Truppen (scripts/race-plans.lua)
+        local plan = w.got == 1 and raceplans.wreck(w.race)
+        if plan then items[#items + 1] = {name = plan, count = 1} end
         if #items > 0 then
           local hub = own_hub(w)
           if hub then lootfly.send(hub, items, nil, config.FIGHT_SIDE or "north")

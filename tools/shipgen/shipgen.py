@@ -376,6 +376,8 @@ ROLE_DPS = {"jaeger": 1.25, "belagerer": 0.9, "traeger": 0.65, "festung": 0.85, 
 UTILITY_TURRETS = {"nh-breaker-mortar"}
 # Höchstens so viel Geschützfläche wie früher × AREA_SLACK (schwache Familien füllen sonst den ganzen Rumpf).
 AREA_SLACK = 1.5
+# Schlachtschiff/Dreadnought erreichten ihr DPS-Budget mit 1,5 nicht (User 2026-12-17)
+CLASS_AREA_SLACK = {"battleship": 2.0, "dreadnought": 2.0}
 
 
 def dps_target(cls, role, rng):
@@ -385,11 +387,11 @@ def dps_target(cls, role, rng):
     return CLASS_DPS[cls] * ROLE_DPS[role] * rng.uniform(0.85, 1.15) / CLASSES[cls]["fire"]
 
 
-def archetype_loadout(w, t, rng, arche, role, dps=None):
+def archetype_loadout(w, t, rng, arche, role, dps=None, slack=AREA_SLACK):
     """Ersetzt die Geschuetze aus loadout() durch die Familie des Charakters. Mit `dps`: Budget nach Feuerkraft
     (TURRET_DPS), Fläche höchstens AREA_SLACK × bisher; ohne: Feuerkraft × ARMAMENT nach Fläche (Basen, Stationen)."""
     if dps is not None:
-        return _dps_loadout(w, t, rng, arche, role, dps)
+        return _dps_loadout(w, t, rng, arche, role, dps, slack)
     B = sum(cost(n) * c for n, c in w.items() if n in TURRETS) * ARMAMENT
     out = {k: v for k, v in w.items() if k not in TURRETS}
     if arche == "gemischt":
@@ -418,9 +420,9 @@ def archetype_loadout(w, t, rng, arche, role, dps=None):
     return out
 
 
-def _dps_loadout(w, t, rng, arche, role, D):
+def _dps_loadout(w, t, rng, arche, role, D, slack=AREA_SLACK):
     """Wie archetype_loadout, aber Leitwaffe/Nahabwehr/Nebenwaffe teilen sich ein DPS-Budget D."""
-    area_cap = sum(cost(n) * c for n, c in w.items() if n in TURRETS and n not in UTILITY_TURRETS) * ARMAMENT * AREA_SLACK
+    area_cap = sum(cost(n) * c for n, c in w.items() if n in TURRETS and n not in UTILITY_TURRETS) * ARMAMENT * slack
     out = {k: v for k, v in w.items() if k not in TURRETS}
     for n in UTILITY_TURRETS:
         if w.get(n):
@@ -847,6 +849,25 @@ def place_turrets(ship, rng, name, n, role, front_bias=None, max_md=3):
             centers.append((cu, cv))
             centers.append((-cu, cv))
     return placed
+
+
+def top_up(ship, rng, theme, role, t, want, goal):
+    """Große Schiffe erreichen ihr DPS-Budget nicht, weil am Rumpfrand kein Platz mehr ist (schwache Familien: Raketen,
+    Feuer, Laser; User 2026-12-17). Erst die fehlenden Geschütze weiter innen, dann schwere Kanonen/Scharfschützen dazu."""
+    def dps():
+        return sum(TURRET_DPS.get(e["name"], 25) for e in ship.ents if e["name"] in TURRETS)
+    for name in TURRETS:
+        have = sum(1 for e in ship.ents if e["name"] == name)
+        miss = want.get(name, 0) - have
+        if miss > 1 and name not in UTILITY_TURRETS and dps() < goal:
+            place_turrets(ship, rng, name, miss, role, max_md=8)
+    heavy = family("kanonen", t) + [n for n in family("scharf", t) if n.startswith("bob-sniper")]
+    rng.shuffle(heavy)
+    for name in heavy[:3]:
+        miss = goal - dps()
+        if miss < TURRET_DPS[name]:
+            continue
+        place_turrets(ship, rng, name, round(miss / TURRET_DPS[name]), role, max_md=8)
 
 
 def place_interior(ship, rng, name, n_pairs, target, min_d=3, max_tries=None):
@@ -1768,9 +1789,13 @@ def generate(cls, shape, role, seed, theme="vanilla"):
             if not cover_shields(ship, rng, first=first):
                 FAILS[sys._getframe().f_lineno] = FAILS.get(sys._getframe().f_lineno, 0) + 1
                 continue
-        want = archetype_loadout(loadout(cls, role, rng), t, rng, theme, role, dps_target(cls, role, rng))
+        goal = dps_target(cls, role, rng)
+        want = archetype_loadout(loadout(cls, role, rng), t, rng, theme, role, goal,
+                                 CLASS_AREA_SLACK.get(cls, AREA_SLACK))
         for name in TURRETS:
             place_turrets(ship, rng, name, want.get(name, 0), role)
+        if cls in CLASS_AREA_SLACK:
+            top_up(ship, rng, theme, role, t, want, goal)
         # Munitionsversorgung: Greifarm je Geschütz, Band von der Munitionsstraße (ab Fregatte, wenn Platz) oder vom Hub
         pickups = turret_feeds(ship)
         if pickups:
@@ -2025,15 +2050,36 @@ def write_locale(designs):
             f.write("\n".join(lines) + "\n")
 
 
+def replace_classes(classes, designs):
+    """Nur die Entwürfe dieser Klassen in ship-designs.lua und Locale austauschen, alles andere bleibt."""
+    import mothergen
+    drop = tuple(k + "-" for k in classes)
+    p = os.path.join(MOD, "scripts", "ship-designs.lua")
+    text = mothergen.replace_entries(open(p, encoding="utf-8").read(), lambda k: k.startswith(drop),
+                                     mothergen.lua_entries(designs))
+    with open(p, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    for lang, field in (("de", "title"), ("en", "_title_en")):
+        p = os.path.join(MOD, "locale", lang, "ship-designs.cfg")
+        lines = [ln for ln in open(p, encoding="utf-8").read().split("\n") if not ln.startswith(drop)]
+        i = lines.index("[nomad-hive-ship]") + 1
+        lines[i:i] = [f"{k}={v[field]}" for k, v in designs.items()]
+        with open(p, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--only", default="", help="nur diese Klassen (battleship,dreadnought) neu bauen und eintragen")
     args = ap.parse_args()
+    only = [k for k in args.only.split(",") if k]
+    assert all(CLASSES[k]["tier"] > 5 for k in only), "--only geht nur mit Klassen mit eigener Zufallsquelle"
     master = random.Random(args.seed)
     designs, report = {}, []
     import basegen
     for cls, c in CLASSES.items():
-        if cls not in ROLES_BY_CLASS:
+        if cls not in ROLES_BY_CLASS or (only and cls not in only):
             continue
         roles = ROLES_BY_CLASS[cls]
         shapes = list(SHAPES)
@@ -2070,6 +2116,10 @@ def main():
             entry["_stats"] = ship_stats(ship)
             entry["_size"] = [u1 - u0 + 1, v1 - v0 + 1]
             entry["_blueprint"] = blueprint_string(key, ship)
+    if only:
+        replace_classes(only, designs)
+        print("\n".join(report))
+        return
     # Wachstationen der Missionen: je Mission (Art x Planet) eine eigene, passend zur Art
     shapes = list(SHAPES)
     for i, m in enumerate(basegen.mission_plan()):

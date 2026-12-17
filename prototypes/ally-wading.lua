@@ -61,11 +61,11 @@ data:extend(protos)
 local tank = data.raw.car and data.raw.car.tank
 local base = tank and (tank.icons and table.deepcopy(tank.icons) or {{icon = tank.icon, icon_size = tank.icon_size or 64}})
   or {{icon = "__base__/graphics/icons/tank.png", icon_size = 64}}
-for _, i in pairs(base) do i.scale = (i.scale or 0.5) * 2 * (64 / (i.icon_size or 64)) end
+for _, i in pairs(base) do i.scale = (i.scale or 32 / (i.icon_size or 64)) * 4 end
 local function icon(lvl)
   local out = table.deepcopy(base)
   out[#out + 1] = {icon = lvl == 1 and "__base__/graphics/icons/fluid/water.png"
-    or "__space-age__/graphics/icons/fluid/lava.png", icon_size = 64, scale = 0.8, shift = {-40, 40}}
+    or "__space-age__/graphics/icons/fluid/lava.png", icon_size = 64, scale = 0.8, shift = {-36, 36}}
   return T.with(out, "movement-speed")
 end
 

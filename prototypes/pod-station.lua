@@ -71,7 +71,8 @@ data:extend{
   {
     type = "technology",
     name = NAME,
-    icons = T.item(icon, DARK),
+    icons = {{icon = icon, icon_size = 64, scale = 2, tint = DARK},
+      {icon = "__base__/graphics/icons/cargo-pod.png", icon_size = 64, scale = 1, shift = {-30, 30}}},
     effects = {{type = "unlock-recipe", recipe = NAME}},
     prerequisites = {"nh-ally-barracks", "space-platform"},
     unit = {count = 300, ingredients = {{"automation-science-pack", 1}, {"logistic-science-pack", 1},

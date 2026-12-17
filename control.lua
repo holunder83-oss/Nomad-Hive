@@ -36,6 +36,8 @@ local hivelabs = require("scripts.hive-labs")
 local skills = require("scripts.hive-skills")
 local wrecks = require("scripts.wrecks")
 local salvage = require("scripts.salvage")
+local raceplans = require("scripts.race-plans")
+local terranbase = require("scripts.terran-base")
 local loottab = require("scripts.loot-tab")
 local lanes = require("scripts.lanes")
 local lanewin = require("scripts.lane-window")
@@ -133,6 +135,7 @@ script.on_event(defines.events.on_force_created, function(event)
   shields_start(event.force)
   start_techs(event.force)
   civil.on_force_created(event.force)
+  terranbase.on_force_created(event.force)
   wanderer.on_force_created(event.force)
 end)
 script.on_event(defines.events.on_forces_merged, function(event)
@@ -166,6 +169,7 @@ script.on_configuration_changed(function()
   for _, f in pairs(game.forces) do shields_start(f) start_techs(f) end
   ermshortcuts.apply_all()
   cbonus.reset()
+  raceplans.restore()
 end)
 
 -- Messung (remote profile): Skriptzeit je Teil, ins Log (factorio-current.log). Nur Diagnose, nicht deterministisch.
@@ -263,6 +267,7 @@ script.on_event(defines.events.on_entity_damaged, function(event)
   counter.on_damaged(event)
   massrepair.on_damaged(event)
   air_weapons.on_damaged(event)
+  terranbase.on_damaged(event)
   if not storage.nh_prof then return combat.on_damaged(event) end
   local p = helpers.create_profiler()
   combat.on_damaged(event)
@@ -918,6 +923,8 @@ remote.add_interface("nomad-hive", {
     local f = game.forces.player
     if kind == "salvage" then return lootfly.normalize({{"nh-ship-salvage", 6}}, f) end
     if kind == "zerg" then return test_erm.roll_buildings(f, 6) end
+    if kind == "plan" then return lootfly.deliver(game.surfaces.nauvis, {x = 0, y = 0}, nil, nil,
+      {{"nh-race-plan-zerg", 1}, {"nh-race-plan-toss", 1}, {"nh-race-plan-redarmy", 1}}, function(x) return x == f end, {force = f}) end
     return invasions.early_loot(f, nil)
   end,
   -- Balance-Arena: arena(a, b, n, stufe), arena_all(n, stufe), arena_ffa(n, stufe), arena_stop(), arena_status()

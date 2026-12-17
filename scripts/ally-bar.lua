@@ -62,11 +62,11 @@ local function type_name(t)
 end
 
 -- Reihen: je Gruppe (Soldaten/Drohnen zusammen, Fahrzeuge, Flugzeuge, Droiden) höchstens PER_ROW Knöpfe je Reihe.
-local ROW_OF = {soldier = 1, drone = 1, vehicle = 2, air = 3, droid = 4}
+local ROW_OF = {soldier = 1, drone = 1, vehicle = 2, air = 3, droid = 4, race = 5}
 local function rows_of(groups)
   local rows, cur, cur_row = {}, nil, nil
   for _, g in ipairs(groups) do
-    local r = ROW_OF[g.kind] or 5
+    local r = ROW_OF[g.kind] or 6
     if r ~= cur_row or #cur >= PER_ROW then
       cur = {}
       rows[#rows + 1] = cur

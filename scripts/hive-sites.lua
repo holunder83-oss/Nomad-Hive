@@ -15,9 +15,11 @@ local travel = require("scripts.hive-travel")
 local missions = require("scripts.missions")
 local mevents = require("scripts.mission-events")
 local towns = require("scripts.towns")
+local terran = require("scripts.terran-base")
 local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local allies = require("scripts.allies")
+terran.join_troops = allies.join
 local skills = require("scripts.hive-skills")
 local labs = require("scripts.hive-labs")
 local erm = require("scripts.erm-missions")
@@ -221,7 +223,11 @@ local function build_base(parent, site)
     at = {x = math.floor(math.cos(a) * d), y = math.floor(math.sin(a) * d)}
     if def.town == "civil" then at = towns.dry_spot(surface, at, range) end
   end
-  if def.town then
+  if def.town == "terran" and terran.build(surface, site, at, sites.lay_base) then  -- Terraner-Basis verteidigen
+    site.base_kind = kind
+    return
+  end
+  if def.town and def.town ~= "terran" then
     -- Siedlung (scripts/towns.lua): Hive-besetzt ("hive") oder von einer Rasse ("race")
     local owner = def.town == "race" and site.foe_race or def.town
     if towns.build(surface, site, at, sites.lay_base, owner) then
@@ -331,6 +337,19 @@ end
 -- Früher: erster Sieg deckt den Nauvis-Hive auf. Jetzt gibt es dort nur noch Kolonien (Radar/Satellit).
 function sites.on_won(force) end
 
+-- Halbe Größe eines Schiffs (weiteste Platte vom Hub), je Ort eine Minute gemerkt
+local function ship_reach(site, p)
+  site.reach = site.reach or {}
+  local c = site.reach[p.index]
+  if c and c.at > game.tick - 3600 then return c.r end
+  local h, r = p.hub and p.hub.valid and p.hub.position or {x = 0, y = 0}, 10
+  for _, t in pairs(p.surface.find_tiles_filtered{name = "space-platform-foundation"}) do
+    r = math.max(r, math.abs(t.position.x - h.x), math.abs(t.position.y - h.y))
+  end
+  site.reach[p.index] = {r = r, at = game.tick}
+  return r
+end
+
 -- Weiche Landungen: Landeplatz in der Sperrzone auf ihren Rand schieben (Notlandungen dürfen überall hin,
 -- sie kosten ja die Triebwerke).
 local function guard_landing(parent, site)
@@ -345,12 +364,14 @@ local function guard_landing(parent, site)
         if ok and pos then
           local dx, dy = pos.x - at.x, pos.y - at.y
           local d = math.sqrt(dx * dx + dy * dy)
-          if d < radius then
+          local limit = radius
+          if site.land_near and d < radius then limit = math.min(radius, site.land_near + ship_reach(site, p)) end
+          if d < limit then
             if d < 1 then dx, dy, d = 1, 0, 1 end
-            local scale = (radius + 4) / d
+            local scale = (limit + 4) / d
             local new = {x = at.x + dx * scale, y = at.y + dy * scale}
             local set_ok = pcall(remote.call, "thud", "set_landing_site", p, new)
-            if set_ok then config.tell(force, {"nomad-hive.hive-no-land", p.name, config.loc_name(location)}) end
+            if set_ok then config.tell(force, {site.land_near and "nomad-hive.terran-no-land" or "nomad-hive.hive-no-land", p.name, config.loc_name(location)}) end
           end
         end
       end
@@ -364,8 +385,8 @@ local DEFENDER_TYPES = {"ammo-turret", "electric-turret", "fluid-turret", "artil
 local function check_destroyed(parent, site)
   if site.destroyed or not site.base_built then return end
   if site.ground_op then return end  -- Bodeneinsatz: endet mit seinen Phasen (scripts/ground-ops.lua)
-  -- Belagerte Stadt: gefallene Belagerungslager sind nicht die Basis, erst die Mission beenden
-  if site.town_owner == "civil" and site.mission and not site.mission.done then return end
+  -- Verteidigung (Stadt, Terraner-Basis): gefallene Belagerungslager sind nicht die Basis, erst die Mission beenden
+  if (site.town_owner == "civil" or site.town_owner == "terran") and site.mission and not site.mission.done then return end
   local surface = site.surface
   if not (surface and surface.valid) then return end
   local left
@@ -1327,10 +1348,12 @@ function sites.open_at(m, tier, chain, kind)
     if want and erm.is_kind(want) then kind = want elseif not want then kind = sites.home_race(m) or factions.roll() end
     -- Siedlungen (scripts/towns.lua): manche Missionen sind besetzte Städte
     if not want and kind and config.SHIPS[kind .. "-stadt"] and math.random() < config.TOWN.faction_chance then
-      kind = kind .. "-stadt"
+      local t = math.random() < config.TOWN.terran_share and terran.kind(config.SHIPS[kind].foe)
+      kind = t or kind .. "-stadt"
     elseif not want and not kind and math.random() < config.TOWN.chance then
       town_want = true
       storage.nh_mission_want = math.random() < config.TOWN.defend.share and "schutz" or "stadt"
+      if terran.ACTIVE and math.random() < config.TOWN.terran_share then storage.nh_mission_want = "terraner" end
     end
   end
   local site = found(m, nil, "mission", tier, kind and erm.is_kind(kind) and kind or nil)
@@ -1383,7 +1406,7 @@ function sites.chart_landing(force, m)
   local at = site.base_at
   local d = math.sqrt(at.x * at.x + at.y * at.y)
   local ux, uy = d > 1 and -at.x / d or 1, d > 1 and -at.y / d or 0
-  local r = (site.no_land or 60) + LANDING_PATCH / 2 + 8
+  local r = (site.land_near or site.no_land or 60) + LANDING_PATCH / 2 + 8
   local c = {x = at.x + ux * r, y = at.y + uy * r}
   local h = LANDING_PATCH / 2
   force.chart(surface, {{c.x - h, c.y - h}, {c.x + h, c.y + h}})
@@ -1488,6 +1511,7 @@ end
 -- Befehl /nh-mission: sofort ein Hive-Signal öffnen (auch vor dem Erwachen der Mütter). Gibt den Ort zurück.
 -- `kind` (optional): Missions-Art (werft, labor, …).
 sites.open_mission = function(kind, tier, planet, legs)
+  if kind == "terran" then kind = terran.random_kind() end  -- zufälliger Angreifer
   local st = colony_state()
   local before = {}
   for _, m in pairs(config.SLOTS) do before[m] = data()[m] and data()[m].founded and not data()[m].destroyed end
@@ -1669,7 +1693,7 @@ function sites.status(parent)
       and site.base_kind or nil,
     vehicles = site.vehicles,
     progress = missions.status(site),
-    no_land = site.no_land,
+    no_land = site.land_near or site.no_land,
     destroyed = site.destroyed or false,
     growth = growth.status(site),
     no_ships = site.no_ships,

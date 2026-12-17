@@ -61,8 +61,12 @@ function tab.resolve(force, items)
   return out
 end
 
+-- Baupläne der Fraktions-Truppen werden beim Ankommen gelernt statt eingelagert (setzt scripts/race-plans.lua).
+tab.receive = function() return false end
+
 function tab.add(force, name, count, quality)
   if not (force and force.valid) or count <= 0 or not prototypes.item[name] then return end
+  if tab.receive(force, name, count) then return end
   if tab.expanders[name] then
     for _, x in pairs(tab.resolve(force, {{name = name, count = count}})) do
       if not tab.expanders[x.name] then tab.add(force, x.name, x.count, x.quality) end

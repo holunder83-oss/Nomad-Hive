@@ -25,6 +25,7 @@ local fleet = require("scripts.fleet")
 local menace = require("scripts.menace")
 local mevents = require("scripts.mission-events")
 local towns = require("scripts.towns")
+local terran = require("scripts.terran-base")
 local reputation = require("scripts.reputation")
 
 local missions = {}
@@ -214,6 +215,7 @@ missions.TYPES["boden-gefangene"] = {icon = "item/nh-ally-soldier", ground = tru
 }
 -- Fraktions-Missionen (ERM, scripts/erm-missions.lua), nur wenn die Rasse aktiv ist.
 for k, v in pairs(erm.TYPES) do missions.TYPES[k] = v end
+for k, v in pairs(terran.TYPES) do missions.TYPES[k] = v end
 
 -- Phasen einer laufenden Mission: eigene Liste (Missions-Länge kurz/lang, m.custom) oder die der Art.
 function missions.phases(m)
@@ -475,7 +477,9 @@ function missions.bonus(site)
     end
   end
   -- Fraktions-Mission (ERM): spielbare Einheiten/Gebäude der Rasse dazu
-  if site.foe_race then
+  if site.town_owner == "terran" then  -- Terraner-Basis: Beute der Verteidigten
+    for _, it in pairs(terran.loot(site)) do out[#out + 1] = it end
+  elseif site.foe_race then
     for _, it in pairs(erm.extra_loot(site)) do out[#out + 1] = it end
   end
   m.bonus = out
@@ -578,13 +582,25 @@ end
 -- Außenposten bauen: kleine Kolonie-Basen des Geländes im Ring um die Basis.
 local function build_camps(parent, site, n)
   site.mission.camps = site.mission.camps or {}
+  -- Terraner-Basis: Lager weiter weg und schräg zwischen den vier Wegen
+  local terran_far = site.town_owner == "terran" and config.TERRAN_DEFENCE.camp_far
+  local function first_angle()
+    if terran_far then return (math.random(0, 3) + 0.5) * math.pi / 2 end
+    return math.random() * 2 * math.pi
+  end
+  local function ready(at)
+    if not terran_far then return end
+    site.surface.request_to_generate_chunks(at, 2)
+    site.surface.force_generate_chunk_requests()
+  end
   if site.foe then
     -- Fraktions-Mission: kleine Lager der Rasse im Ring um das Hauptlager
-    local a0 = math.random() * 2 * math.pi
+    local a0 = first_angle()
     for i = 1, n do
       local a = a0 + (i - 1) / n * 2 * math.pi
-      local d = (site.no_land or 60) + 50
+      local d = (site.no_land or 60) + 50 + (terran_far or 0)
       local at = {x = math.floor(site.base_at.x + math.cos(a) * d), y = math.floor(site.base_at.y + math.sin(a) * d)}
+      ready(at)
       local r = factions.build_camp(site, at, missions.sites.lay_base) or erm.build_camp(site, at)
       if r then
         table.insert(site.mission.camps, {x = at.x, y = at.y, r = r, kind = site.base_kind})
@@ -608,14 +624,15 @@ local function build_camps(parent, site, n)
   table.sort(pool)
   site.mission.camps = site.mission.camps or {}
   if #pool == 0 then return end
-  local a0 = math.random() * 2 * math.pi
+  local a0 = first_angle()
   for i = 1, n do
     local kind = pool[math.random(#pool)]
     local def = config.SHIPS[kind]
     local ext = ships.extent(def)
-    local d = (site.no_land or 60) + 60 + ext
+    local d = (site.no_land or 60) + 60 + ext + (terran_far or 0)
     local a = a0 + (i - 1) / n * 2 * math.pi
     local at = {x = math.floor(site.base_at.x + math.cos(a) * d), y = math.floor(site.base_at.y + math.sin(a) * d)}
+    ready(at)
     local ok, err = pcall(missions.sites.lay_base, site.surface, def, at)
     if ok then
       local c = site.surface.find_non_colliding_position("nh-barracks", at, ext + 8, 1)
@@ -795,7 +812,8 @@ function missions.start(parent, site, kind)
   for _, phase in ipairs(missions.phases(site.mission)) do
     for _, obj in ipairs(phase) do if obj.k == "camps" then n = n + obj.n end end
   end
-  if n > 0 and site.surface and site.surface.valid then build_camps(parent, site, n) end
+  -- Terraner-Basis: Lager erst nach der Verteidigung (evaluate „camps“), sonst mischten sich ihre Wachen in die Wellen ein
+  if n > 0 and site.surface and site.surface.valid and site.town_owner ~= "terran" then build_camps(parent, site, n) end
   -- Tresore gleich beim Öffnen (Ziel zählt schon vor seiner Phase).
   for idx, phase in ipairs(missions.phases(site.mission)) do
     for i, obj in ipairs(phase) do
@@ -852,6 +870,10 @@ local function check(parent, site, obj, o, active)
     o.left = count_in_base(site, obj.names)
     if o.left == 0 or site.destroyed then o.done = true end
   elseif obj.k == "camps" then
+    if site.town_owner == "terran" and not m.camps then
+      if not active then return false end
+      build_camps(parent, site, obj.n)
+    end
     local alive = 0
     for _, c in pairs(m.camps or {}) do if camp_alive(site, c) then alive = alive + 1 end end
     o.alive = alive
@@ -874,7 +896,7 @@ local function check(parent, site, obj, o, active)
       o.done = true
       if o.failed then
         m.town_fell = true
-        tell({"nomad-hive.town-fell", title(site)}, "utility/game_lost")
+        tell({site.town_owner == "terran" and "nomad-hive.terran-fell" or "nomad-hive.town-fell", title(site)}, "utility/game_lost")
       else
         m.town_share = o.houses / o.houses0
       end
@@ -921,22 +943,23 @@ local function finish(parent, site)
     end
   end
   mevents.close(site, more)  -- offene Zwischenfälle abschließen (Fluchtschiff entkommt, Blitz nur am Ende)
-  if site.town_owner and site.town_owner ~= "civil" then  -- Siedlung befreit: Häuser zivil, Markt, Ruf
+  if site.town_owner and site.town_owner ~= "civil" and site.town_owner ~= "terran" then  -- Siedlung befreit: Häuser zivil, Markt, Ruf
     local n = towns.liberate(site)
     tell({"nomad-hive.town-liberated", title(site), n}, "utility/research_completed")
     for _, f in pairs(game.forces) do
       if ships.is_target_force(f) and f.is_space_location_unlocked(location(parent)) then reputation.add(f, config.TOWN.rep) end
     end
   end
+  if site.town_owner == "terran" and not m.town_fell then terran.thank(site) end  -- Überlebende laufen über
   -- Stadt verteidigt: Ruf nach Anteil stehender Häuser, gefallen → Ruf weg, keine Belohnung
   if m.town_fell or m.town_share then
     for _, f in pairs(game.forces) do
-      if ships.is_target_force(f) and f.is_space_location_unlocked(location(parent)) then
+      if site.town_owner ~= "terran" and ships.is_target_force(f) and f.is_space_location_unlocked(location(parent)) then
         reputation.add(f, m.town_fell and config.TOWN.defend.fail_rep or math.floor(config.TOWN.rep * 1.5 * m.town_share + 0.5))
       end
     end
     if m.town_share then
-      tell({"nomad-hive.town-saved", title(site), math.floor(m.town_share * 100 + 0.5)}, "utility/research_completed")
+      tell({site.town_owner == "terran" and "nomad-hive.terran-saved" or "nomad-hive.town-saved", title(site), math.floor(m.town_share * 100 + 0.5)}, "utility/research_completed")
     end
   end
   if not more and m.type ~= "kolonie" and not m.town_fell then
@@ -960,7 +983,12 @@ local function finish(parent, site)
         if it.count then it.count = n else it[2] = n end
       end
     end
-    for _, it in pairs(missions.bonus(site)) do list[#list + 1] = it end
+    for _, it in pairs(missions.bonus(site)) do
+      if site.town_owner == "terran" and m.town_share then  -- Dank der Terraner nach stehenden Gebäuden
+        it = {name = it.name, count = math.max(1, math.floor(it.count * m.town_share + 0.5)), quality = it.quality}
+      end
+      list[#list + 1] = it
+    end
     local op = missions.TYPES[m.type].outpost
     if op then
       -- Zähler zerstörter Außenposten (User, 2026-12-03), je Schwierigkeit
@@ -1081,6 +1109,10 @@ function missions.tick(parent, site)
     if not check(parent, site, obj, m.state[m.phase][i], true) then all = false end
   end
   if not all then return end
+  if m.town_fell and site.town_owner == "terran" then  -- Terraner-Basis gefallen: Mission vorbei, keine Beute
+    finish(parent, site)
+    return
+  end
   deliver(parent, site, phase.loot)
   tell({"nomad-hive.mission-phase-done", title(site), {"nomad-hive-mphase." .. missions.phase_key(m, m.phase)}},
     "utility/new_objective")
@@ -1123,7 +1155,7 @@ function missions.status(site)
         e.countdown = mevents.countdown(o)
         e.launched = o.launched
       elseif obj.k == "camps" then
-        e.total = o.total or #(m.camps or {})
+        e.total = o.total or m.camps and #m.camps or obj.n
         e.alive = o.alive or e.total
       elseif obj.k == "hold" then
         e.have = o.have or 0
@@ -1133,6 +1165,7 @@ function missions.status(site)
         e.need = o.need or config.ticks(obj.minutes * 3600)
         e.houses, e.houses0 = o.houses, o.houses0
         e.idle, e.failed, e.wave_in = o.idle, o.failed, o.wave_in
+        e.from, e.final = o.gates and o.wave_in and o.from or nil, o.final
       elseif obj.k == "seize" then
         e.have = o.have or 0
         e.need = SEIZE.seconds * 60

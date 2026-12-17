@@ -43,6 +43,7 @@ end
 local function fits(t, kind)
   if kind == "fuse" then return phase_with(t, "seize") ~= nil end
   if kind == "escape" or kind == "reinforce" then return #t >= 2 end
+  if kind == "prisoners" and phase_with(t, "defend") then return false end  -- keine Gefangenen bei Verbündeten
   return config.MISSION_EVENTS.weights[kind] ~= nil
 end
 

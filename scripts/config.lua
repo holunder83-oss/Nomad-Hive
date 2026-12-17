@@ -3,6 +3,7 @@ local config = {
   FORCE = "nomad-hive",
   -- Zivilschiffe (scripts/civil.lua, Bauplan Stufe 1): eigene Force mit Waffenruhe zu allen Spielern, Hive feindlich.
   CIVIL_FORCE = "nh-civil",
+  TERRAN_FORCE = "nh-terran",  -- verbündete Terraner-Basen (scripts/terran-base.lua)
   -- Kopfgeldjäger (Bauplan Stufe 2): eigene Force, jagen Forces mit schlechtem Ruf bei Zivilen.
   BOUNTY_FORCE = "nh-bounty",
 
@@ -309,11 +310,12 @@ local config = {
   EMERGENCY = {
     chance = 0.65,
     at = 0.3,
-    weights = {recharge = 3, boarding = 3, escape = 3, ransom = 3, scuttle = 2, reinforce = 2, berserk = 3, surrender = 2},
+    weights = {recharge = 3, boarding = 3, escape = 3, ransom = 3, reinforce = 2, berserk = 3, surrender = 2},
     recharge = {share = 0.75, at = 0.6},                              -- Schilde sofort wieder an, mindestens 75 % geladen
     boarding = {drones = 6, soldiers = 6, per_class = 2, at = 0.6},   -- Soldaten + per_class je Klassenstufe
     escape = {seconds = 40},                                -- weg nach n s (ohne Beute), außer Hub fällt / Triebwerke zerstört
     ransom = {seconds = 30, loot = 1.5},                    -- Angebot Beute × loot für freien Abzug; ablehnen = Letztes Gefecht
+    -- nur noch per Remote emergency("scuttle") (User 2026-12-17: „komisch, dass sich Schiffe selbst zerstören“)
     scuttle = {seconds = 25, hits = 14, damage = 400},      -- nicht rechtzeitig besiegt: Druckwelle, keine Beute, kein Wrack
     reinforce = {seconds = 45, down = 2, at = 0.6},                   -- Notruf: Schiff 2 Klassen kleiner kommt nach n s
     berserk = {seconds = 40, mult = 0.6},                   -- Letztes Gefecht: Nachladen × mult
@@ -615,7 +617,7 @@ local config = {
     -- Basen: eigene Außenposten-Basen des Generators (role "outpost", Feld outpost = Schwierigkeit); fehlen sie,
     -- diese Rollen als Rückfall
     base_role = {leicht = "colony", mittel = "colony", schwer = "mission", boss = "mission"},
-    reward = {leicht = 0.65, mittel = 0.8, schwer = 1.4, boss = 2.5},  -- 2026-12-11 Balance: leicht 0,5, schwer 1,2
+    reward = {leicht = 0.65, mittel = 0.95, schwer = 1.4, boss = 2.5},  -- 2026-12-11 Balance: leicht 0,5, schwer 1,2; 2026-12-17: mittel 0,8
     keep = {leicht = 0.6, mittel = 0.85, schwer = 1, boss = 1}},  -- Anteil Geschütze (× Stufen-Wert)
 
   -- Leichte Bodeneinsätze ohne Schiff (scripts/ground-ops.lua, docs/plan-einsatzzentrale.md Teil C). Paare {Grundwert,
@@ -641,9 +643,22 @@ local config = {
   -- (Hive-Missionen bzw. Fraktions-Missionen), Ruf fürs Befreien.
   -- defend (Stufe 3, „Stadt verteidigen“): share = Anteil der Siedlungs-Missionen; Welle alle every Sekunden aus
   -- 1–dirs Richtungen, Einheiten base + per_tier × Stufe; fail_share = darunter gefallen (keine Belohnung, Ruf fail_rep).
-  TOWN = {chance = 0.2, faction_chance = 0.25, rep = 10,
+  -- terran_share: so viele dieser Siedlungs-Missionen werden mit der Terraner-Mod eine Terraner-Basis (User 2026-12-17).
+  TOWN = {chance = 0.2, faction_chance = 0.25, terran_share = 0.4, rep = 10,
     defend = {share = 0.5, every = 35, dirs = 3, base = 10, per_tier = 3, max = 50, fail_share = 0.4, fail_rep = -15,
       ammo = {"firearm-magazine", "piercing-rounds-magazine"}, rockets = "rocket", ammo_count = 40}},
+  -- Terraner-Basis (scripts/terran-base.lua): Besatzung garrison + garrison_per_tier × Stufe, je Welle bildet jede
+  -- Kaserne train Einheiten nach (höchstens max_units); faction_share = Größe der ERM-Wellen gegen Hive-Wellen,
+  -- last = letzte Welle × last.
+  -- Ohne Hilfe soll die Basis auf jeder Stufe nach etwa 3–4 min fallen (User 2026-12-17: „sonst ist Hilfe sinnlos“):
+  -- Die Wellen wachsen von ramp[1] auf ramp[2] × (base + per_tier × Stufe) × power[Angreifer], ausgebildet wird nur bis
+  -- Welle train_waves (danach auch keine Reparatur mehr), höchstens `alive` Angreifer zugleich, je Welle tier_up Stufen
+  -- stärkere Arten. Tötet keine Spieler-Force Gegner (unter help_share der Wellen), wächst jede Welle nach train_waves
+  -- zusätzlich × alone und bringt eine Stufe stärkere Arten; last = Faktor der letzten Welle. Gemessen headless, je Angreifer und Stufe.
+  TERRAN_DEFENCE = {camp_far = 60, garrison = 8, garrison_per_tier = 2, train = 2, train_waves = 4, max_units = 40, rockets = 30, shells = 20,
+    base = 10, per_tier = 3, ramp = {0.5, 0.95}, ramp_waves = 6, alive = 130, tier_up = {0.45, 0.3, 0.3}, quality = {{4, "uncommon"}, {6, "rare"}, {8, "epic"}}, help_share = 0.15, alone = 2.4, last = 1.6,
+    power = {hive = {1.5, 0.75, 0.4}, zerg = {1.5, 1, 0.25}, toss = {1.5, 0.8, 0.18}, redarmy = {1.5, 0.8, 0.25}},  -- Stufe 0, 4, 8 (dazwischen linear)
+    repair = 0.01},  -- alle 5 s dieser Anteil Leben für beschädigte Gebäude, solange die Kommandozentrale steht
   -- Zwischenfälle in Missionen (scripts/mission-events.lua, User 2026-12-07: „Missionen sollen spannend sein“).
   -- count: {ab Missions-Stufe, Anzahl}; weights/from_tier je Art; Zeiten in Minuten (Zeitraffer gilt).
   -- Missions-Länge (User 2026-12-07: „längere mit doppelter Belohnung und kürzere“): Gewichte, Beute-Faktor am Ende;
@@ -1145,6 +1160,24 @@ local ok_bases, bases = pcall(require, "scripts.base-designs")
 if ok_bases and type(bases) == "table" then
   for name, def in pairs(bases) do config.SHIPS[name] = def end
 end
+
+-- Schiffe in alten Spielständen können Entwürfe tragen, die ein neuer Generator-Lauf umbenannt hat
+-- („battleship-gabel-belagerer-02“): Werte und Beute dann von einem Entwurf derselben Klasse (immer derselbe).
+local class_default
+setmetatable(config.SHIPS, {__index = function(ships, name)
+  local cls = type(name) == "string" and name:match("^(%a+)%-%a+%-%a+%-%d+$")
+  if not cls or not (config.CLASS_INDEX and config.CLASS_INDEX[cls]) then return nil end
+  if not class_default then
+    class_default = {}
+    for key, def in pairs(ships) do
+      local c = def.class
+      if c and not def.faction and key:match("^(%a+)%-") == c and (not class_default[c] or key < class_default[c]) then
+        class_default[c] = key
+      end
+    end
+  end
+  return class_default[cls] and rawget(ships, class_default[cls]) or nil
+end})
 
 -- Generator-Entwürfe speichern ihre Gebäude gepackt (`ents`, Liste von Text-Stücken, spart bei 400 Entwürfen viel
 -- Speicher und Ladezeit): "name,u,v,richtung[,alt[,m]]" je Gebäude, ';' dazwischen. Erst bei Bedarf entpackt

@@ -83,6 +83,10 @@ local function tweak_of(car_name)
   return AIR_TWEAKS[car_name] or AIR_TWEAKS[(car_name:gsub("%-carbon%-fiber$", ""))]
 end
 
+-- Bobs Panzer 2/3 waren schwächer als der normale Panzer, wenn eine Mod dessen Leben erhöht (ERM × 4: 8000 gegen
+-- 2500/5000). Mindestens so viel × Panzer (User 2026-12-17: 9000 bzw. 11000 mit ERM).
+local MIN_TANK = {["bob-tank-2"] = 1.125, ["bob-tank-3"] = 1.375}
+
 local recipes = {}
 local air_recipes = {}  -- Flugzeuge (Flughafen, prototypes/airport.lua)
 -- Forschung des Fahrzeugs selbst je Truppen-Rezept (User, 2026-12-03: „Fahrzeuge erst, wenn sie auch erforscht
@@ -128,6 +132,10 @@ for car_name, car in pairs(data.raw.car) do
     u.healing_per_tick = 0.03
     local tweak = tweak_of(car_name)
     if tweak and tweak.health and u.max_health then u.max_health = math.floor(u.max_health * tweak.health) end
+    local tank = data.raw.car.tank
+    if MIN_TANK[car_name] and tank and tank.max_health then
+      u.max_health = math.max(u.max_health or 0, math.floor(tank.max_health * MIN_TANK[car_name]))
+    end
     -- Kollision höchstens 1 x 1 Feld (User 2026-12-04: „Truppen bleiben am Schiff stecken“): Einheiten drehen ihre
     -- Box nicht mit, ein Panzer (1,8 x 2,6) kam durch keinen Gang zwischen Gebäuden. Das Bild bleibt gleich groß.
     local box = u.collision_box
@@ -230,6 +238,7 @@ for _, d in pairs(DROIDS) do
     local ingredients = src and src.ingredients and #src.ingredients > 0 and table.deepcopy(src.ingredients)
       or {{type = "item", name = item.name, amount = 1}}
     local icons = item.icons and table.deepcopy(item.icons) or {{icon = item.icon, icon_size = item.icon_size or 64}}
+    for _, i in pairs(icons) do i.tint = BLUE end
     droid_protos[#droid_protos + 1] = {type = "item", name = name, localised_name = {"entity-name.nh-ally-vehicle",
       unit.localised_name or {"entity-name." .. d}}, localised_description = {"entity-description.nh-ally-droid"},
       icons = icons, subgroup = "nh-ally-droids", order = d,

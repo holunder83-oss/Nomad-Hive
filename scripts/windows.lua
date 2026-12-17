@@ -252,11 +252,14 @@ local function objective_line(parent, obj, phase_state, st, site_name)
     colored(row, {"", clock(obj.have or 0), " / ", clock(obj.need or 0)})
     if obj.houses0 then
       local share = (obj.houses or 0) / math.max(1, obj.houses0)
-      colored(row, {"nomad-hive.win-town-houses", math.floor(share * 100 + 0.5)}, share < 0.6 and C_BAD or C_OK)
+      colored(row, {obj.label == "terran" and "nomad-hive.win-terran-houses" or "nomad-hive.win-town-houses", math.floor(share * 100 + 0.5)}, share < 0.6 and C_BAD or C_OK)
     end
     if phase_state ~= "active" then colored(row, {"nomad-hive.win-obj-later"}, C_DIM)
     elseif obj.idle then colored(row, {"nomad-hive.win-town-idle"}, C_DIM)
     elseif obj.wave_in then colored(row, {"nomad-hive.win-town-wave", math.max(0, obj.wave_in)}, C_WARN) end
+    if phase_state == "active" and obj.from then  -- Terraner-Basis: angekündigte Richtungen
+      colored(row, {obj.final and "nomad-hive.win-terran-last" or "nomad-hive.win-terran-from", obj.from}, obj.final and C_BAD or C_WARN)
+    end
   elseif obj.k == "base" then
     colored(row, {"nomad-hive.win-buildings", st.base or 0}, C_WARN)
   elseif obj.k == "seize" then

@@ -397,7 +397,7 @@ local SCENES = {
     setup = function(c)
       local L = free_location()
       set_opt("emergency", true)
-      storage.nh_emg_force = "scuttle"
+      storage.nh_emg_force = "berserk"
       c.own = own_ship("class:battleship", L)
       c.foe = hive_ship("class:cruiser", L)
       if not (c.own and c.foe) then return false end

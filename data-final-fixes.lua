@@ -7,6 +7,7 @@ require("prototypes.hive-vehicles")
 require("prototypes.ally-vehicles")
 require("prototypes.ally-wading")  -- Amphibien-Fahrzeuge (Truppen über Wasser/Lava)
 require("prototypes.airport")
+require("prototypes.race-troops")  -- Truppen der Fraktionen (Zerg, Protoss, Terraner)
 require("prototypes.barracks-upgrades")
 require("prototypes.fire-tools")
 require("prototypes.ammo-shots")
@@ -105,8 +106,9 @@ if settings.startup["nh-hive-science"] and not settings.startup["nh-hive-science
 end
 
 -- Fraktionsbeute haltbar (User, 2026-12-05): Protoss-Kristalle (Rabatt beim Händler) und Organe der Roten Armee
--- (Händler kauft sie an) verderben nicht mehr – sonst schlüpften aus Kristallen nach 30 min Feinde im Hub.
-for _, name in pairs{"enemy_erm_toss--crystal", "enemy_erm_redarmy--organ"} do
+-- (Händler kauft sie an) verderben nicht mehr – sonst schlüpften aus Kristallen nach 30 min Feinde im Hub. Larveneier
+-- genauso (User 2026-12-17: Zutat der Zerg-Truppen).
+for _, name in pairs{"enemy_erm_toss--crystal", "enemy_erm_redarmy--organ", "enemy_erm_zerg--larva_egg"} do
   local item = data.raw.item[name]
   if item then
     item.spoil_ticks = nil

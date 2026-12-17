@@ -14,6 +14,7 @@ local lootfly = require("scripts.loot-fly")
 local progress = require("scripts.progress")
 local lootpool = require("scripts.loot-pool")
 local menace = require("scripts.menace")
+local raceplans = require("scripts.race-plans")
 
 local erm = {}
 
@@ -66,7 +67,7 @@ end
 
 local function kind_of(race) return "erm-" .. race end
 -- "erm-zerg" und Städte "erm-zerg-stadt" (scripts/towns.lua): Rasse ohne Endung
-local function race_of(kind) return type(kind) == "string" and (kind:match("^erm%-(.+)%-stadt$") or kind:match("^erm%-(.+)$")) or nil end
+local function race_of(kind) return type(kind) == "string" and (kind:match("^erm%-(.+)%-stadt$") or kind:match("^erm%-(.+)%-terran$") or kind:match("^erm%-(.+)$")) or nil end
 
 function erm.is_kind(kind)
   local r = race_of(kind)
@@ -357,6 +358,11 @@ function erm.extra_loot(site)
     or math.random() < erm.BUILDING_CHANCE.per_level * lvl) then
     out[#out + 1] = {name = b, count = 1, quality = "normal"}
   end
+  -- Bauplan einer Truppe dieser Fraktion (User 2026-12-17)
+  local plan = raceplans.item(site.foe_race)
+  if plan and math.random() < (lvl >= raceplans.HARD_LEVEL and raceplans.HARD_CHANCE or raceplans.MISSION_CHANCE) then
+    out[#out + 1] = {name = plan, count = 1}
+  end
   return out
 end
 
@@ -419,15 +425,27 @@ end
 function erm.raid_loot(race, tier)
   local r = erm.RACES[race]
   if not r or not prototypes.item[r.loot] then return {} end
-  if r.loot == erm.BUILDING then return {{name = r.loot, count = 1 + math.floor((tier or 0) / 4)}} end
-  return {{name = r.loot, count = erm.RAID.item + erm.RAID.item_per_tier * (tier or 0)}}
+  local n = erm.RAID.item + erm.RAID.item_per_tier * (tier or 0)
+  local out = {}
+  if r.loot == erm.BUILDING then
+    out[1] = {name = r.loot, count = 1 + math.floor((tier or 0) / 4)}
+    out[2] = {name = "enemy_erm_zerg--larva_egg", count = n}  -- Zutat der eigenen Zerg-Truppen
+  else
+    out[1] = {name = r.loot, count = n}
+  end
+  local plan = raceplans.item(race)
+  if plan and math.random() < raceplans.RAID_CHANCE then out[#out + 1] = {name = plan, count = 1} end
+  return out
 end
 
 -- Beute, wenn das ganze Lager zerstört ist (statt Hive-Kernen).
 function erm.base_loot(site)
   local r = erm.RACES[site.foe_race or ""]
   if not r then return {} end
-  if r.loot == erm.BUILDING then return {{name = r.loot, count = 1 + math.floor(erm.level(site) / 2)}} end
+  if r.loot == erm.BUILDING then
+    return {{name = r.loot, count = 1 + math.floor(erm.level(site) / 2)},
+      {name = "enemy_erm_zerg--larva_egg", count = 8 + 4 * erm.level(site)}}
+  end
   return {{name = r.loot, count = 8 + 4 * erm.level(site)}}
 end
 
@@ -481,7 +499,7 @@ if active("zerg") then
     {{k = "kill", label = "erm-hatch", names = {Z .. "hatchery", Z .. "lair", Z .. "hive"}}, loot = {{B, 2}}},
     {{k = "base", label = "erm"}},
   }
-  erm.SHIPS["erm-zerg"] = {class = "base", role = "erm", mission = "erm-zerg", foe = "zerg", loot = {{B, 3}}}
+  erm.SHIPS["erm-zerg"] = {class = "base", role = "erm", mission = "erm-zerg", foe = "zerg", loot = {{B, 3}, {EGG, 40}}}
 end
 if active("toss") then
   erm.TYPES["erm-toss"] = {icon = "item/" .. CRYSTAL, foe = "toss",

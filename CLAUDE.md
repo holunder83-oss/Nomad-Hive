@@ -155,7 +155,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   eigene Oberfläche nh-arena (gepflastert, Fernsicht), Seiten hive/allies/biters/zerg/toss/redarmy, Anzeigetafel
   nh_arena, Ergebnis Chat + Log „[nh-arena]“. Remote arena/arena_all/arena_ffa/arena_stop/arena_status. Sicht: Zuschauer-Force
   nh-arena-eye (unzerstörbare Radare, befreundet, teilt Karte, Waffenruhe) – Fernsicht zeigt sonst nur Eigenes (schwarz).
-- Vorführung (scripts/showcase.lua, User 2026-12-09: „nur am Bildschirm sitzen und Szenarien beobachten“): /nh-show [n|liste|weiter|stop], 13 Szenen (Duell+Wrack, Notprotokoll Selbstzerstörung, Verband, Station, Fraktions-Festung, Wanderer gegen Verband, Zivil-Überfall, Landekapseln je Rasse auf Bühne nh-show, Arena, Ringkampf, Hive-/Fraktions-Mission, Stadt), Kamera per Fernsicht, Leiste oben (nh_show). Schaltet Zufalls-Ereignisse ab (QUIET) und stellt sie zurück; räumt neue Plattformen (Oberflächen-Schnappschuss), Missionen (sites.abort ohne Force = kein Racheschiff), Truppen, Radare (Force nh-show-eye) ab. Hubs anfangs gesperrt (lock_hub), sonst zu schnell vorbei. Nur Test-Spielstände. Remote show(n)/show_next/show_stop/show_status(detail).
+- Vorführung (scripts/showcase.lua, User 2026-12-09: „nur am Bildschirm sitzen und Szenarien beobachten“): /nh-show [n|liste|weiter|stop], 13 Szenen (Duell+Wrack, Notprotokoll Letztes Gefecht, Verband, Station, Fraktions-Festung, Wanderer gegen Verband, Zivil-Überfall, Landekapseln je Rasse auf Bühne nh-show, Arena, Ringkampf, Hive-/Fraktions-Mission, Stadt), Kamera per Fernsicht, Leiste oben (nh_show). Schaltet Zufalls-Ereignisse ab (QUIET) und stellt sie zurück; räumt neue Plattformen (Oberflächen-Schnappschuss), Missionen (sites.abort ohne Force = kein Racheschiff), Truppen, Radare (Force nh-show-eye) ab. Hubs anfangs gesperrt (lock_hub), sonst zu schnell vorbei. Nur Test-Spielstände. Remote show(n)/show_next/show_stop/show_status(detail).
 - Assimilierte Hive-Truppen (scripts/hive-troops.lua, User 2026-12-06: „20 % Hive, 80 % andere Truppen, absolut
   random“): troops.pick(tier, kind) für alle Hive-Bodentruppen (Basis-Wellen, Kasernen per on_entity_spawned,
   Invasionen, Überfälle, Gegenschläge, Funde, Schwarm, Arena), fremd = Beißer oder aktive ERM-Rasse gleich oft,
@@ -394,7 +394,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (scripts/emergency.lua, config.EMERGENCY, Einstellung nh-emergency, nur gegen Spieler-Forces; User: „erst unter 30 %
   Hub-Leben, Verstärkung bei 60 %, nur 1 Event je Schiff, 65 % Chance“): je Schiff/Hub zu Kampfbeginn mit chance 0,65
   EIN Ereignis gewürfelt (rec.pending), ausgelöst unter at Hub-Leben (recharge/boarding/reinforce 0,6, sonst 0,3): recharge/boarding/escape (Triebwerke zerstören stoppt)/ransom (Funk-Fenster nh_ransom,
-  ablehnen = berserk)/scuttle (Druckwelle, entry.scuttled bzw. m.scuttled = keine Beute/Wrack)/reinforce/berserk
+  ablehnen = berserk)/scuttle (seit 2026-12-17 nicht mehr gewürfelt, User: „komisch“; nur Remote; Druckwelle, entry.scuttled bzw. m.scuttled = keine Beute/Wrack)/reinforce/berserk
   (storage.nh_rage, may_fire)/surrender (wreck_sure, Beute ×1,5). Flucht/Lösegeld/Kapitulation/Notruf nur einzeln
   bzw. letztes Schiff, Stationen nie fliehen. Remote emergency(art) erzwingt, emergency_status, emergency_answer,
   test_player_ship(art, ort) = Schiff der Spieler-Force für Tests.
@@ -435,7 +435,7 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
 - Missionen mehrphasig (Orbit, Töten, Lager, Halten, Tresor einnehmen, Basis), Ketten ab Stufe 2, Bonus-Gebäude in
   Qualität, Händler danach. Außenposten selbst anfordern (leicht/mittel/schwer, jeder 10. Boss).
 - Balance 2026-12-11 (User): Außenposten-Beute OUTPOST.reward leicht 0,5 → 0,65, schwer 1,2 → 1,4 (lohnten je Aufwand
-  weniger als Missionen, Flotten-Varianten am wenigsten). Offen für den Generator: Schlachtschiff/Dreadnought
+  weniger als Missionen, Flotten-Varianten am wenigsten). Erledigt 2026-12-17 (siehe dort): Schlachtschiff/Dreadnought
   erreichen ihr DPS-Budget nicht (Median 1141/1846 statt ~1650/2700) → AREA_SLACK für beide auf 2,0.
 - Händler: 8 Waren (4 Gebäude, 2 Sonderware, Ausrüstung, Massenware) + 1 Sonderangebot, Lieferung per Kapsel.
 - ERM-Fraktionsbeute (2026-12-05): Zerg → Platzhalter `nh-faction-building`, beim Zustellen (lootfly.expanders) ein
@@ -523,6 +523,36 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Mit echter Ausbildung gemessen (5 Zentralen, 150 Soldaten bzw. 30 Fahrzeuge Erststart + Nachschub): Soldaten schaffen
   Werft Stufe 0 in ~11 min, verlieren Stufe 3; 60 Autos schaffen beide in ~2 min, Panzer ähnlich. Nachschub in Wellen statt
   einzelner Kapseln half nicht. Eisen je Stück: Soldat 67, Auto 247, Panzer 788.
+- **Truppen der Fraktionen** (User 2026-12-17: „Protoss-, Zerg- und Terraner-Truppen“, „durch Baupläne, die man in Raids
+  der jeweiligen Fraktion findet“): Tabelle scripts/race-troops.lua (Stufe, Ladeplätze, Kosten, Leben/Schaden),
+  prototypes/race-troops.lua (Einheit/Item/Rezept nh-ar-<erm-einheit>, Forschung nh-plan-<key>, gesperrt (enabled = false) bis zum Bauplan-Fund, kostet dann Pakete nach Stufe (COST)),
+  scripts/race-plans.lua (Platzhalter nh-race-plan-<rasse> in Beutelisten → fehlender Bauplan, bei Ankunft Forschung freigegeben (t.enabled, storage.nh_race_plans); alles
+  bekannt → Fraktionsbeute). Mission 40 % (ab ERM-Stufe 4: 65 %; User: „nicht jede“), abgewehrter Überfall 35 %, Wrack 15 % (Hive-Schiff 5 %). Terraner-Pläne bei der
+  Roten Armee (ohne Rote Armee: ERM-Forschung der Einheit). Zerg kosten Larveneier (jetzt Beute, verderben nicht),
+  Protoss Kristalle, Terraner das ERM-Rezept. Eigene Kopien statt ERM-Einheiten: ERM löscht Originale über seinem
+  Armee-Limit (~30, Effekt empop-i), Leben/Schaden auf Panzer-Maß je Ladeplatz (Kampftest Werft 0/3: 1–2 min).
+  Remote test_loot("plan").
+- **Terraner-Basis verteidigen** (User 2026-12-17, nur mit erm_terran): scripts/terran-base.lua, Arten "terraner" (Hive greift an)
+  und "erm-<rasse>-terran"; 40 % der Siedlungs-Missionen (TOWN.terran_share), config.TERRAN_DEFENCE. Ablauf wie "schutz"
+  (k = "defend", towns.defend_step), Basis zur Laufzeit gebaut (kein Generator), Force nh-terran (Freund der Spieler,
+  Feind von Hive/ERM). Wellen kommen über vier Wege (auf Aquilo/Fulgora Fundament), letzte Welle größer. Beute wie Rote Armee
+  + Bauplan (Terraner-Pläne gibt es dadurch auch ohne Rote Armee). Kommandozentrale mit raise_built bauen, sonst stürzt
+  ERM bei ihrer Zerstörung ab. Remote/Befehl
+  /nh-mission terran <stufe> [planet] = zufälliger Angreifer.
+  Verfeinert 2026-12-17 (User-Wahl): Wellen angekündigt (terran.announce: Kartenmarken, Bodenkreise, Fenster; Chat nur erste
+  und letzte), Reparatur 1 % je 5 s bei stehender Zentrale, Basis gefallen = Mission sofort vorbei, Überlebende laufen über
+  (allies.join, u.joined, Landekapsel mit own = 0), Landeplatz bis an die Mauer + Schiffsgröße (site.land_near), Symbole
+  nh-mission-terran-<gegner>, Blitzableiter auf Fulgora. Nicht gewählt: Version ohne Schiff (Bodeneinsatz).
+  Überarbeitet 2026-12-17 (User: „sollten die Basen nicht immer fallen, wenn der Spieler nicht hilft?“): ohne Hilfe fällt sie
+  auf jeder Stufe nach etwa 3,5–5 von 6 min, mit passender Truppe hält sie. terran.supported: ab Welle 5 nur noch
+  Ausbildung/Reparatur und normale Wellen, wenn Spieler-Forces ≥ help_share der Angreifer selbst töten, sonst × alone je
+  Welle + stärkere Arten. Nur Wellen-Einheiten greifen an (site.wave_units; vorher schickte towns.push die Lager-Wachen
+  mit); die Belagerungslager entstehen erst nach der Verteidigung (missions check „camps“, camp_far). Kein Eigenbeschuss (friendly_fire aus, terran.on_damaged für Spieler-Panzer; Belagerungspanzer machten 3× so viel
+  Schaden an der Basis wie der Gegner). Drei Grundrisse LAYOUTS ring/fort/okta, Füllung props, Qualität nach Stufe, keine Gefangenen.
+- Balance 2026-12-17 (User): Panzer 2/3 mindestens 1,125/1,375 × normaler Panzer (ERM vervierfacht nur diesen),
+  Außenposten mittel 0,95, Schlachtschiff/Dreadnought erreichen ihr DPS-Budget: nicht die
+  Fläche war die Grenze, sondern der Platz am Rumpfrand → shipgen top_up füllt weiter innen auf, dann schwere Kanonen/
+  Scharfschützen. Nur diese Klassen neu bauen: `shipgen.py --only battleship,dreadnought` (Rest bleibt unverändert).
 - **Außenposten suchen** (User 2026-12-17): anfangs nur Nauvis, dann auch selbst erforschte Planeten (sites.explored/
   outpost_slots). Mit Nomad sind Vulkanus/Fulgora/Gleba ab Start per Skript erforscht → zählen erst nach dem ersten Besuch
   mit einem Schiff (storage.nh_visited) oder eigener Forschung (nh_explored). Gilt nur für selbst gesuchte Außenposten.

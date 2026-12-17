@@ -13,6 +13,7 @@ local ships = require("scripts.hive-ships")
 local erm = require("scripts.erm-missions")
 local factions = require("scripts.faction-ships")
 local troops = require("scripts.hive-troops")
+local terran = require("scripts.terran-base")
 
 local towns = {}
 
@@ -194,6 +195,7 @@ end
 function towns.count_houses(site)
   local s = site.surface
   if not (s and s.valid and site.base_at and site.town_owner) then return 0 end
+  if site.town_owner == "terran" then return terran.count(site) end
   local r = site.no_land or 80
   local n = 0
   for _, e in pairs(s.find_entities_filtered{position = site.base_at, radius = r, type = "simple-entity-with-force"}) do
@@ -213,17 +215,44 @@ function towns.defend_step(site, o, obj, here)
   o.need = o.need or config.ticks(obj.minutes * 3600)
   if o.houses / o.houses0 < D.fail_share then
     o.failed = true
+    terran.unmark(o)
     return true
   end
+  if site.town_owner == "terran" then terran.leash(site) end  -- auch ohne Spieler am Ort
   o.idle = not here
   if not here then return false end
+  local ally = site.town_owner == "terran"
+  if ally and not o.gates then terran.announce(site, o, math.random(1, D.dirs)) end
+  if ally and terran.supported(site, o.waves or 0) then terran.repair(site) end
   o.have = (o.have or 0) + 300
-  o.wave_in = (o.wave_in or 10) - 5
-  if o.have % 600 == 0 then towns.push(site) end
-  if o.wave_in <= 0 then
+  if not o.over then o.wave_in = (o.wave_in or 10) - 5 end
+  if o.have % 600 == 0 then
+    towns.push(site)
+  end
+  if not o.over and o.wave_in <= 0 then
     o.wave_in = D.every
     o.waves = (o.waves or 0) + 1
-    towns.wave(site, o.waves)
+    -- Terraner-Basis: Nachschub vor jeder Welle, die letzte (keine weitere passt mehr in die Zeit) ist eine große
+    if ally then
+      terran.resupply(site, o.waves)
+      if not o.warned and not terran.supported(site, o.waves) then
+        o.warned = true
+        for _, f in pairs(game.forces) do
+          if terran.is_player(f) and #f.connected_players > 0 then
+            config.tell(f, {"nomad-hive.terran-needs-help", config.loc_name(site.surface.name)})
+          end
+        end
+      end
+    end
+    towns.wave(site, o.waves, ally and o.gates, o.final)
+    local step = D.every * 60
+    if ally and o.final then
+      o.wave_in = nil  -- das war die letzte
+      o.over = true
+      terran.unmark(o)
+    elseif ally then
+      terran.announce(site, o, math.random(1, D.dirs), o.have + 2 * step >= o.need)
+    end
   end
   return o.have >= o.need
 end
@@ -257,20 +286,31 @@ function towns.dry_spot(surface, at, range)
 end
 
 -- Eine Welle auf die Stadt: Hive-Bodentruppen (troops.pick) aus mehreren Richtungen, Ziel der Marktplatz.
-function towns.wave(site, n)
+-- gates (Terraner-Basis): angekündigte Wege, je Weg ein Trupp
+function towns.wave(site, n, gates, final)
   local s, at = site.surface, site.base_at
   if not (s and s.valid and at) then return 0 end
   local D = config.TOWN.defend
   local tier = site.tier or 0
   local count = math.min(D.max, D.base + D.per_tier * tier + math.floor((n or 1) / 2))
+  local race = site.town_owner == "terran" and site.foe_race and erm.RACES[site.foe_race] and site.foe_race
+  local mine  -- Terraner-Basis: Einheiten der Wellen gemerkt, nur sie greifen an (Wachen der Lager bleiben dort)
+  if site.town_owner == "terran" then
+    mine = terran.wave_units(site)
+    count = terran.wave_size(site, n or 1, #mine, final)
+    tier = tier + math.floor(((n or 1) - 1) * terran.by_tier(site, config.TERRAN_DEFENCE.tier_up))
+    if not terran.supported(site, n or 1) then tier = tier + n - config.TERRAN_DEFENCE.train_waves end
+  end
   local from = {}
   for _, c in pairs(site.mission and site.mission.camps or {}) do from[#from + 1] = {x = c.x, y = c.y} end
   local R = (site.no_land or 60)
-  local dirs = math.random(1, D.dirs)
+  local dirs = gates and #gates or math.random(1, D.dirs)
   local spawned = 0
   for d = 1, dirs do
     local p = from[math.random(math.max(1, #from))]
-    if not p or math.random() < 0.4 then
+    if gates then
+      p = terran.gate(site, gates[d])
+    elseif not p or math.random() < 0.4 then
       local a = math.random() * 2 * math.pi
       for k = 0, 11 do  -- nicht im Wasser sammeln
         local b = a + k * math.pi / 6
@@ -280,11 +320,20 @@ function towns.wave(site, n)
       end
     end
     local units = {}
-    for i = 1, math.ceil(count / dirs) do
+    if race then
+      for _, u in pairs(erm.raid_spawn(s, race, tier, p, math.ceil(count / dirs))) do
+        spawned = spawned + 1
+        if mine then mine[#mine + 1] = u end
+        erm.order(u, {position = {x = at.x + math.random(-20, 20), y = at.y + math.random(-20, 20)}})
+      end
+    end
+    for i = 1, race and 0 or math.ceil(count / dirs) do
       local u = troops.spawn(s, p, tier, (i % 3 == 0) and "drone" or "soldier", 16)
       if u then units[#units + 1] = u spawned = spawned + 1 end
     end
-    for _, u in pairs(units) do  -- einzeln: Gruppen blieben an der Sammelstelle stehen (2026-12-17)
+    for _, u in pairs(units) do
+      if mine then mine[#mine + 1] = u end
+      -- einzeln: Gruppen blieben an der Sammelstelle stehen (2026-12-17)
       erm.order(u, {position = {x = at.x + math.random(-20, 20), y = at.y + math.random(-20, 20)}})
     end
   end
@@ -295,16 +344,16 @@ end
 function towns.push(site)
   local s, at = site.surface, site.base_at
   if not (s and s.valid and at) then return end
-  local owner = config.CIVIL_FORCE
+  local owner = site.town_owner == "terran" and config.TERRAN_FORCE or config.CIVIL_FORCE
   local targets = {}
   for _, e in pairs(s.find_entities_filtered{force = owner, position = at, radius = site.no_land or 60,
-    type = {"simple-entity-with-force", "ammo-turret"}}) do
+    type = {"simple-entity-with-force", "radar", "assembling-machine", "turret", "ammo-turret"}}) do
     if e.destructible then targets[#targets + 1] = e.position end
   end
   if #targets == 0 then return end
   local busy = {[defines.command.attack] = true, [defines.command.attack_area] = true, [defines.command.go_to_location] = true}
-  for _, u in pairs(s.find_entities_filtered{type = "unit", force = config.FORCE,
-    position = at, radius = (site.no_land or 60) + 250}) do
+  for _, u in pairs(site.town_owner == "terran" and terran.wave_units(site) or s.find_entities_filtered{type = "unit",
+    force = config.FORCE, position = at, radius = (site.no_land or 60) + 250}) do
     local c = u.commandable
     local cmd = c and c.command
     if c and not c.parent_group and not (cmd and busy[cmd.type]) then

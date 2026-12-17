@@ -7,6 +7,7 @@ local air = require("scripts.air-weapons")
 local movers = require("scripts.movers")
 local droppods = require("scripts.drop-pods")
 local podst = require("scripts.pod-stations")
+local races = require("scripts.race-troops")
 
 local allies = {}
 
@@ -39,6 +40,9 @@ local function units_of()
         DROID[unit] = true
       end
     end
+    for name in pairs(items_in("nh-ally-races")) do  -- Truppen der Fraktionen (scripts/race-troops.lua)
+      if races.UNIT[name] and prototypes.entity[name] then UNIT_OF[name] = name end
+    end
     for item, unit in pairs(UNIT_OF) do
       ITEM_OF[unit] = item
       -- Amphibien-Kopien der Fahrzeuge (prototypes/ally-wading.lua) gehören zum selben Item
@@ -57,10 +61,15 @@ function allies.kind_of(name)
   if name:sub(1, 6) == "nh-aa-" then return "air" end
   if name:sub(1, 6) == "nh-av-" then return "vehicle" end
   if name:sub(1, 6) == "nh-ad-" then return "droid" end  -- Ausbildungs-Item eines Droiden (Besatzung)
+  if races.UNIT[name] then return races.UNIT[name].air and "air" or "race" end
   units_of()
   if DROID[name] then return "droid" end
 end
-allies.KINDS = {"soldier", "drone", "vehicle", "air", "droid"}
+-- Flugzeug-Truppe (Einheit oder Item)?
+local function flies(name)
+  return name:sub(1, 6) == "nh-aa-" or races.UNIT[name] ~= nil and races.UNIT[name].air == true
+end
+allies.KINDS = {"soldier", "drone", "vehicle", "air", "droid", "race"}
 local HIVE_TYPES = {"unit", "unit-spawner", "turret", "ammo-turret", "electric-turret", "fluid-turret", "car",
   "spider-vehicle", "artillery-turret", "electric-energy-interface"}
 local BITER_TYPES = {"unit"}
@@ -138,7 +147,8 @@ allies.IS_BARRACKS = IS_BARRACKS
 
 -- Passt eine Truppe (Ausbildungs-Item) in dieses Gebäude? Flugzeuge nur in den Flughafen, alles andere nur in Kasernen.
 local function fits(e, item)
-  return (e.name == AIRPORT) == (item:sub(1, 6) == "nh-aa-")
+  -- ohne Flughafen (keine Flugzeug-Mod) bildet die Kaserne auch Flieger der Fraktionen aus
+  return (e.name == AIRPORT) == (flies(item) and prototypes.entity[AIRPORT] ~= nil)
 end
 allies.fits = fits
 
@@ -477,7 +487,7 @@ end
 -- `boarding`: Entern (Flugzeuge dürfen mit), sonst Ausfall auf dem eigenen Schiff (ohne Flugzeuge)
 local function can_sortie(unit, boarding)
   local p = prototypes.entity[unit]
-  return p and p.type == "unit" and (boarding or unit:sub(1, 6) ~= "nh-aa-")
+  return p and p.type == "unit" and (boarding or not flies(unit))
 end
 
 -- Enterkapseln: Kapseln je Kampf und Ladeplätze je Kapsel nach Forschung, Platzbedarf einer Einheit
@@ -487,6 +497,7 @@ function allies.pod_limits(force)
     p.load + p.load_step * level(force, "pod-load", p.load_levels)
 end
 function allies.weight(unit)
+  if races.UNIT[unit] then return races.UNIT[unit].weight end
   return cfg().pod.weight[allies.kind_of(unit) or ""] or 1
 end
 -- Startbereite Abwurfstationen von `own` (scripts/pod-stations.lua; jede startet eine Kapsel, dann Nachladen)
@@ -1505,7 +1516,7 @@ local function field_guard(s)
       local b = u.barracks and s.barracks[u.barracks]
       local away
       if b and b.entity.valid then away = ent.surface ~= b.entity.surface or dropped(u, ent, b)
-      else away = u.cc_home ~= nil end
+      else away = u.cc_home ~= nil or u.joined end
       if away and not ent.surface.platform and not taken_over(u, ent.commandable) then
         local cmd, home = ent.commandable, {x = u.home[1], y = u.home[2]}
         if idle(cmd) or not (u.target and u.target.valid) then
@@ -1789,6 +1800,7 @@ local function away_from_home(s, u, ent)
     local pod = allies.pod_for(u, ent)
     return pod ~= nil and dist2(pod.entity.position, ent.position) < dist2(b.entity.position, ent.position)
   end
+  if u.joined then return allies.pod_for(u, ent) ~= nil end  -- übergelaufene Terraner: jede Kapsel
   local pod = allies.pod_for(u, ent, true)
   if not pod then return false end
   -- Kapsel am eigenen Planeten: nur für die, die damit kamen (nicht die aus der zerstörten Zentrale Ausgestiegenen)
@@ -2367,6 +2379,30 @@ function allies.adopt_all(force, surface)
       s.units[u.unit_number] = {entity = u, home = {u.position.x, u.position.y}}
       n = n + 1
     end
+  end
+  return n
+end
+
+-- Fremde Einheiten (gerettete Terraner) schließen sich `force` an, bis zur Truppen-Höchstzahl; sie bewachen `at` und
+-- haben dort eine Landekapsel für die Heimreise. Zahl der Übernommenen.
+function allies.join(force, units, at)
+  local s = state()
+  local room, n = config.troop_limit() - count_force(s, force), 0
+  local surface
+  for _, e in pairs(units) do
+    if n < room and e.valid and not s.units[e.unit_number] and allies.kind_of(e.name) then
+      e.force = force
+      surface = e.surface
+      s.units[e.unit_number] = {entity = e, home = {at.x, at.y}, joined = true}
+      air.track(e)
+      n = n + 1
+    end
+  end
+  local p = n > 0 and surface.find_non_colliding_position("nh-ground-pod", {x = at.x, y = at.y + 14}, 30, 1)
+  local pod = p and surface.create_entity{name = "nh-ground-pod", position = p, force = force}
+  if pod then
+    storage.nh_ground_pods = storage.nh_ground_pods or {}
+    storage.nh_ground_pods[pod.unit_number] = {entity = pod, own = 0, force = force.index}
   end
   return n
 end

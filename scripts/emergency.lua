@@ -5,7 +5,7 @@
 --   boarding  Enterwelle (Hive: Drohnen + Kapseln, Fraktionen: doppelte Brut)
 --   escape    Fluchtversuch: nach n s weg (ohne Beute), außer der Hub fällt oder alle Triebwerke sind zerstört
 --   ransom    Lösegeld: Funk-Angebot (Beute × loot) gegen freien Abzug; ablehnen → Letztes Gefecht
---   scuttle   Selbstzerstörung: nicht rechtzeitig besiegt → Druckwelle aufs Spielerschiff, keine Beute, kein Wrack
+--   scuttle   (seit 2026-12-17 nicht mehr gewürfelt, nur Remote) Selbstzerstörung: nicht rechtzeitig besiegt → Druckwelle aufs Spielerschiff, keine Beute, kein Wrack
 --   reinforce Notruf: nach n s kommt ein kleineres Hive-Schiff dazu
 --   berserk   Letztes Gefecht: n s schneller nachladen
 --   surrender Kapitulation: Sieg sofort, mehr Beute, sicher ein Wrack (wenn Wracks an)
@@ -112,7 +112,6 @@ local function pool(platform, entry, m, alone, want, hp)
   local station = entry.station or (entry.fleet and entry.fleet.station)
   local ok = {recharge = true, berserk = true}
   if not station then
-    ok.scuttle = true
     if alone then
       ok.ransom = true
       ok.escape = platform.surface.count_entities_filtered{area = area_of(m), type = THRUSTER, limit = 1} > 0
@@ -125,7 +124,7 @@ local function pool(platform, entry, m, alone, want, hp)
   if config.opt("boarding") and (hive or faction) then ok.boarding = true end
   -- Wanderer: kein Lösegeld (verriete seine Beute), keine Flucht – er kämpft bis zum Ende
   if platform.force.name == "nh-wanderer" then
-    ok.boarding, ok.surrender, ok.scuttle, ok.ransom, ok.escape = nil, nil, nil, nil, nil
+    ok.boarding, ok.surrender, ok.ransom, ok.escape = nil, nil, nil, nil
   end
   if want and ok[want] then return want end
   local list = {}

@@ -83,6 +83,7 @@ local function store(target, surface, at, it, force)
   -- Beute-Lager (scripts/loot-tab.lua): statt in den Hub ins endlose Lager der Force – auch wenn das Ziel (Hub,
   -- Figur) unterwegs verschwunden ist (Force beim Abflug gemerkt)
   force = (target and target.valid and target.force) or (force and game.forces[force])
+  if force and force.valid and loottab.receive(force, it.name, it.count) then return end
   if force and force.valid and loottab.takes(it.name) then
     loottab.add(force, it.name, it.count, it.quality)
     return
@@ -233,7 +234,9 @@ function fly.deliver(surface, from, location, planet, items, is_target_force, op
   -- Niemand da und kein Ort zum Warten: ins Beute-Lager der ersten Force (User: „alle Beute ins Beute-Lager“),
   -- nur was es nicht nimmt (Hive-Kerne/-Daten, Lager aus) fällt hin
   for _, it in ipairs(items) do
-    if forces[1] and loottab.takes(it.name) then
+    if forces[1] and loottab.receive(forces[1], it.name, it.count) then
+      -- Bauplan gelernt
+    elseif forces[1] and loottab.takes(it.name) then
       loottab.add(forces[1], it.name, it.count, it.quality)
     elseif surface and surface.valid then
       surface.spill_item_stack{position = from, stack = it, enable_looted = true, allow_belts = false}
