@@ -162,3 +162,10 @@ if dmg_md then
     dmg_md.data[c.name] = dmg_md.data[base]
   end
 end
+
+-- Geschosse, die Flieger treffen sollen (Ebene „flying“, z. B. ERM Dragoner/Hydralisk), flogen durch unsere Drohnen und
+-- Flugzeuge (Ebene nh_drone) hindurch: Truppen schossen endlos auf eine Hive-Drohne, ohne sie zu treffen (2026-12-17).
+for _, p in pairs(data.raw.projectile) do
+  local layers = p.hit_collision_mask and p.hit_collision_mask.layers
+  if layers and layers.flying then layers.nh_drone = true end
+end
