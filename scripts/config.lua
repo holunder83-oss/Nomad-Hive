@@ -436,7 +436,7 @@ local config = {
   ALLIES = {capacity = 25, capacity_step = 5, airport = 1, airport_step = 4, airport_levels = 6, per_force = 450, guard = 80, home_radius = 12, recall = 150,
     -- Gelandete Truppen ohne Befehl (User 2026-12-17: „wenn etwas in der Nähe ist sofort angreifen, sonst bewachen“):
     -- greifen das nächste Feindziel bis `range` Felder um sich an, höchstens `leash` Felder von der Landestelle weg
-    strike = {range = 120, biters = 80, leash = 300},  -- Beißer und Nester nur bis `biters`
+    strike = {range = 120, push = 200, biters = 80, leash = 350},  -- push: nach einem Kampf weiter suchen; Beißer und Nester nur bis `biters`
     -- Ausfall beim Entern (scripts/allies.lua): Feind-Einheit bis `range` Felder → Besatzung steigt aus; `calm` s
     -- ohne Feind → wieder einsteigen.
     sortie = {range = 80, calm = 5},

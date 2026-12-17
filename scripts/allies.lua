@@ -1511,8 +1511,9 @@ local function field_guard(s)
         if idle(cmd) or not (u.target and u.target.valid) then
           local p = ent.position
           local k = ent.force.index .. ":" .. ent.surface.index .. ":" .. math.floor(p.x / 16) .. ":" .. math.floor(p.y / 16)
+            .. (u.target ~= nil and "+" or "")
           if seen[k] == nil then
-            seen[k] = nearest_foe(ent.surface, ent.force, p, range) or false
+            seen[k] = nearest_foe(ent.surface, ent.force, p, u.target ~= nil and c.strike.push or range) or false
           end
           local t = seen[k]
           if not (t and t.valid and dist2(t.position, home) <= leash) then

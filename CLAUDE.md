@@ -517,9 +517,12 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   (storage.nh_cc[id].supply/last, supply_step); endet mit dem Einsatz oder bei „Einsteigen“ dort (cc.on_recall, sonst flögen
   Rückkehrer gleich wieder hin). Nachschub-Kapseln gefallener Trupps verschwinden nach 1 min (spent). Remote cc_supply.
   Gelandete Truppen ohne Befehl (User 2026-12-17: „wenn etwas in der Nähe ist sofort angreifen, sonst bewachen“): allies
-  field_guard, ALLIES.strike range 120 (Beißer/Nester 80) um die Truppe, leash 300 um die Landestelle; wer nichts sieht, schließt zur Front auf;
+  field_guard, ALLIES.strike range 120 (Beißer/Nester 80) um die Truppe, nach einem Kampf push 200, leash 350 um die Landestelle; wer nichts sieht, schließt zur Front auf;
   Baudrohnen zählen nicht als Ziel. Kampftest Werft Stufe 0/3 und leichter Außenposten: 450–600 Soldaten gewinnen ohne Befehl
   (vorher standen sie untätig oder verloren alle).
+  Mit echter Ausbildung gemessen (5 Zentralen, 150 Soldaten bzw. 30 Fahrzeuge Erststart + Nachschub): Soldaten schaffen
+  Werft Stufe 0 in ~11 min, verlieren Stufe 3; 60 Autos schaffen beide in ~2 min, Panzer ähnlich. Nachschub in Wellen statt
+  einzelner Kapseln half nicht. Eisen je Stück: Soldat 67, Auto 247, Panzer 788.
 - **Außenposten suchen** (User 2026-12-17): anfangs nur Nauvis, dann auch selbst erforschte Planeten (sites.explored/
   outpost_slots). Mit Nomad sind Vulkanus/Fulgora/Gleba ab Start per Skript erforscht → zählen erst nach dem ersten Besuch
   mit einem Schiff (storage.nh_visited) oder eigener Forschung (nh_explored). Gilt nur für selbst gesuchte Außenposten.
