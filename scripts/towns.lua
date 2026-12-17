@@ -228,11 +228,11 @@ function towns.defend_step(site, o, obj, here)
   return o.have >= o.need
 end
 
--- Platz für eine Siedlung, die angegriffen wird: rundum Land, sonst kommen die Wellen nicht hin (Insel). Bis zu 10
--- Stellen in `range` um die Kartenmitte, je 17 Proben bis 130 Felder weit; die trockenste gewinnt.
+-- Platz für eine Siedlung, die angegriffen wird: rundum Land, sonst kommen die Wellen nicht hin (Insel). Bis zu 4
+-- Stellen (je Stelle ~150 ms) in `range` um die Kartenmitte, je 17 Proben bis 130 Felder weit; die trockenste gewinnt.
 function towns.dry_spot(surface, at, range)
   local best, share
-  for try = 1, 10 do
+  for try = 1, 4 do
     local p = at
     if try > 1 then
       local a, d = math.random() * 2 * math.pi, math.random(range[1], range[2])
@@ -251,7 +251,7 @@ function towns.dry_spot(surface, at, range)
       if t.valid and not t.collides_with("water_tile") then dry = dry + 1 end
     end
     if not share or dry > share then best, share = p, dry end
-    if dry >= #probes - 1 then break end
+    if dry >= #probes - 3 then break end
   end
   return best
 end
