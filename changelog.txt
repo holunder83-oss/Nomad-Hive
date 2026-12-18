@@ -1,6 +1,6 @@
 ---------------------------------------------------------------------------------------------------
 Version: 1.0.4
-Date: 2026-12-13
+Date: 2026-12-18
   Changes:
     - Nomad Hive is now described as an expansion for Nomad. Nomad is strongly recommended, but still not required.
     - Flamethrowers now shoot fireballs in ship combat instead of a stream. Shield bubbles stop them (and keep burning
@@ -27,6 +27,16 @@ Date: 2026-12-13
       near, they guard the landing spot.
     - Outposts you search for yourself are only on Nauvis at first, then also on planets you have researched. With the
       normal crash start (vanilla) they come without ships until you have your first ship.
+    - The command center now trains ground troops by itself like the barracks, using a recipe. Pod fuel goes into its fuel
+      slot. On its own planet it can drop troops anywhere you have charted.
+    - New mission (with ERM Terran): defend a Terran base against the Hive or an ERM race. Waves come along four roads and
+      are announced on the map. Without your help the base falls; if you fight along, it keeps training and repairing.
+      Survivors join your troops.
+    - New: Zerg, Protoss and Terran troops for your barracks and command center. Each one needs a blueprint first, found
+      in raids, missions and wrecks of that faction.
+    - Balance: tank 2 and tank 3 are always somewhat stronger than the normal tank. Battleships and dreadnoughts now carry
+      the firepower meant for their class. Medium outposts give more loot.
+    - Hive ships no longer blow themselves up as an emergency measure.
   Bugfixes:
     - Fixed the in-game tips claiming that there are no raids before your first ship takes off.
     - Fixed the missing map markers for finds at mission sites.
@@ -34,6 +44,9 @@ Date: 2026-12-13
     - Fixed salvaged cargo from destroyed Hive ground buildings and crash sites staying a useless item instead of
       turning into real goods. Salvaged cargo already in the loot storage is unpacked when you open it; put any you
       carry back into the loot storage.
+    - Fixed faction projectiles flying through Hive drones and jets, so units kept shooting without hitting.
+    - Fixed waves against a besieged town standing still at their gathering point or getting cut off by water.
+    - Fixed a long freeze when a besieged town was created.
 ---------------------------------------------------------------------------------------------------
 Version: 1.0.3
 Date: 2026-12-13
