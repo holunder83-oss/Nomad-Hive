@@ -143,7 +143,7 @@ function wrecks.start(platform, force, intact)
         if item then
           local n = lootpool.count(item) or math.min(item.stack_size, math.max(1,
             math.floor(item.stack_size * (cc.stack[1] + math.random() * (cc.stack[2] - cc.stack[1])))))
-          pcall(inv.insert, {name = item.name, count = n, quality = config.hive_weapon_quality(tier)})
+          pcall(inv.insert, {name = item.name, count = lootpool.scale(n), quality = config.loot_quality(tier)})
         end
       end
       if not inv.is_empty() then filled = filled + 1 end

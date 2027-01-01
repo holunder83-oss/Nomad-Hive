@@ -546,7 +546,12 @@ local config = {
     pods = {1, 2}, pods_per_tier = 0.5,  -- Einheiten je Kapsel: INVASION.scale
     min_buildings = 300,  -- User 2026-12-14: „20 ist ja nichts“ (600 verworfen) (Maschinen, Öfen, Bohrer, Geschütze …, keine Bänder)
     loot_kinds = {2, 3}, building_max = 6, stack_part = 0.25, theme_loot = 0.7,
-    quality = {{"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}},
+    -- Qualität der Zufallsbeute ab Fortschrittsstufe from (User 2027-01-01, Meldung KirroYellow: am Anfang zu gut);
+    -- gilt für alles über inv.early_loot: Überfälle, Flugzeug-Wracks, Funde, Zivilschiffe, Wanderer-Angebote
+    quality = {
+      {from = 0, {"normal", 75}, {"uncommon", 20}, {"rare", 5}},
+      {from = 2, {"normal", 60}, {"uncommon", 25}, {"rare", 11}, {"epic", 4}},
+      {from = 5, {"normal", 50}, {"uncommon", 25}, {"rare", 14}, {"epic", 8}, {"legendary", 3}}}},
   -- Abstürzende Hive-Flugzeuge (scripts/plane-crash.lua, User 2026-12-14). Minuten: first/every (Häufigkeit und Zeitraffer
   -- gelten), smoke, start.tell; Felder: distance (zur Figur bzw. zu Gebäuden), path/height (Flugbahn), enemy_gap (zu
   -- Beißernestern). flight = Ticks. transport/armed/core_chance/survivor_chance = Anteile; core_tier = ab Fortschritts-
@@ -898,8 +903,8 @@ local config = {
   -- und sonstige Waren, Anteil Gebäude je Wurf, Stückzahl Gebäude, ausdrücklich ausgeschlossene Sorten.
   -- Rohstoffe, Zwischenprodukte und Munition dürfen wieder (User 2026-12-06, mit dem Beute-Lager gut zu sortieren):
   -- min_item 0; Schrott bleiben nur billige Gebäude, alte Handwaffen/Rüstung (junk), Böden, Verderbliches.
-  LOOT_POOL = {min_building = 20, min_item = 0, building_share = 0.5, building_count = {2, 6},
-    barrel_share = 0.15, barrel_count = {20, 100},  -- gefüllte Fässer (User 2026-12-06)
+  LOOT_POOL = {min_building = 20, min_item = 0, building_count = {2, 6},  -- Anteile: Einstellungen nh-loot-…
+    barrel_count = {20, 100},  -- gefüllte Fässer (User 2026-12-06)
     -- weniger als min_kinds Sorten (Spielbeginn) → dazu diese Start-Ware
     min_kinds = 8, starter = {"assembling-machine-1", "electric-mining-drill", "lab", "gun-turret", "radar",
       "steam-engine", "medium-electric-pole", "fast-inserter", "long-handed-inserter", "splitter", "stone-wall",
@@ -1054,7 +1059,10 @@ local config = {
 
 -- Spielweise aus den Mod-Einstellungen (settings.lua): config.opt("invasions") usw.; fehlt die Einstellung
 -- (z. B. sehr alter Stand), gilt der Standard.
-local OPT_DEFAULT = {frequency = 1, strength = 0, ["grace-hours"] = 0, loot = 1, ["troop-limit"] = 450}
+local OPT_DEFAULT = {frequency = 1, strength = 0, ["grace-hours"] = 0, loot = 1, ["troop-limit"] = 450,
+  ["loot-goods"] = 1, ["loot-buildings"] = 50, ["loot-barrels"] = 15, ["loot-packed"] = false, ["loot-exclude"] = "",
+  ["loot-quality"] = "progress", ["loot-q-normal"] = 50, ["loot-q-uncommon"] = 25, ["loot-q-rare"] = 14,
+  ["loot-q-epic"] = 8, ["loot-q-legendary"] = 3}
 -- Schonfrist (Einstellung nh-grace-hours): so lange ab Spielstart keine Schiffs-Angriffe, Invasionen, Überfälle.
 local GRACE_BLOCKS = {["ship-attacks"] = true, invasions = true, raids = true}
 function config.in_grace()
@@ -1247,6 +1255,38 @@ function config.hive_weapon_quality(tier, bonus)
   for _, q in pairs(list) do
     r = r - q[2]
     if r <= 0 then return q[1] end
+  end
+  return "normal"
+end
+
+-- Qualität von Zufallsbeute (Einstellung nh-loot-quality): progress = nach Fortschritt (early: EARLY_RAID.quality,
+-- sonst wie Hive-Waffen), full = von Anfang an bis legendär, none = nur normal, custom = eigene Anteile.
+-- Hive-Waffen selbst bleiben bei config.hive_weapon_quality.
+function config.loot_quality(tier, early)
+  local mode = config.opt("loot-quality")
+  if mode == "none" then return "normal" end
+  local steps, list = config.EARLY_RAID.quality, nil
+  if mode == "custom" then
+    list = {}
+    for _, q in ipairs{"normal", "uncommon", "rare", "epic", "legendary"} do
+      list[#list + 1] = {q, config.opt("loot-q-" .. q)}
+    end
+  elseif mode == "full" then
+    list = steps[#steps]
+  elseif early then
+    list = steps[1]
+    for _, w in ipairs(steps) do if (tier or 0) >= w.from then list = w end end
+  else
+    return config.hive_weapon_quality(tier)
+  end
+  local total = 0
+  for _, q in ipairs(list) do if prototypes.quality[q[1]] then total = total + q[2] end end
+  local r = math.random() * total
+  for _, q in ipairs(list) do
+    if prototypes.quality[q[1]] and q[2] > 0 then
+      r = r - q[2]
+      if r <= 0 then return q[1] end
+    end
   end
   return "normal"
 end

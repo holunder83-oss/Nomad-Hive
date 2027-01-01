@@ -129,19 +129,21 @@ local function roll_reward(force, kind, tier, size)
       if (early and math.random() < R.starter_share) or try > 30 then
         local list = config.LOOT_POOL.starter
         item = prototypes.item[list[math.random(#list)]]
+        if item and not lootpool.allowed(item) then item = nil end  -- Einstellungen „Beute: …“
       else
         item = lootpool.pick(force)
-        if early and item and not item.place_result then item = nil end  -- früh keine Asteroiden-Brocken u. Ä.
+        if early and item and not item.place_result and lootpool.building_share() > 0 then item = nil end  -- früh keine Asteroiden-Brocken u. Ä.
       end
       local v = item and lootpool.value(item.name) or math.huge
-      if item and (roll > 1 or item.place_result) and not seen[item.name] and not lootpool.is_barrel(item)
+      if item and (roll > 1 or item.place_result or lootpool.building_share() <= 0) and not seen[item.name] and not lootpool.is_barrel(item)
         and v >= R.min_value and v <= budget then
         seen[item.name] = true
         local n = item.place_result and math.max(lootpool.count(item), math.min(20, math.floor(budget * 0.3 / v)))
           or math.floor(budget * (0.5 + math.random() * 0.5) / v)
         n = math.max(1, math.min(n, math.floor(budget / v), item.stack_size))
-        out[#out + 1] = {name = item.name, count = n,
-          quality = math.random() < R.quality and config.hive_weapon_quality(tier) or nil}
+        local q = config.loot_quality(tier)
+        if config.opt("loot-quality") == "progress" and math.random() >= R.quality then q = nil end
+        out[#out + 1] = {name = item.name, count = lootpool.scale(n), quality = q}
         break
       end
     end

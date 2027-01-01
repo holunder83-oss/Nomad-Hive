@@ -637,19 +637,17 @@ local function pick_weighted(list, w)
 end
 
 -- Beute eines abgewehrten Überfalls: zufällige Gegenstände aus Rezepten, die die Force freigeschaltet hat (nicht
--- Recycling, keine versteckten), Qualität unabhängig von der Forschung bis legendär.
+-- Recycling, keine versteckten), Qualität nach config.loot_quality (Grundeinstellung: nach Fortschritt, ab Stufe 5 bis legendär).
 local function early_loot(force, group)
   local cfg = config.EARLY_RAID
   -- ohne Schrott, die Hälfte Gebäude (scripts/loot-pool.lua)
   local pool = lootpool.of(force).all
-  local qpool = {}
-  for _, q in pairs(cfg.quality) do if prototypes.quality[q[1]] then qpool[#qpool + 1] = q end end
+  local tier = progress.tier(force)
   -- Meist aus der Item-Gruppe des Themas (Kampf, Logistik, Produktion, Zwischenprodukte)
   local themed = {}
   for _, item in pairs(pool) do if group and item.group and item.group.name == group then themed[#themed + 1] = item end end
   local out, taken = {}, {}
   for _ = 1, math.random(cfg.loot_kinds[1], cfg.loot_kinds[2]) do
-    if #pool == 0 then break end
     local item = lootpool.pick(force, themed, cfg.theme_loot)
     if item and not taken[item.name] then
       taken[item.name] = true
@@ -658,8 +656,7 @@ local function early_loot(force, group)
       if not count then
         count = math.random(1, math.max(1, math.floor(item.stack_size * cfg.stack_part)))
       end
-      local q = #qpool > 0 and pick_weighted(qpool, 2)[1] or nil
-      out[#out + 1] = {name = item.name, count = count, quality = q}
+      out[#out + 1] = {name = item.name, count = lootpool.scale(count), quality = config.loot_quality(tier, true)}
     end
   end
   return out

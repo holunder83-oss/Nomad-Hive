@@ -109,6 +109,37 @@ data:extend{
     minimum_value = -2, maximum_value = 3, order = "d-b"}
 }
 
+-- Zufallsbeute (User 2027-01-01: „einstellbar, was für Loot man bekommen kann und wie oft, Seltenheit und so weiter“):
+-- Sorten und Anteile liest scripts/loot-pool.lua, die Qualität config.loot_quality.
+local function percent(name, order, default)
+  return {type = "int-setting", name = "nh-loot-" .. name, setting_type = "runtime-global", default_value = default,
+    minimum_value = 0, maximum_value = 100, order = "e-" .. order}
+end
+local function kind(name, order, default)
+  return {type = "bool-setting", name = "nh-loot-" .. name, setting_type = "runtime-global", default_value = default,
+    order = "e-" .. order}
+end
+data:extend{
+  {type = "double-setting", name = "nh-loot-goods", setting_type = "runtime-global", default_value = 1,
+    minimum_value = 0.1, maximum_value = 10, order = "e-a"},
+  percent("buildings", "b", 50),
+  percent("barrels", "c", 15),
+  kind("materials", "d", true),
+  kind("combat", "e", true),
+  kind("modules", "f", true),
+  kind("science", "g", true),
+  kind("packed", "h", false),
+  {type = "string-setting", name = "nh-loot-exclude", setting_type = "runtime-global", default_value = "",
+    allow_blank = true, order = "e-i"},
+  {type = "string-setting", name = "nh-loot-quality", setting_type = "runtime-global", default_value = "progress",
+    allowed_values = {"progress", "full", "none", "custom"}, order = "e-j"},
+  percent("q-normal", "k1", 50),
+  percent("q-uncommon", "k2", 25),
+  percent("q-rare", "k3", 14),
+  percent("q-epic", "k4", 8),
+  percent("q-legendary", "k5", 3)
+}
+
 -- Meldungen im Chat je Spieler (User, 2026-12-04): alle, nur wichtige oder nur Alarme (config.tell).
 data:extend{{type = "string-setting", name = "nh-messages", setting_type = "runtime-per-user", default_value = "important",
   allowed_values = {"all", "important", "alarms"}, order = "a"}}

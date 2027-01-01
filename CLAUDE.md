@@ -287,6 +287,13 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   ERM-Fraktionstrupps (ERM selbst bleibt von der Hauptkarte fern: Nauvis = Beißer, ERM-Überfälle aus).
   Seit 2026-12-14 (User: „20 ist ja nichts“): erst ab EARLY_RAID.min_buildings 300 Gebäuden auf dem Planeten (Maschinen,
   Öfen, Bohrer, Geschütze …, keine Bänder; Auslöser-Forschung kündigt vorher nichts an), gilt auch vor der Entdeckung.
+  Seit 2027-01-01 (User, Meldung KirroYellow): Qualität der Zufallsbeute (inv.early_loot) wächst mit dem Fortschritt (Stufe
+  0–1 höchstens selten, 2–4 episch, ab 5 legendär, EARLY_RAID.quality); verpackte Ware fremder Mods (Paletten, Kisten,
+  Stapel) nie im Beute-Pool (pool.is_packed: „n Y → X“ und „X → n Y“).
+  Einstellungen „Beute: …“ (User 2027-01-01: „einstellbar, was für Loot und wie oft, Seltenheit“): nh-loot-goods (Menge),
+  -buildings/-barrels (Anteile %), -materials/-combat/-modules/-science/-packed (Sorten), -exclude (Namen, * erlaubt),
+  -quality progress/full/none/custom + nh-loot-q-<qualität>. Lesen: lootpool.allowed/scale/…_share, config.loot_quality.
+  pool.good bleibt frei von Einstellungen (wird zwischengespeichert → sonst Desync). Hive-Waffen nicht betroffen.
   Vanilla-Start: erster frühestens nach 45 min, bei Fortschritt 0 keine mittleren Beißer (invasions vanilla_start).
 
 - Abstürzende Hive-Flugzeuge (User 2026-12-14, scripts/plane-crash.lua, config.PLANES, Einstellung nh-plane-crashes,

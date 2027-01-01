@@ -1,4 +1,17 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.6
+Date: 2027-01-01
+  Features:
+    - New settings for random loot (mod settings, tab Map, "Loot: ..."): amount, share of buildings and filled barrels,
+      which kinds of items may appear, a list of items that never appear, and the quality (with progress, everything from
+      the start, normal only, or your own shares).
+  Changes:
+    - The quality of random loot now grows with your progress instead of being up to legendary from the first minute. Up to
+      rare at the start, epic from blue or military science, legendary from the first planet science pack. Set "Loot:
+      quality" to "Everything from the start" for the old behaviour.
+  Bugfixes:
+    - Pallets, crates and stacks from other mods no longer clog up the random loot.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.5
 Date: 2027-01-01
   Bugfixes:

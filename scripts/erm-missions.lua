@@ -296,7 +296,14 @@ end
 
 -- `count` Gebäude für `force`: je Stück ein Gebäude (Kleinzeug wie Bänder/Masten im Bündel).
 function erm.roll_buildings(force, count)
-  local locked, all = erm.locked_buildings(force), erm.locked_buildings(force, true)
+  -- Einstellung „Anteil Gebäude“ 0 → gemischte Ware statt Gebäuden
+  if lootpool.building_share() <= 0 then return lootfly.expanders["nh-ship-salvage"](force, count) end
+  local function usable(names)
+    local out = {}
+    for _, name in ipairs(names) do if lootpool.allowed(prototypes.item[name]) then out[#out + 1] = name end end
+    return out
+  end
+  local locked, all = usable(erm.locked_buildings(force)), usable(erm.locked_buildings(force, true))
   if #all == 0 then return {} end
   local tier = progress.tier(force) or 0
   local out = {}
@@ -304,8 +311,8 @@ function erm.roll_buildings(force, count)
     local list = (#locked > 0 and math.random() < erm.LOCKED_CHANCE) and locked or all
     local item = prototypes.item[list[math.random(#list)]]
     local n = item.stack_size >= 50 and math.random(10, 25) or item.stack_size >= 10 and math.random(2, 5) or 1
-    out[#out + 1] = {name = item.name, count = math.min(n, item.stack_size),
-      quality = config.hive_weapon_quality(tier)}
+    out[#out + 1] = {name = item.name, count = lootpool.scale(math.min(n, item.stack_size)),
+      quality = config.loot_quality(tier)}
   end
   return out
 end

@@ -76,8 +76,9 @@ local function make_offers(force)
     pay[#pay + 1] = {name = "nh-hive-core", count = W.cores[1] + W.cores[2] * tier}
     for _ = 1, W.goods do
       local ok, items = pcall(inv.early_loot, force, nil)
+      local mode = config.opt("loot-quality")
       for _, it in pairs(ok and items or {}) do
-        if (it.quality == nil or it.quality == "normal") and prototypes.quality["rare"] then it.quality = "rare" end
+        if (mode == "progress" or mode == "full") and (it.quality == nil or it.quality == "normal") and prototypes.quality["rare"] then it.quality = "rare" end
         pay[#pay + 1] = it
       end
     end

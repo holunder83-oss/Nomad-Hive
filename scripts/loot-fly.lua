@@ -21,14 +21,15 @@ local lootpool = require("scripts.loot-pool")
 loottab.expanders = fly.expanders  -- auch Beute, die ohne Flug ins Lager kommt
 -- Pool ohne Schrott, die Hälfte Gebäude (scripts/loot-pool.lua, User 2026-12-06)
 fly.expanders["nh-ship-salvage"] = function(force, count)
-  if #lootpool.of(force).all == 0 then return {{name = "steel-plate", count = 50 * count}} end
   local tier = progress.tier(force) or 0
   local out = {}
   for _ = 1, count do
     local item = lootpool.pick(force)
-    local n = lootpool.count(item)
-      or math.min(item.stack_size, math.max(1, math.floor(item.stack_size * (0.1 + math.random() * 0.3))))
-    out[#out + 1] = {name = item.name, count = n, quality = config.hive_weapon_quality(tier)}
+    if item then
+      local n = lootpool.count(item)
+        or math.min(item.stack_size, math.max(1, math.floor(item.stack_size * (0.1 + math.random() * 0.3))))
+      out[#out + 1] = {name = item.name, count = lootpool.scale(n), quality = config.loot_quality(tier)}
+    end
   end
   return out
 end

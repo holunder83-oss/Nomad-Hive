@@ -2,7 +2,7 @@
 -- Waren aus Rezepten, die die Force freigeschaltet hat, ohne Schrott:
 --   Gebäude erst ab Rohwert config.LOOT_POOL.min_building (keine Holzkisten, Brennstoff-Bohrer, Bänder, Masten …),
 --   sonstiges ab min_item (keine Platten, Zahnräder, Kabel, Steine, Kohle …), nie Böden, Verderbliches, Fässer,
---   Recycling, Platzhalter (spawnable), eigene nh-/ERM-Gegenstände, Liste config.LOOT_POOL.junk.
+--   verpackte Ware (pool.is_packed), Recycling, Platzhalter (spawnable), eigene nh-/ERM-Gegenstände, Liste config.LOOT_POOL.junk.
 -- Rohwert: grobe Rohstoff-Kosten über die Rezepte (rekursiv, zwischengespeichert; auch vom Händler genutzt).
 local config = require("scripts.config")
 
@@ -60,15 +60,97 @@ local function spoils(item)
   return ok and (t or 0) > 0
 end
 
--- Taugt der Gegenstand als Beute?
-function pool.good(item)
+-- Nur verpackte Ware (Paletten, Kisten, Stapel anderer Mods; Meldung KirroYellow 2026-12-29): es gibt ein Rezept
+-- „mehrere Y → X“ und eines „nur X → genauso viele Y“. Je Ware ein solcher Gegenstand – sie verstopften den Pool, und
+-- jeder enthält ein Vielfaches. Recycling zählt nicht.
+local packed
+local function expected(p)
+  return (p.amount or ((p.amount_min or 1) + (p.amount_max or 1)) / 2) * (p.probability or 1)
+end
+function pool.is_packed(name)
+  if not packed then
+    packed = {}
+    local unpack_to = {}  -- [X][Y] = Stück Y je X
+    for rname, r in pairs(prototypes.recipe) do
+      local ing = r.ingredients
+      if #ing == 1 and ing[1].type == "item" and not rname:find("recycling", 1, true) then
+        local x = ing[1]
+        for _, p in pairs(r.products) do
+          if p.type == "item" and p.name ~= x.name then
+            unpack_to[x.name] = unpack_to[x.name] or {}
+            unpack_to[x.name][p.name] = math.max(unpack_to[x.name][p.name] or 0, expected(p) / x.amount)
+          end
+        end
+      end
+    end
+    for rname, r in pairs(prototypes.recipe) do
+      if not rname:find("recycling", 1, true) then
+        for _, p in pairs(r.products) do
+          local back = p.type == "item" and unpack_to[p.name]
+          if back then
+            for _, y in pairs(r.ingredients) do
+              local per = y.type == "item" and y.amount / expected(p) or 0
+              if per > 1 and back[y.name] and math.abs(back[y.name] - per) < 0.01 then packed[p.name] = true end
+            end
+          end
+        end
+      end
+    end
+  end
+  return packed[name] == true
+end
+
+-- ===== Einstellungen „Beute: …“ (settings.lua, User 2027-01-01) =====
+-- Ausschlussliste nh-loot-exclude: Namen mit Komma oder Leerzeichen getrennt, * steht für beliebige Zeichen
+local patterns, patterns_for
+local function excluded(name)
+  local text = config.opt("loot-exclude")
+  if type(text) ~= "string" then text = "" end
+  if text ~= patterns_for then
+    patterns, patterns_for = {}, text
+    for word in text:gmatch("[^%s,;]+") do
+      patterns[#patterns + 1] = "^" .. word:gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0"):gsub("%*", ".*") .. "$"
+    end
+  end
+  for _, p in pairs(patterns) do if name:find(p) then return true end end
+  return false
+end
+
+function pool.building_share() return config.opt("loot-buildings") / 100 end
+function pool.barrel_share() return config.opt("loot-barrels") / 100 end
+
+-- Stückzahl × Einstellung nh-loot-goods, zufällig gerundet, mindestens 1
+function pool.scale(n)
+  local x = n * config.opt("loot-goods")
+  local out = math.floor(x)
+  if math.random() < x - out then out = out + 1 end
+  return math.max(1, out)
+end
+
+-- Lassen die Einstellungen diese Ware zu?
+function pool.allowed(item)
+  local name = item.name
+  if excluded(name) then return false end
+  if pool.is_barrel(item) then return pool.barrel_share() > 0 end
+  if item.place_result then return pool.building_share() > 0 end
+  if item.type == "module" then return config.opt("loot-modules") end
+  if item.subgroup and item.subgroup.name == "science-pack" then return config.opt("loot-science") end
+  if item.type == "ammo" or item.type == "gun" or item.type == "armor" or (item.group and item.group.name == "combat") then
+    return config.opt("loot-combat")
+  end
+  return config.opt("loot-materials")
+end
+
+-- Taugt der Gegenstand als Beute? Unabhängig von den Einstellungen (wird zwischengespeichert, erm-missions.lua);
+-- `packed_too` = auch verpackte Ware.
+function pool.good(item, packed_too)
   local C = config.LOOT_POOL
   local name = item.name
   if item.hidden or (item.flags and item.flags.spawnable) or C.junk[name] then return false end
   if item.type == "space-platform-starter-pack" or item.place_as_tile_result or spoils(item) then return false end
   if name:find("^nh%-") or name:find("^enemy_erm_") or name:find("^erm") or name:find("barrel", 1, true)
     or name:find("^zerg_") or name:find("^protoss_") or name:find("^redarmy_") or name:find("^terran_")
-    or name:find("--controllable--", 1, true) then return false end
+    or name:find("--controllable--", 1, true) or (not packed_too and pool.is_packed(name)) then return false end
   local v = pool.value(name)
   if item.place_result then return v >= C.min_building end
   return v >= C.min_item
@@ -86,7 +168,7 @@ function pool.of(force)
     for _, it in pairs(c.all) do have[it.name] = true end
     for _, name in pairs(config.LOOT_POOL.starter) do
       local item = prototypes.item[name]
-      if item and not have[name] then
+      if item and not have[name] and pool.allowed(item) then
         have[name] = true
         c.all[#c.all + 1] = item
         if item.place_result then c.buildings[#c.buildings + 1] = item else c.other[#c.other + 1] = item end
@@ -99,6 +181,7 @@ end
 
 function pool.scan(force)
   local all, buildings, other, seen = {}, {}, {}, {}
+  local packed_too = config.opt("loot-packed")
   for name, recipe in pairs(force.recipes) do
     if recipe.enabled and not recipe.prototype.hidden and not name:find("recycling", 1, true)
       and not name:find("barrel", 1, true) and not name:find("recombine", 1, true) then
@@ -106,7 +189,7 @@ function pool.scan(force)
         local item = p.type == "item" and prototypes.item[p.name]
         if item and not seen[p.name] then
           seen[p.name] = true
-          if pool.good(item) then
+          if pool.good(item, packed_too) and pool.allowed(item) then
             all[#all + 1] = item
             if item.place_result then buildings[#buildings + 1] = item else other[#other + 1] = item end
           end
@@ -119,10 +202,10 @@ function pool.scan(force)
   return {tick = game.tick, all = all, buildings = buildings, other = other}
 end
 
--- Ein Gegenstand: mit config.LOOT_POOL.building_share ein Gebäude, sonst aus `themed` (falls gegeben, mit
+-- Ein Gegenstand: mit Anteil pool.building_share() (Einstellung) ein Gebäude, sonst aus `themed` (falls gegeben, mit
 -- theme_chance) oder allem Übrigen.
 -- Gefüllte Fässer (User 2026-12-06: „ziemlich lustig, in relativ großer Anzahl“): alle Fass-Gegenstände außer dem
--- leeren, unabhängig von der Forschung; mit barrel_share je Wurf, barrel_count Stück.
+-- leeren, unabhängig von der Forschung; mit Anteil pool.barrel_share() (Einstellung) je Wurf, barrel_count Stück.
 local barrels
 function pool.barrels()
   if barrels then return barrels end
@@ -146,10 +229,13 @@ function pool.count(item)
 end
 
 function pool.pick(force, themed, theme_chance)
-  local b = pool.barrels()
-  if #b > 0 and math.random() < config.LOOT_POOL.barrel_share then return b[math.random(#b)] end
+  if math.random() < pool.barrel_share() then
+    local b = {}
+    for _, item in pairs(pool.barrels()) do if pool.allowed(item) then b[#b + 1] = item end end
+    if #b > 0 then return b[math.random(#b)] end
+  end
   local p = pool.of(force)
-  if #p.buildings > 0 and math.random() < config.LOOT_POOL.building_share then
+  if #p.buildings > 0 and math.random() < pool.building_share() then
     return p.buildings[math.random(#p.buildings)]
   end
   if themed and #themed > 0 and math.random() < (theme_chance or 0) then return themed[math.random(#themed)] end
