@@ -22,6 +22,7 @@ end
 data:extend{{type = "collision-layer", name = "nh_drone"}}
 
 local character = data.raw["character"]["character"]
+local character_icon = require("prototypes.first-icon")(character)
 local look = character.animations[1]
 local smg = data.raw["gun"]["submachine-gun"].attack_parameters
 local destroyer = data.raw["combat-robot"]["destroyer"]
@@ -73,7 +74,7 @@ data:extend{
     type = "unit",
     name = "nh-soldier",
     -- rot wie alle Hive-Feinde (QoL 2026-12-11: sah in Alarmen/Statistik aus wie die Spielerfigur)
-    icons = {{icon = character.icon, icon_size = character.icon_size or 64, tint = HIVE_TINT}},
+    icons = {{icon = character_icon.icon, icon_size = character_icon.icon_size, tint = HIVE_TINT}},
     flags = {"placeable-player", "placeable-enemy", "placeable-off-grid", "not-repairable", "breaths-air"},
     subgroup = "enemies",
     order = "z[nomad-hive]-a[soldier]",

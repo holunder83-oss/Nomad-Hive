@@ -37,9 +37,10 @@ launcher.circuit_wire_max_distance = 9
 -- Zwei unsichtbare Tanks in den unteren Ecken des Silos nehmen Triebwerks-Treibstoff und Oxidator auf (Rohr von
 -- unten anschließen). Das Skript setzt sie zum Silo dazu (scripts/satellites.lua) und entfernt sie mit ihm.
 local function port(name, fluid)
+  local fluid_icon = require("prototypes.first-icon")(data.raw.fluid[fluid])
   local t = table.deepcopy(data.raw["storage-tank"]["storage-tank"])
   t.name = name
-  t.icons = {{icon = "__nomad-hive__/graphics/cma/icons/orbital-receiver-mk2.png", icon_size = 64}, {icon = data.raw.fluid[fluid].icon,
+  t.icons = {{icon = "__nomad-hive__/graphics/cma/icons/orbital-receiver-mk2.png", icon_size = 64}, {icon = fluid_icon.icon, icon_size = fluid_icon.icon_size,
     scale = 0.3, shift = {8, 8}}}
   t.icon = nil
   t.hidden = true

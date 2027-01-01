@@ -129,6 +129,8 @@ Ausführliche Entstehungsgeschichte (Testergebnisse, alte Zwischenstände): `git
   Umbrüche → Skriptdatei benutzen. Tastenbelegungen unter [controls].
 - Einheiten: `vision_distance` höchstens 100, sonst Ladefehler (Meldung 2026-12-13, Fahrzeuge fremder Mods mit 160 Reichweite,
   wohl „More Artillery“) → hive-vehicles.lua deckelt.
+- Icons fremder Prototypen (Stahlkiste, Figur, Flüssigkeiten) nie als `x.icon` lesen: andere Mods ersetzen es durch `icons` →
+  Ladefehler „Key "icon" not found“ (Meldung 2027-01-01) → `require("prototypes.first-icon")(x)`. Planeten ausgenommen (Space Age selbst kann es nicht).
 - Mod-Einstellungen anderer Mods sind nicht schreibbar (→ Remote set_option/set_time_scale).
 - ERM Terran: Todes-Auslöser der Asteroiden ("emtrn-asae", Schaden an Einheiten im Umkreis) entfernt unsere
   data-final-fixes (User 2026-12-10): ERM prüft unit.valid nicht → Absturz im Flottenkampf mit Enterern an Deck.

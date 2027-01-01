@@ -1,4 +1,10 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.5
+Date: 2027-01-01
+  Bugfixes:
+    - Fixed a load error ("nh-hive-vault": Key "icon" not found) together with mods that change the icon of the steel
+      chest, the character or fluids.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.4
 Date: 2026-12-18
   Changes:

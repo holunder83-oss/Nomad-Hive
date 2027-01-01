@@ -196,13 +196,14 @@ end
 data:extend(extra)
 
 local chest = data.raw.container["steel-chest"]
+local chest_icon = require("prototypes.first-icon")(chest)
 
 data:extend{
   gatling, gatling_item, laser, laser_item,
   {
     type = "container",
     name = "nh-hive-vault",
-    icons = {{icon = chest.icon, icon_size = chest.icon_size or 64, tint = RED}},
+    icons = {{icon = chest_icon.icon, icon_size = chest_icon.icon_size, tint = RED}},
     flags = {"placeable-player", "placeable-enemy", "player-creation", "not-deconstructable", "not-blueprintable",
       "no-copy-paste"},
     max_health = 5000,

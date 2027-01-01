@@ -86,6 +86,7 @@ out[#out + 1] = {
 -- Stadtbewohner (User 2026-12-07: „Sind die Städte belebt?“): Figuren in bunter Kleidung, laufen per
 -- wander-Befehl durch die Gassen (scripts/towns.lua). Force nh-civil, harmlos (Fäuste, 1 Schaden).
 local character = data.raw["character"]["character"]
+local character_icon = require("prototypes.first-icon")(character)
 local look = character.animations[1]
 local CLOTHES = {{r = 0.85, g = 0.30, b = 0.25}, {r = 0.25, g = 0.45, b = 0.80}, {r = 0.35, g = 0.65, b = 0.30},
   {r = 0.85, g = 0.70, b = 0.25}, {r = 0.60, g = 0.35, b = 0.65}, {r = 0.85, g = 0.85, b = 0.80}}
@@ -108,7 +109,7 @@ for i, col in ipairs(CLOTHES) do
     name = "nh-town-citizen-" .. i,
     localised_name = {"entity-name.nh-town-citizen"},
     localised_description = {"entity-description.nh-town-citizen"},
-    icon = character.icon, icon_size = character.icon_size,
+    icon = character_icon.icon, icon_size = character_icon.icon_size,
     flags = {"placeable-player", "placeable-off-grid", "not-repairable", "breaths-air"},
     hidden = true,
     subgroup = "enemies",
